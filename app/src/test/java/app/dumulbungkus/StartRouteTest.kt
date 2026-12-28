@@ -33,15 +33,21 @@ class StartRouteTest {
     @Test fun tabTersimpanDimuat() = assertEquals("muat https://b", pick(tabUrl = "https://b", last = "https://c"))
 
     @Test fun keadaanPenyamaranTidakDisimpanKeBundleSistem() {
-        assertTrue(StartRoute.canSaveWebState(incognito = false))
-        assertFalse(StartRoute.canSaveWebState(incognito = true))
+        assertTrue(StartRoute.canSave(StartRoute.Wadah.BUNDLE_SISTEM, incognito = false))
+        assertFalse(StartRoute.canSave(StartRoute.Wadah.BUNDLE_SISTEM, incognito = true))
+        // beku memori menempel tab pemiliknya: penyamaran boleh; undo tidak pernah mencatat penyamaran
+        assertTrue(StartRoute.canSave(StartRoute.Wadah.BEKU_MEMORI, incognito = true))
+        assertFalse(StartRoute.canSave(StartRoute.Wadah.UNDO, incognito = true))
+        assertTrue(StartRoute.canSave(StartRoute.Wadah.UNDO, incognito = false))
     }
 
     @Test fun bundleHanyaDipulihkanUntukTabBiasaBerpenanda() {
-        assertTrue(StartRoute.canRestoreWebState(normalMarker = true, incognito = false))
-        assertFalse(StartRoute.canRestoreWebState(normalMarker = false, incognito = false))
-        assertFalse(StartRoute.canRestoreWebState(normalMarker = true, incognito = true))
-        assertFalse(StartRoute.canRestoreWebState(normalMarker = false, incognito = true))
+        assertTrue(StartRoute.canRestore(StartRoute.Wadah.BUNDLE_SISTEM, normalMarker = true, incognito = false))
+        assertFalse(StartRoute.canRestore(StartRoute.Wadah.BUNDLE_SISTEM, normalMarker = false, incognito = false))
+        assertFalse(StartRoute.canRestore(StartRoute.Wadah.BUNDLE_SISTEM, normalMarker = true, incognito = true))
+        assertFalse(StartRoute.canRestore(StartRoute.Wadah.BUNDLE_SISTEM, normalMarker = false, incognito = true))
+        assertTrue(StartRoute.canRestore(StartRoute.Wadah.BEKU_MEMORI, normalMarker = false, incognito = true))
+        assertFalse(StartRoute.canRestore(StartRoute.Wadah.UNDO, normalMarker = true, incognito = true))
     }
 
     @Test fun halamanTerakhirHanyaTanpaTabTersimpan() {

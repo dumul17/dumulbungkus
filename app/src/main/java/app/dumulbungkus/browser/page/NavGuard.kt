@@ -58,11 +58,13 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
         if (!isWebScheme(request?.url?.scheme)) {
             val raw = request?.url?.toString().orEmpty()
             val gesture = request?.hasGesture() == true
-            val parsed = if (gesture && view != null) AppLink.parse(raw) else null
             val hit = view?.hitTestResult
             val anchorHref = if (gesture && view != null) AppLink.anchorHref(view, hit) else null // v0.36.621: juga untuk bukti ketukan skema sah (mailto/tel) di bawah
+            // v0.36.671 (batch refactor 8): keputusan buka/tolak satu pintu AppLinkGate NAVIGASI;
             // anchor harus aplikasi yang sama persis: anchor A tidak memberi izin skrip melempar B
-            val app = parsed?.takeIf { hit != null && AppLink.sameAnchor(hit.type, anchorHref, it) }
+            val app = (AppLinkGate.decide(
+                AppLinkGate.Pintu.NAVIGASI, raw, gesture && view != null, hit?.type, anchorHref,
+            ) as? AppLinkGate.Hasil.Buka)?.target
             var label = "SKEMA-TOLAK" // v0.36.88: dicatat ke Diagnosa (dulu ditolak diam-diam)
             if (view != null && app != null) {
                 if (AppLink.open(view.context, app)) {

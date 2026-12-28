@@ -38,6 +38,11 @@ class SniffHit(val url: String, val kind: SniffKind, val referer: String, val ke
 class FbTrack(val key: String, val url: String, val audio: Boolean, val label: String, val seq: Int)
 
 object BrowserStore {
+    /** v0.36.671 (batch refactor 8): pencacah kunci tab stabil; utas utama saja, sekelas daftar tab. */
+    private var tabKeySeq = 0L
+
+    internal fun nextTabKey(): Long = ++tabKeySeq
+
     class Entry(val url: String, val title: String, val time: Long)
 
     private const val KEY = "history"
@@ -52,6 +57,15 @@ object BrowserStore {
      * kalau app dimatikan sistem; alamat, judul, [desktop], dan [fromLink] ikut disimpan ([saveTabs]) dan tab dimuat ulang dari alamatnya.
      */
     class Tab {
+        /**
+         * v0.36.671 (batch refactor 8): identitas tab stabil selama proses hidup, menggantikan
+         * System.identityHashCode(tab) sebagai token parkir pengawasan dan kunci tab tujuan popup.
+         * identityHashCode tidak dijamin unik (dua tab bisa bertabrakan) dan tidak terbaca saat
+         * ditelusuri; kunci ini naik monoton per tab lahir dan tidak pernah dipakai ulang.
+         * Memori proses saja, tidak ikut saveTabs: sesudah proses mati pengawasan memang lahir baru.
+         */
+        val key: Long = nextTabKey()
+
         var url = ""
         var title = ""
         var state: Bundle? = null

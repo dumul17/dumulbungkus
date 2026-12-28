@@ -12,6 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.browser.page.AppLink
+import app.dumulbungkus.browser.page.AppLinkGate
 import app.dumulbungkus.browser.page.NavGuard
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.tab.Incognito
@@ -194,7 +195,13 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                 // v0.36.614: Telegram sama ketatnya ([AppLink.sameAnchor]): window.open('tg://...') dari
                 // ketukan bukan-tautan atau anchor lain adalah popunder skrip, bukan pilihan user, dan
                 // fallback-nya tidak jadi tab langsung (spanduk Buka, seperti popup skrip biasa).
-                val app = AppLink.parse(u)
+                // v0.36.671 (batch refactor 8): keputusan buka/tolak skrip satu pintu AppLinkGate POPUP
+                val gerbang = AppLinkGate.decide(AppLinkGate.Pintu.POPUP, u, true, hit?.type, hitExtra)
+                val app = when (gerbang) {
+                    is AppLinkGate.Hasil.Buka -> gerbang.target
+                    is AppLinkGate.Hasil.TolakSkrip -> gerbang.target
+                    AppLinkGate.Hasil.Bukan -> null
+                }
                 if (app == null) {
                     take(u)
                 } else if (!done) {
@@ -206,7 +213,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         android.os.Handler(android.os.Looper.getMainLooper()).post { killTmp() }
                         return true
                     }
-                    if (hit == null || !AppLink.sameAnchor(hit.type, hitExtra, app)) {
+                    if (gerbang is AppLinkGate.Hasil.TolakSkrip) {
                         tabHijack.cancelPopup(openerKey) // popup skrip bukan tab, catatan sementara batal
                         // v0.36.621 (M7 sisa): popup app-link skrip memasang pengawasan susulan di tab
                         // pembuka, sekelas popup iklan/skrip take(); percobaan berikutnya jangan lolos.

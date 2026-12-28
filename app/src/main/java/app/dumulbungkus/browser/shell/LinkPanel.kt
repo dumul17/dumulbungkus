@@ -8,6 +8,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.page.AppLink
+import app.dumulbungkus.browser.page.AppLinkGate
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.TapTarget
 import app.dumulbungkus.core.LinkClean
@@ -36,7 +37,10 @@ internal class LinkPanel(
         val r = web().hitTestResult
         // v0.36.602: tahan lama tautan magnet: panel pelempar torrent (buka di app torrent/salin/bagikan),
         // bukan panel http biasa yang akan menawarkan tab/unduh untuk alamat yang tidak bisa dimuat.
-        val magnet = AppLink.anchorHref(web(), r)?.takeIf { TapTarget.isAnchor(r.type) }?.let { AppLink.parse(it) }?.takeIf { it.torrent }
+        // v0.36.671 (batch refactor 8): keputusan panel magnet satu pintu AppLinkGate TAHAN_LAMA
+        val magnet = (AppLinkGate.decide(
+            AppLinkGate.Pintu.TAHAN_LAMA, AppLink.anchorHref(web(), r), true, r.type, null,
+        ) as? AppLinkGate.Hasil.Buka)?.target
         if (magnet != null) {
             showMagnetPanel(magnet)
             return true

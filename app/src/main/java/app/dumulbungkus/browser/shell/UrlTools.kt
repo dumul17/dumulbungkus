@@ -1,6 +1,5 @@
 package app.dumulbungkus.browser.shell
 
-import app.dumulbungkus.core.TeraBoxLinks
 import app.dumulbungkus.core.UrlHost
 
 /**
@@ -209,30 +208,4 @@ object VerticalEntry {
             return routeNeedsFresh && !docLoose
         }
     }
-}
-
-/**
- * v0.36.449 (peran browser): alamat yang dibawa intent ke [app.dumulbungkus.browser.BrowserActivity]. Murni logika, supaya bisa diuji.
- *
- * Dua sumber: [EXTRA_URL] (widget cari, sudah berupa alamat) dan data intent ACTION_VIEW (link dari app lain). Activity ini sekarang
- * exported, jadi hanya http:// dan https:// yang diterima; `intent:`, `file:`, `content:`, `javascript:`, dan `httpfoo:` ditolak.
- */
-object ExternalLink {
-    const val ACTION_VIEW = "android.intent.action.VIEW"
-
-    private val WEB = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)
-
-    /** [extra] menang atas [data]; [data] hanya dibaca kalau [action] = VIEW. Null = tidak ada alamat web. */
-    fun urlOf(action: String?, data: String?, extra: String?): String? {
-        extra?.trim()?.takeIf { WEB.matches(it) }?.let { return it }
-        if (action != ACTION_VIEW) return null
-        return data?.trim()?.takeIf { WEB.matches(it) }
-    }
-
-    /**
-     * v0.36.450: link berbagi TeraBox dari app lain tidak dibuka sebagai halaman web, tapi dikirim ke layar utama (Beranda, langsung Cek).
-     * Syaratnya sama dengan filter TeraBox di manifest layar utama (host TeraBox + kode share), jadi beranda `terabox.com` atau halaman
-     * akun tetap terbuka di browser mini.
-     */
-    fun forDownloader(url: String): Boolean = TeraBoxLinks.isValid(url) && TeraBoxLinks.extractSurl(url) != null
 }

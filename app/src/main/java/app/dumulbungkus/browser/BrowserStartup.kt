@@ -21,18 +21,33 @@ internal sealed class StartRoute {
 
     object Blank : StartRoute()
 
+    /**
+     * v0.36.671 (batch refactor 8): wadah keadaan WebView. Keputusan simpan/pulih per wadah
+     * memang beda dan jadi parameter eksplisit, bukan disamakan:
+     * - [BUNDLE_SISTEM]: selamat dari kematian proses, jadi keadaan penyamaran tidak boleh
+     *   masuk dan hanya dipulihkan untuk tab biasa berpenanda (Bundle warisan tanpa penanda
+     *   ditolak: isinya bisa keadaan penyamaran dari versi lama).
+     * - [BEKU_MEMORI]: state menempel objek tab itu sendiri di memori proses (pindah tab);
+     *   penyamaran boleh, identitasnya tab pemiliknya sendiri.
+     * - [UNDO]: catatan tab tertutup; penyamaran tidak pernah dicatat.
+     */
+    enum class Wadah { BUNDLE_SISTEM, BEKU_MEMORI, UNDO }
+
+
     companion object {
         /** Penanda Bundle sistem: keadaan WebView di dalamnya milik tab biasa, bukan penyamaran. */
         const val STATE_WEB_STATE_NORMAL = "webStateNormal"
 
-        /** Keadaan WebView tab penyamaran tidak boleh masuk Bundle sistem: Bundle selamat dari kematian proses. */
-        fun canSaveWebState(incognito: Boolean): Boolean = !incognito
+        fun canSave(wadah: Wadah, incognito: Boolean): Boolean = when (wadah) {
+            Wadah.BUNDLE_SISTEM, Wadah.UNDO -> !incognito
+            Wadah.BEKU_MEMORI -> true
+        }
 
-        /**
-         * Bundle hanya dipulihkan bila penandanya membuktikan tab biasa dan tab aktif sekarang juga biasa.
-         * Bundle warisan tanpa penanda ditolak: isinya bisa keadaan penyamaran dari versi lama.
-         */
-        fun canRestoreWebState(normalMarker: Boolean, incognito: Boolean): Boolean = normalMarker && !incognito
+        fun canRestore(wadah: Wadah, normalMarker: Boolean, incognito: Boolean): Boolean = when (wadah) {
+            Wadah.BUNDLE_SISTEM -> normalMarker && !incognito
+            Wadah.BEKU_MEMORI -> true
+            Wadah.UNDO -> !incognito
+        }
 
         /** [restoreState] dicoba paling dulu; [lastPage] hanya dibaca kalau memang tidak ada tab tersimpan. */
         fun pick(
@@ -153,7 +168,8 @@ internal class BrowserStartup(private val context: Context, private val host: Ho
         val next = StartRoute.pick(
             restoreState = {
                 savedInstanceState != null &&
-                    StartRoute.canRestoreWebState(
+                    StartRoute.canRestore(
+                        StartRoute.Wadah.BUNDLE_SISTEM,
                         savedInstanceState.getBoolean(StartRoute.STATE_WEB_STATE_NORMAL, false),
                         host.curTab().incognito,
                     ) &&

@@ -43,6 +43,14 @@ class AutofillBoundaryTest {
         assertTrue("unlock.showSecure(dialog)" in kode(prompt).replace("unlock.showSecure(dialog) {", "unlock.showSecure(dialog)"))
     }
 
+    @Test fun kunciTabStabilSatuBentuk() {
+        // v0.36.671 r2: tawaran simpan, autofill, dan pindah halaman wajib kunci tab yang sama;
+        // sebagian identityHashCode membuat username tertahan tidak ketemu lagi.
+        val k = kode("browser/BrowserActivity.kt")
+        assertFalse("identityHashCode(curTab())" in k)
+        assertEquals(3, Regex("curTab\\(\\)\\.key").findAll(k).count())
+    }
+
     @Test fun cekUlangSebelumIsiDanDuaEvaluate() {
         val k = kode(prompt)
         assertEquals(2, Regex("evaluateJavascript\\(").findAll(k).count()) // probe + isi

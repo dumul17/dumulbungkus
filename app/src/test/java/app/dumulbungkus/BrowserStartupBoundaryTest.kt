@@ -27,7 +27,7 @@ class BrowserStartupBoundaryTest {
     @Test fun keadaanPenyamaranTidakMasukBundleSistem() {
         val act = code("BrowserActivity.kt").joinToString("\n")
         val startup = code("BrowserStartup.kt").joinToString("\n")
-        assertTrue(act.contains("StartRoute.canSaveWebState(curTab().incognito)"))
+        assertTrue(act.contains("StartRoute.canSave(StartRoute.Wadah.BUNDLE_SISTEM, curTab().incognito)"))
         assertTrue(act.contains("outState.putBoolean(StartRoute.STATE_WEB_STATE_NORMAL, normal)"))
         assertTrue(act.contains("if (normal) web.saveState(outState)"))
         assertTrue(startup.contains("savedInstanceState.getBoolean(StartRoute.STATE_WEB_STATE_NORMAL, false)"))
@@ -35,8 +35,9 @@ class BrowserStartupBoundaryTest {
         // v0.36.657 (M7): profil ditolak = tab ditutup sebelum keadaan bekunya dipulihkan, bukan diturunkan jadi biasa
         assertTrue(act.contains("if (profileRejected) {"))
         assertTrue(act.contains("rejectIncognitoTab(t, w)"))
-        assertTrue(act.contains("st != null && w.restoreState(st) != null"))
-        assertTrue(act.contains("val given = if (savedInstanceState != null) null else"))
+        assertTrue(act.contains("StartRoute.canRestore(StartRoute.Wadah.BEKU_MEMORI, false, t.incognito) && w.restoreState(st) != null"))
+        assertTrue(act.contains("ExternalEntry.Pintu.CREATE"))
+        assertTrue(act.contains("savedInstanceState != null"))
     }
 
     @Test fun ruteAwalAdaDiBrowserStartup() {

@@ -101,15 +101,15 @@ class TabHijackTest {
         assertFalse(held(a, trusted = login))
         // 521 tetap jalan untuk bajakan yang kini ditahan: warisan bisa diintip sesudahnya
         val w = sesudahPopup()
-        assertTrue(w.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(w.attachDestination(1, 2L, listOf("https://eporner.com/")))
         assertTrue(held(w, url = "https://www.google.com/search?q=x", trusted = login))
-        assertEquals(2, w.peekWarisan(1)?.destKey)
+        assertEquals(2L, w.peekWarisan(1)?.destKey)
     }
 
     @Test fun userAmbilAlihTabPembukaPengawasanMati() {
         // v0.36.523: navigasi bergestur/alamat diketik/Kembali di tab pembuka membatalkan pengawasan selamanya
         val t = sesudahPopup()
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
         t.userTookOver(1)
         assertEquals(null, t.peekWarisan(1))
         assertFalse(held(t))
@@ -153,15 +153,15 @@ class TabHijackTest {
     @Test fun tabTujuanDitutupWarisanCabutPengawasanTetap() {
         // v0.36.523: tab tujuan ditutup user, jejak tidak bisa dipindah, tapi bajakan tetap ditahan (spanduk Buka)
         val t = sesudahPopup()
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
-        t.destinationClosed(2)
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
+        t.destinationClosed(2L)
         assertEquals(null, t.peekWarisan(1))
         assertTrue(held(t))
         // tab lain yang ditutup tidak menyentuh warisan
         val t2 = sesudahPopup()
-        assertTrue(t2.attachDestination(1, 2, listOf("https://eporner.com/")))
-        t2.destinationClosed(3)
-        assertEquals(2, t2.peekWarisan(1)?.destKey)
+        assertTrue(t2.attachDestination(1, 2L, listOf("https://eporner.com/")))
+        t2.destinationClosed(3L)
+        assertEquals(2L, t2.peekWarisan(1)?.destKey)
     }
 
     @Test fun catatanDibatasiEntriTertuaDibuang() {
@@ -202,7 +202,7 @@ class TabHijackTest {
     @Test fun attachTanpaCatatanNoOp() {
         // gerbang 520 tertutup (tidak ada catatan): jejak tidak ditempel, popup normal tidak berubah
         val t = TabHijack()
-        assertFalse(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertFalse(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
         assertEquals(null, t.peekWarisan(1))
         // catatan ada tapi tab tujuan belum lahir (tab penuh): belum ada warisan
         val t2 = sesudahPopup()
@@ -212,8 +212,8 @@ class TabHijackTest {
     @Test fun peekWarisanTidakMengonsumsiForgetMenghapus() {
         val t = sesudahPopup()
         val jejak = listOf("https://eporner.com/", "https://www.eporner.com/video-a/")
-        assertTrue(t.attachDestination(1, 2, jejak))
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertTrue(t.attachDestination(1, 2L, jejak))
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertEquals(jejak, t.peekWarisan(1)?.trail)
         // peek tidak mengonsumsi: pengawasan tetap menahan kalau penutupan batal
         assertTrue(held(t))
@@ -224,7 +224,7 @@ class TabHijackTest {
 
     @Test fun popupBerikutnyaMenghapusWarisanLama() {
         val t = sesudahPopup()
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
         t.notePopupTab(1, "eporner.com")
         assertEquals(null, t.peekWarisan(1))
     }
@@ -263,10 +263,10 @@ class TabHijackTest {
         // v0.36.525 lapangan: ketukan play membuka popup TAB, tab asal mendarat di popunder ExoClick tanpa satu pun
         // catatan navigasi (form POST tidak sampai ke NavGuard). Penilaian kedua di onPageStarted menahannya.
         val t = sesudahPopup()
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
         assertTrue(startedHeld(t))
         // ditahan tidak mengonsumsi: warisan 521 tetap bisa diintip, percobaan berikutnya tetap ditahan
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertTrue(startedHeld(t))
     }
 
@@ -329,8 +329,8 @@ class TabHijackTest {
         assertEquals("https://gply711.com/index?up=exopopunder", t.peekHeldUrl(1))
         // take() mengonfirmasi, tab tujuan lahir, jejak ditempel: warisan + alamat tertahan siap buat tutup 521
         t.confirmPopup(1)
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertEquals("https://gply711.com/index?up=exopopunder", t.peekHeldUrl(1))
         // pagar konteks tetap berlaku selagi sementara: login tepercaya lolos, satu situs lolos pengawasan hidup
         val login = TabHijack()
@@ -345,10 +345,10 @@ class TabHijackTest {
     @Test fun popupSementaraBatalPengawasanSebelumnyaKembali() {
         // popup berikutnya vonis iklan/skrip/kosong: catatan sementara batal, pengawasan popup sebelumnya utuh
         val t = sesudahPopup()
-        assertTrue(t.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://eporner.com/")))
         t.beginPopup(1, "eporner.com")
         t.cancelPopup(1)
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertTrue(held(t))
         // tanpa pengawasan sebelumnya, batal = tidak ada catatan sama sekali
         val kosong = TabHijack()
@@ -364,11 +364,11 @@ class TabHijackTest {
         assertTrue(startedHeld(tetap))
         // begin beruntun sebelum take: yang dikembalikan tetap pengawasan asli, bukan sementara sebelumnya
         val beruntun = sesudahPopup()
-        assertTrue(beruntun.attachDestination(1, 2, listOf("https://eporner.com/")))
+        assertTrue(beruntun.attachDestination(1, 2L, listOf("https://eporner.com/")))
         beruntun.beginPopup(1, "eporner.com")
         beruntun.beginPopup(1, "eporner.com")
         beruntun.cancelPopup(1)
-        assertEquals(2, beruntun.peekWarisan(1)?.destKey)
+        assertEquals(2L, beruntun.peekWarisan(1)?.destKey)
     }
 
     @Test fun getapeSatuSitusLaluBajakanDiTabLatarDitahan() {
@@ -379,13 +379,13 @@ class TabHijackTest {
         val post = TabHijack()
         post.beginPopup(1, "eporner.com")
         post.confirmPopup(1)
-        assertTrue(post.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        assertTrue(post.attachDestination(1, 2L, listOf("https://www.eporner.com/video-x/")))
         val getape = "https://www.eporner.com/getape/?mobile=1&keywords=teens"
         assertFalse(held(post, url = getape))
         post.markAssessed(1, getape) // diloloskan jalur navigasi tab ditahan, onPageStarted-nya tidak dinilai ulang
         assertFalse(startedHeld(post, url = getape))
         assertTrue(startedHeld(post, url = "https://711gp.net/index?up=exopopunder"))
-        assertEquals(2, post.peekWarisan(1)?.destKey) // warisan 521 siap: jejak pindah, tab asal ditutup
+        assertEquals(2L, post.peekWarisan(1)?.destKey) // warisan 521 siap: jejak pindah, tab asal ditutup
         // jalur GET/redirect di tab latar: vonis yang sama tanpa onPageStarted
         val get = TabHijack()
         get.beginPopup(1, "eporner.com")
@@ -407,9 +407,9 @@ class TabHijackTest {
         val t = TabHijack()
         t.beginPopup(1, "eporner.com")
         t.confirmPopup(1)
-        assertTrue(t.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://www.eporner.com/video-x/")))
         assertTrue(heldBackground(t))
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertTrue(t.diawasi(1)) // ditahan tidak mengonsumsi pengawasan
         // hop satu situs bergestur di latar lolos dan pengawasan tetap hidup, hop lintas situs berikutnya ditahan
         val satu = sesudahPopup()
@@ -469,7 +469,7 @@ class TabHijackTest {
         val t = TabHijack()
         t.beginPopup(1, "eporner.com")
         t.confirmPopup(1)
-        assertTrue(t.attachDestination(1, 2, listOf("https://www.eporner.com/video-x/")))
+        assertTrue(t.attachDestination(1, 2L, listOf("https://www.eporner.com/video-x/")))
         val login = setOf("facebook.com", "github.com", "accounts.google.com")
         val lphp = "https://www.facebook.com/l.php?u=https%3A%2F%2F711gp.net%2F"
         assertFalse(heldBackground(t, url = lphp, trusted = login))
@@ -478,7 +478,7 @@ class TabHijackTest {
         assertTrue(t.diawasi(1))
         // hop lanjutan ke iklan: GET/redirect latar maupun POST sama-sama ditahan, warisan tidak ikut hilang
         assertTrue(heldBackground(t, url = "https://711gp.net/index?up=exopopunder", trusted = login))
-        assertEquals(2, t.peekWarisan(1)?.destKey)
+        assertEquals(2L, t.peekWarisan(1)?.destKey)
         assertEquals("https://711gp.net/index?up=exopopunder", t.peekHeldUrl(1))
         assertTrue(startedHeld(t, url = "https://gply711.com/index?up=exopopunder", trusted = login))
         // rantai yang sama lewat tujuan diizinkan dan share juga tertutup, bukan cuma tepercaya
@@ -605,16 +605,16 @@ class TabHijackTest {
         // pengawasan sebelumnya kembali (bukan tertinggal sementara selamanya)
         val t = sesudahPopup()
         t.beginPopup(1, "eporner.com")
-        t.park(1, 91)
-        t.unpark(91, 11)
+        t.park(1, 91L)
+        t.unpark(91L, 11)
         t.cancelPopup(1)
         assertTrue(held(t, key = 11))
         // tanpa pengawasan sebelumnya, vonis bukan-tab sesudah parkir menghapus sementaranya
         val t2 = TabHijack()
         t2.beginPopup(1, "eporner.com")
-        t2.park(1, 91)
+        t2.park(1, 91L)
         t2.cancelPopup(1)
-        t2.unpark(91, 11)
+        t2.unpark(91L, 11)
         assertFalse(held(t2, key = 11))
     }
 
@@ -623,11 +623,11 @@ class TabHijackTest {
         // dengan WebView baru pengawasan bajak + rantai tidak yatim
         val t = sesudahPopup()
         t.attachDestChain(5, "eporner.com", "https://coosync.example/", 0L, ::hostOf, ::sameSite) { false }
-        t.park(1, 91)
-        t.park(5, 95)
+        t.park(1, 91L)
+        t.park(5, 95L)
         assertFalse(held(t))
-        t.unpark(91, 11)
-        t.unpark(95, 15)
+        t.unpark(91L, 11)
+        t.unpark(95L, 15)
         assertTrue(held(t, key = 11))
         // rantai: hop lintas kedua di WebView baru tetap ditahan
         assertFalse(t.destChainHeld(15, "https://u5s5.example/", false, true, true, 1000L,
@@ -635,9 +635,9 @@ class TabHijackTest {
         assertTrue(t.destChainHeld(15, "https://s8ey.example/afu.php?zoneid=1", false, true, true, 2000L,
             ::hostOf, ::sameSite, { false }, { false }, { false }) { false })
         // tab ditutup: parkir dibuang
-        t.park(11, 91)
-        t.forgetParked(91)
-        t.unpark(91, 12)
+        t.park(11, 91L)
+        t.forgetParked(91L)
+        t.unpark(91L, 12)
         assertFalse(held(t, key = 12))
     }
 
@@ -645,11 +645,11 @@ class TabHijackTest {
         // v0.36.635 r4: user pindah tab selagi popup dimuat; rantai tab tujuan tetap bisa dipasang
         val t = TabHijack()
         t.beginPopup(1, "eporner.com")
-        t.park(1, 91)
+        t.park(1, 91L)
         t.confirmPopup(1)
         assertTrue(t.diawasi(1))
         assertTrue(t.hostPembuka(1) == "eporner.com")
-        t.forgetParked(91)
+        t.forgetParked(91L)
         assertFalse(t.diawasi(1))
     }
 }

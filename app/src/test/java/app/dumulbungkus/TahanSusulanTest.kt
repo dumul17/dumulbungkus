@@ -253,18 +253,18 @@ class TahanSusulanTest {
         val e = Env()
         val t = TahanSusulan()
         t.beginPopup(1, "video.situs.test")
-        t.park(1, 99)
+        t.park(1, 99L)
         t.confirmPopup(1)
         t.pastikan(1, "video.situs.test")
         assertFalse(held(t, env = e)) // kunci lama yatim tidak diawasi
-        t.unpark(99, 7)
+        t.unpark(99L, 7)
         assertTrue(held(t, key = 7, env = e))
         // vonis sah yang datang sesudah unpark membatalkan catatan sementara di kunci baru
         val t2 = TahanSusulan()
         t2.noteTahan(1, "video.situs.test")
         t2.beginPopup(1, "video.situs.test")
-        t2.park(1, 99)
-        t2.unpark(99, 7)
+        t2.park(1, 99L)
+        t2.unpark(99L, 7)
         t2.cancelPopup(1)
         assertTrue(held(t2, key = 7, env = e)) // catatan sebelum popup kembali, bukan hilang
     }
@@ -281,10 +281,10 @@ class TahanSusulanTest {
         assertFalse(held(t, env = e))
         val t2 = TahanSusulan()
         t2.beginPopup(1, "video.situs.test")
-        t2.park(1, 99)
-        t2.forgetParked(99)
+        t2.park(1, 99L)
+        t2.forgetParked(99L)
         t2.pastikan(1, "video.situs.test")
-        t2.unpark(99, 7)
+        t2.unpark(99L, 7)
         assertFalse(held(t2, env = e))
         assertFalse(held(t2, key = 7, env = e))
     }
@@ -306,15 +306,15 @@ class TahanSusulanTest {
         val e = Env()
         val t = susulan(e)
         t.markAssessed(1, "https://video.situs.test/balik")
-        t.park(1, 99)
+        t.park(1, 99L)
         assertFalse(held(t, env = e)) // kunci WebView lama sudah tidak ada
-        t.unpark(99, 7)
+        t.unpark(99L, 7)
         assertTrue(t.sudahDinilai(7, "https://video.situs.test/balik"))
         assertTrue(held(t, key = 7, env = e))
         // tab ditutup: parkir dibuang, Urungkan tidak menghidupkan
-        t.park(7, 99)
-        t.forgetParked(99)
-        t.unpark(99, 8)
+        t.park(7, 99L)
+        t.forgetParked(99L)
+        t.unpark(99L, 8)
         assertFalse(held(t, key = 8, env = e))
     }
 

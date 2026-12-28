@@ -171,7 +171,7 @@ internal class PopupTrail(private val windowMs: Long = PopupBurst.WINDOW_MS) {
 internal class TabHijack {
     private data class Catatan(
         val openerHost: String,
-        var destKey: Int? = null,
+        var destKey: Long? = null,
         var trail: List<String> = emptyList(),
         var assessedUrl: String? = null,
         var provisional: Boolean = false,
@@ -180,7 +180,7 @@ internal class TabHijack {
     )
 
     /** v0.36.521: warisan tab pembuka buat tab tujuan popup: kunci tab tujuan + jejak alamat pembuka (snapshot saat popup lahir). */
-    class Warisan(val destKey: Int, val trail: List<String>)
+    class Warisan(val destKey: Long, val trail: List<String>)
 
     private val catatan = LinkedHashMap<Int, Catatan>()
 
@@ -215,7 +215,7 @@ internal class TabHijack {
 
     // v0.36.635 r3: vonis popup async bisa datang sesudah tab pembuka diparkir/dibuka lagi;
     // kunci lama dialihkan ke catatan parkir/kunci barunya, sekelas TahanSusulan.
-    private val parkirToken = LinkedHashMap<Int, Int>()
+    private val parkirToken = LinkedHashMap<Int, Long>()
     private val kunciKini = LinkedHashMap<Int, Int>()
 
     private fun catatanPopup(key: Int): Catatan? =
@@ -263,7 +263,7 @@ internal class TabHijack {
      * 520 tertutup: saklar mati/situs diizinkan) tidak ada yang ditempel dan popup normal tidak berubah apa pun; jejak baru
      * benar-benar dipindah kalau bajakan ditahan, jadi rasa Kembali popup sah tetap seperti semula. true = tertempel.
      */
-    fun attachDestination(key: Int, destKey: Int, trail: List<String>): Boolean {
+    fun attachDestination(key: Int, destKey: Long, trail: List<String>): Boolean {
         val c = catatanPopup(key) ?: return false
         c.destKey = destKey
         c.trail = trail.toList()
@@ -291,10 +291,10 @@ internal class TabHijack {
     // ada dan kembali dengan WebView baru. Catatan berkunci identitas WebView lama yatim, jadi
     // diparkir berkunci token tab (namespace terpisah, tidak bisa tabrakan kunci WebView) dan
     // dipasang lagi ke WebView baru saat tab dibuka. Rantai tab tujuan ikut diparkir.
-    private val parkir = LinkedHashMap<Int, Catatan>()
-    private val parkirRantai = LinkedHashMap<Int, Rantai>()
+    private val parkir = LinkedHashMap<Long, Catatan>()
+    private val parkirRantai = LinkedHashMap<Long, Rantai>()
 
-    fun park(key: Int, token: Int) {
+    fun park(key: Int, token: Long) {
         catatan.remove(key)?.let { parkir[token] = it }
         rantai.remove(key)?.let { parkirRantai[token] = it }
         parkirToken[key] = token
@@ -307,7 +307,7 @@ internal class TabHijack {
         while (parkirToken.size > MAX_CATATAN) parkirToken.remove(parkirToken.keys.first())
     }
 
-    fun unpark(token: Int, key: Int) {
+    fun unpark(token: Long, key: Int) {
         parkir.remove(token)?.let { catatan[key] = it }
         parkirRantai.remove(token)?.let { rantai[key] = it }
         for ((lama, t) in parkirToken.entries.toList()) if (t == token) {
@@ -317,7 +317,7 @@ internal class TabHijack {
     }
 
     /** Tab benar-benar ditutup: catatan parkirnya ikut dibuang, Urungkan tidak menghidupkannya. */
-    fun forgetParked(token: Int) {
+    fun forgetParked(token: Long) {
         parkir.remove(token)
         parkirRantai.remove(token)
         for ((lama, t) in parkirToken.entries.toList()) if (t == token) parkirToken.remove(lama)
@@ -360,7 +360,7 @@ internal class TabHijack {
      * v0.36.523: tab tujuan popup [destKey] ditutup user: warisannya dicabut (jejak tidak bisa dipindah ke tab yang sudah
      * tidak ada), tapi pengawasan tab pembuka tetap hidup; bajakan berikutnya jatuh ke spanduk Buka seperti 520.
      */
-    fun destinationClosed(destKey: Int) {
+    fun destinationClosed(destKey: Long) {
         for (c in catatan.values + parkir.values) {
             if (c.destKey == destKey) {
                 c.destKey = null
@@ -629,7 +629,7 @@ internal class TahanSusulan {
     // tabnya ditutup sesudah popup lahir. Ambil alih user BUKAN mati: vonis popup iklan adalah
     // bukti yang lebih baru dari ambil alihnya (ketukan tautan sungguhan yang sama bisa memicu
     // popup iklan), jadi [pastikan] tetap memasang di kunci hidupnya.
-    private val parkirToken = LinkedHashMap<Int, Int>()
+    private val parkirToken = LinkedHashMap<Int, Long>()
     private val kunciKini = LinkedHashMap<Int, Int>()
     private val mati = LinkedHashSet<Int>()
 
@@ -687,10 +687,10 @@ internal class TahanSusulan {
 
     // v0.36.635: parkir/unpark sekelas [TabHijack.park]: WebView dibuang saat pindah tab biasa,
     // catatan + tanda sudah-dinilai dipasang lagi ke WebView baru tab yang sama.
-    private val parkir = LinkedHashMap<Int, Catatan>()
-    private val parkirDinilai = LinkedHashMap<Int, String>()
+    private val parkir = LinkedHashMap<Long, Catatan>()
+    private val parkirDinilai = LinkedHashMap<Long, String>()
 
-    fun park(key: Int, token: Int) {
+    fun park(key: Int, token: Long) {
         catatan.remove(key)?.let { parkir[token] = it }
         dinilai.remove(key)?.let { parkirDinilai[token] = it }
         // vonis popup berkunci lama yang datang selagi parkir harus sampai ke parkir ini,
@@ -705,7 +705,7 @@ internal class TahanSusulan {
         while (parkirToken.size > TabHijack.MAX_CATATAN) parkirToken.remove(parkirToken.keys.first())
     }
 
-    fun unpark(token: Int, key: Int) {
+    fun unpark(token: Long, key: Int) {
         parkir.remove(token)?.let { catatan[key] = it }
         parkirDinilai.remove(token)?.let { dinilai[key] = it }
         for ((lama, t) in parkirToken.entries.toList()) if (t == token) {
@@ -714,7 +714,7 @@ internal class TahanSusulan {
         while (kunciKini.size > TabHijack.MAX_CATATAN) kunciKini.remove(kunciKini.keys.first())
     }
 
-    fun forgetParked(token: Int) {
+    fun forgetParked(token: Long) {
         parkir.remove(token)
         parkirDinilai.remove(token)
         // tab parkir ditutup/di-wipe: vonis popup berkunci lamanya basi, jangan dihidupkan

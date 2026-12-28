@@ -6,6 +6,7 @@ import android.os.Looper
 import android.os.SystemClock
 import android.widget.Toast
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.StartRoute
 import app.dumulbungkus.browser.shell.BrowserToast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.browser.page.HeldWebs
@@ -216,7 +217,7 @@ internal class TabOps(private val a: AppCompatActivity, private val host: Host, 
 internal object TabPlan {
     /** Tab yang ditutup dicatat untuk Urungkan: hanya tab biasa ([undoable]) yang punya halaman atau status tersimpan. */
     fun recordsUndo(undoable: Boolean, incognito: Boolean, hasUrl: Boolean, hasState: Boolean): Boolean =
-        undoable && !incognito && (hasUrl || hasState)
+        undoable && StartRoute.canSave(StartRoute.Wadah.UNDO, incognito) && (hasUrl || hasState)
 
     /** Tab aktif [i] ditutup: tab dari link kembali ke pembukanya (di depannya), selain itu tab yang menggantikan posisinya. */
     fun curAfterCloseActive(i: Int, wasLink: Boolean, lastIndex: Int): Int = (if (wasLink) i - 1 else i).coerceIn(0, lastIndex)

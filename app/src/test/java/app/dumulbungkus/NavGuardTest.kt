@@ -339,7 +339,8 @@ class NavGuardTest {
         // v0.36.614: fallback popup tidak lagi dinilai onLink/onAppLink generik; anchor aplikasi harus
         // yang sama, vonis TAB lewat burst, dan tab fallback mengonfirmasi pengawasan pembuka
         assertFalse(pop.contains("onLink || onAppLink"))
-        assertTrue(pop.contains("AppLink.sameAnchor(hit.type, hitExtra, app)"))
+        assertTrue(pop.contains("AppLinkGate.Pintu.POPUP"))
+        assertTrue(pop.contains("gerbang is AppLinkGate.Hasil.TolakSkrip"))
         assertTrue(pop.contains("val burstHeld = back != null"))
         assertTrue(pop.contains("tabHijack.confirmPopup(openerKey)"))
         assertTrue(pop.contains("page.showBlocked(back, openerIncognito, openerGen)"))
@@ -349,10 +350,10 @@ class NavGuardTest {
     // popup skrip dan unduhan .torrent tidak boleh melempar user ke app torrent sendiri.
     @Test fun pelemparTorrentWajibKetukanSungguhan() {
         val s = badan()
-        assertTrue(s.contains("AppLink.sameAnchor(hit.type, anchorHref, it)"))
+        assertTrue(s.contains("AppLinkGate.Pintu.NAVIGASI"))
         assertTrue(s.contains("else R.string.br_browser_telegram_missing"))
         val pop = AkarSumber.berkas("browser/shell/PopupWindows.kt").readText()
-        assertTrue(pop.contains("AppLink.sameAnchor(hit.type, hitExtra, app)"))
+        assertTrue(pop.contains("AppLinkGate.Pintu.POPUP"))
         assertTrue(pop.contains("\"POPUP-SKRIP\""))
         // r2: ketiga pintu memakai href tautan, bukan extra mentah (gambar bertautan)
         assertTrue(pop.contains("AppLink.anchorHref(it, hit)"))

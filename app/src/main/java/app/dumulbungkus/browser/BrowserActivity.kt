@@ -36,8 +36,9 @@ import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
 import app.dumulbungkus.browser.ads.PrivacySheet
 import app.dumulbungkus.browser.page.AppLink
+import app.dumulbungkus.browser.page.AppLinkGate
 import app.dumulbungkus.browser.page.AutoUnmute
-import app.dumulbungkus.browser.shell.ExternalLink
+import app.dumulbungkus.core.ExternalEntry
 import app.dumulbungkus.browser.page.CaptureScript
 import app.dumulbungkus.browser.page.DocProbe
 import app.dumulbungkus.browser.page.FbHomeWatch
@@ -184,8 +185,8 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.523: tab ditutup = pengawasan bajak tab asalnya selesai; tab tujuan popup ditutup = warisannya dicabut
         override fun tabClosed(gone: BrowserStore.Tab, goneWeb: WebView?) {
             if (goneWeb != null) { tabHijack.forget(System.identityHashCode(goneWeb)); tahanSusulan.forget(System.identityHashCode(goneWeb)) }
-            tabHijack.forgetParked(System.identityHashCode(gone)); tahanSusulan.forgetParked(System.identityHashCode(gone)) // v0.36.635
-            tabHijack.destinationClosed(System.identityHashCode(gone))
+            tabHijack.forgetParked(gone.key); tahanSusulan.forgetParked(gone.key) // v0.36.635
+            tabHijack.destinationClosed(gone.key)
         }
 
         override fun incognitoWiped() = forgetIncognitoPopup()
@@ -260,7 +261,7 @@ class BrowserActivity : AppCompatActivity() {
     private val capturePrompt = CapturePrompt(this, vaultUnlock)
     private val autofillPrompt = AutofillPrompt(this, vaultUnlock, object : AutofillPrompt.Host {
         override val web: WebView get() = this@BrowserActivity.web
-        override val tabKey: Long get() = System.identityHashCode(curTab()).toLong()
+        override val tabKey: Long get() = curTab().key
         override val incognito: Boolean get() = curTab().incognito
         override fun tapOk(): Boolean = this@BrowserActivity.tapOk()
     })
@@ -271,7 +272,7 @@ class BrowserActivity : AppCompatActivity() {
             when (candidate.kind) {
                 CaptureKind.FOCUS -> autofillPrompt.onLoginFocus(origin)
                 CaptureKind.BLUR -> autofillPrompt.onLoginBlur()
-                else -> capturePrompt.offer(System.identityHashCode(curTab()).toLong(), origin, candidate)
+                else -> capturePrompt.offer(curTab().key, origin, candidate)
             }
         }
     }
@@ -483,7 +484,7 @@ class BrowserActivity : AppCompatActivity() {
             override fun persistTabs() {
                 this@BrowserActivity.persistTabs()
             }
-            override fun incognitoWiped(tokens: List<Int>) {
+            override fun incognitoWiped(tokens: List<Long>) {
                 for (token in tokens) { tabHijack.forgetParked(token); tahanSusulan.forgetParked(token) } // v0.36.635
                 forgetIncognitoPopup()
             }
@@ -511,8 +512,8 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.635: WebView ditahan yang dibuang (eviksi MAX_HELD, render mati, wipe penyamaran)
         // memarkir pengawasan tab-nya; tab kembali dengan WebView baru memasangnya lagi.
         heldWebs.onDrop = { h ->
-            tabHijack.park(System.identityHashCode(h.web), System.identityHashCode(h.tab))
-            tahanSusulan.park(System.identityHashCode(h.web), System.identityHashCode(h.tab))
+            tabHijack.park(System.identityHashCode(h.web), h.tab.key)
+            tahanSusulan.park(System.identityHashCode(h.web), h.tab.key)
         }
     }
 
@@ -615,7 +616,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun updateGrabBanner(url: String?) = grabBanner.update(url)
         override fun showUrl(url: String?) { if (!urlBox.hasFocus()) urlBox.setText(url) }
         override fun capturePageMoved(url: String?) {
-            capturePrompt.pageMoved(System.identityHashCode(curTab()).toLong(), url)
+            capturePrompt.pageMoved(curTab().key, url)
             autofillPrompt.pageMoved(url) // v0.36.405: pemilih autofill batal kalau halaman pindah origin
         }
         override fun hijackHeld(view: WebView?, url: String): Boolean = this@BrowserActivity.hijackHeld(view, url)
@@ -772,8 +773,11 @@ class BrowserActivity : AppCompatActivity() {
      * filter TeraBox di manifest ([ComposeHostActivity.handleShare]): kolom terisi dan langsung Cek. True = sudah dikirim, jangan dibuka di sini.
      */
     private fun sendToDownloader(i: Intent): Boolean {
-        val url = ExternalLink.urlOf(i.action, i.dataString, null)?.takeIf { ExternalLink.forDownloader(it) } ?: return false
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).setClassName(this, ActivityTargets.COMPOSE_HOST))
+        // v0.36.671 (batch refactor 8): keputusan alih TeraBox satu pintu ExternalEntry ALIH
+        val hasil = ExternalEntry.decide(
+            ExternalEntry.Pintu.ALIH, i.action, i.dataString, null, forceNormal = false, recreate = false,
+        ) as? ExternalEntry.Hasil.Alihkan ?: return false
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(hasil.url)).setClassName(this, ActivityTargets.COMPOSE_HOST))
         return true
     }
 
@@ -913,8 +917,12 @@ class BrowserActivity : AppCompatActivity() {
 
         // recreate = intent-nya sudah pernah diproses; link baru datang lewat onNewIntent.
         // Tanpa ini, restoreState yang dilewati (tab penyamaran/Bundle warisan) membuat link lama dibuka lagi.
-        val given = if (savedInstanceState != null) null else
-            ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL)) // v0.36.449: link dari app lain (peran browser) ikut
+        // v0.36.671 (batch refactor 8): alamat awal satu pintu ExternalEntry CREATE
+        // (recreate tidak membuka intent lama lagi; link baru datang lewat onNewIntent)
+        val given = (ExternalEntry.decide(
+            ExternalEntry.Pintu.CREATE, intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL),
+            intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false), savedInstanceState != null,
+        ) as? ExternalEntry.Hasil.Buka)?.url // v0.36.449: link dari app lain (peran browser) ikut
         startup.route(attached, given, savedInstanceState, intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false))
         updateTabCount()
     }
@@ -955,8 +963,8 @@ class BrowserActivity : AppCompatActivity() {
         val tabs = BrowserStore.tabs
         val i = tabs.indexOf(t)
         if (i >= 0) tabs.removeAt(i)
-        tabHijack.forgetParked(System.identityHashCode(t)); tahanSusulan.forgetParked(System.identityHashCode(t))
-        tabHijack.destinationClosed(System.identityHashCode(t))
+        tabHijack.forgetParked(t.key); tahanSusulan.forgetParked(t.key)
+        tabHijack.destinationClosed(t.key)
         val normal = tabs.indices.filter { !tabs[it].incognito }
         BrowserStore.cur = when {
             normal.isEmpty() -> { tabs.add(BrowserStore.Tab()); tabs.lastIndex }
@@ -976,8 +984,8 @@ class BrowserActivity : AppCompatActivity() {
         val tabs = BrowserStore.tabs
         val i = tabs.indexOf(t)
         if (i >= 0) tabs.removeAt(i)
-        tabHijack.forgetParked(System.identityHashCode(t)); tahanSusulan.forgetParked(System.identityHashCode(t))
-        tabHijack.destinationClosed(System.identityHashCode(t))
+        tabHijack.forgetParked(t.key); tahanSusulan.forgetParked(t.key)
+        tabHijack.destinationClosed(t.key)
         if (tabs.isEmpty()) tabs.add(BrowserStore.Tab())
         BrowserStore.cur = (i - 1).coerceIn(0, tabs.lastIndex)
         if (tabs.none { it.incognito }) { Incognito.wipe(this); forgetIncognitoPopup() }
@@ -1134,9 +1142,11 @@ class BrowserActivity : AppCompatActivity() {
         if (keep) {
             syncTab()
             t.snap = effectiveBack(t) // tab beku tetap punya daftar Kembali untuk disimpan ke disk
-            val b = Bundle()
-            web.saveState(b)
-            t.state = b
+            if (StartRoute.canSave(StartRoute.Wadah.BEKU_MEMORI, t.incognito)) {
+                val b = Bundle()
+                web.saveState(b)
+                t.state = b
+            }
         }
         pull.unmount(web)
         if (keep && hold) {
@@ -1147,8 +1157,8 @@ class BrowserActivity : AppCompatActivity() {
         }
         // v0.36.635: pindah tab biasa membuang WebView ini; pengawasan berkunci identitasnya
         // diparkir berkunci tab, dipasang lagi ke WebView baru saat tab ini dibuka kembali.
-        tabHijack.park(System.identityHashCode(web), System.identityHashCode(t))
-        tahanSusulan.park(System.identityHashCode(web), System.identityHashCode(t))
+        tabHijack.park(System.identityHashCode(web), t.key)
+        tahanSusulan.park(System.identityHashCode(web), t.key)
         web.webViewClient = WebViewClient() // panggilan balik terakhir tidak boleh menyentuh layar ini
         web.webChromeClient = null
         web.setDownloadListener(null)
@@ -1195,8 +1205,8 @@ class BrowserActivity : AppCompatActivity() {
         }
         web = w
         // v0.36.635: pengawasan tab ini yang diparkir saat WebView lamanya dibuang hidup lagi di WebView baru
-        tabHijack.unpark(System.identityHashCode(t), System.identityHashCode(w))
-        tahanSusulan.unpark(System.identityHashCode(t), System.identityHashCode(w))
+        tabHijack.unpark(t.key, System.identityHashCode(w))
+        tahanSusulan.unpark(t.key, System.identityHashCode(w))
         content.addView(pull.wrap(w), 0, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         hits.clear()
         collector.resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
@@ -1219,7 +1229,7 @@ class BrowserActivity : AppCompatActivity() {
                 fbHome.arm(w) // v0.36.240: tab ditahan hidup balik tanpa cek apa pun sebelumnya
             }
             url != null -> go(url)
-            st != null && w.restoreState(st) != null -> {
+            st != null && StartRoute.canRestore(StartRoute.Wadah.BEKU_MEMORI, false, t.incognito) && w.restoreState(st) != null -> {
                 PageAutoplay.forCurrent(w) // v0.36.169 (audit #10): halaman yang dipulihkan bukan lewat go()
                 markRestoredAssessed(w, t.url) // v0.36.621 r2: restoreState pilihan user, bukan POST BLOK/pola
                 recovery.armRestore(w, t.snap)
@@ -1312,7 +1322,7 @@ class BrowserActivity : AppCompatActivity() {
             )
         }
         if (trail.isNotEmpty() && BrowserStore.tabs.size > before && dest !== opener) {
-            tabHijack.attachDestination(openerKey, System.identityHashCode(dest), trail)
+            tabHijack.attachDestination(openerKey, dest.key, trail)
             // v0.36.526: bajakan bisa sudah ditahan selagi catatan masih sementara (POST popunder mulai sebelum
             // take() mengonfirmasi, tab tujuan belum lahir jadi warisan belum ada dan jatuhnya spanduk Buka).
             // Sekarang jejaknya sudah ditempel: tutup tab asal 521 seperti bajakan yang ditahan sesudah tab lahir.
@@ -1496,7 +1506,7 @@ class BrowserActivity : AppCompatActivity() {
         val v = view ?: return false
         val warisan = tabHijack.peekWarisan(System.identityHashCode(v)) ?: return false
         val opener = if (v === web) curTab() else BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v } ?: return false
-        val dest = BrowserStore.tabs.firstOrNull { System.identityHashCode(it) == warisan.destKey } ?: return false
+        val dest = BrowserStore.tabs.firstOrNull { it.key == warisan.destKey } ?: return false
         if (!TabHijack.bolehTutup(BrowserStore.tabs.size, true, true, opener === dest, opener.incognito == dest.incognito)) return false
         val gen = incognitoGen // v0.36.574 (BV1): post yang mendarat sesudah wipe tidak mengingat lagi popup sesi lama
         android.os.Handler(android.os.Looper.getMainLooper()).post {
@@ -1534,7 +1544,7 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.652: Bundle sistem selamat dari kematian proses, sedangkan tab penyamaran tidak dipulihkan
         // dari disk. Menyimpan keadaannya di sini membuat halaman penyamaran termuat di profil biasa
         // sesudah proses mati. Tab penyamaran cukup dimuat ulang dari alamat tab di memori saat recreate.
-        val normal = StartRoute.canSaveWebState(curTab().incognito)
+        val normal = StartRoute.canSave(StartRoute.Wadah.BUNDLE_SISTEM, curTab().incognito)
         outState.putBoolean(StartRoute.STATE_WEB_STATE_NORMAL, normal)
         if (normal) web.saveState(outState)
     }
@@ -1567,7 +1577,11 @@ class BrowserActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         if (sendToDownloader(intent)) return // v0.36.450: link TeraBox ke layar utama; tab dan intent browser yang sekarang tidak diubah
         setIntent(intent)
-        ExternalLink.urlOf(intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL))?.let { openGiven(it, intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false)) }
+        // v0.36.671 (batch refactor 8): alamat baru satu pintu ExternalEntry NEW_INTENT
+        (ExternalEntry.decide(
+            ExternalEntry.Pintu.NEW_INTENT, intent.action, intent.dataString, intent.getStringExtra(EXTRA_URL),
+            intent.getBooleanExtra(ActivityTargets.EXTRA_FORCE_NORMAL_TAB, false), recreate = false,
+        ) as? ExternalEntry.Hasil.Buka)?.let { openGiven(it.url, it.forceNormal) }
     }
 
     /** v0.36.242: alamat dari widget cari tidak menimpa tab yang sedang berisi halaman. */
@@ -1665,7 +1679,10 @@ class BrowserActivity : AppCompatActivity() {
         tahanSusulan.userTookOver(System.identityHashCode(web)) // v0.36.598: alamat pilihan user sendiri mematikan pengawasan susulan
         // v0.36.602: magnet yang diketik/ditempel user sendiri dilempar ke app torrent, bukan dicari/dimuat;
         // tidak ada app = toast, fallback https intent (kalau ada) dimuat seperti alamat pilihan user biasa.
-        val app = AppLink.parse(input.trim())?.takeIf { it.torrent }
+        // v0.36.671 (batch refactor 8): keputusan magnet ketikan satu pintu AppLinkGate KETIK
+        val app = (AppLinkGate.decide(
+            AppLinkGate.Pintu.KETIK, input, true, null, null,
+        ) as? AppLinkGate.Hasil.Buka)?.target
         if (app != null) {
             val opened = AppLink.open(this, app)
             AdBlock.noteNav(app.url, true, false, true, if (opened) "TORRENT" else "TORRENT-GAGAL", incognito = curTab().incognito)
