@@ -1,0 +1,1 @@
+Internal cleanup: HLS segment validator and playlist verdict in one place. No behavior change.

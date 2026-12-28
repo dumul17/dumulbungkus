@@ -141,6 +141,10 @@ object HitThumbs {
         else String.format(Locale.ROOT, "%d:%02d", m, sec)
     }
 
+    /** Sisa anggaran waktu (ms) sampai [deadline] + tambahan WebView [extraNs]; satu pintu hitungan yang dulu disalin tiap ambil. */
+    internal fun sisaMs(deadline: Long, extraNs: Long, now: Long = System.nanoTime()): Long =
+        TimeUnit.NANOSECONDS.toMillis(deadline + extraNs - now)
+
     private fun grab(client: OkHttpClient, url: String, headers: Map<String, String>, spend: Spend): Thumb =
         frameOf(RangeSource(client, url, headers, spend), 0L, readDuration = true, seek = true)
 
@@ -185,7 +189,8 @@ object HitThumbs {
         // v0.36.643: dasar relatif = alamat final redirect master. v0.36.646: header disaring
         // per tujuan dari pemilik asal (start) dan tidak ditimpa, jadi segmen yang kembali ke
         // situs asal sesudah varian CDN tetap membawa cookie.
-        var (text, baseHost) = fetchText(client, cur, OwnedHeaders(headers, start).forUrl(cur), deadline, spend, incognito)
+        val owned = OwnedHeaders(headers, start) // v0.36.675: satu pemilik asal, disaring per tujuan (tidak ditimpa)
+        var (text, baseHost) = fetchText(client, cur, owned.forUrl(cur), deadline, spend, incognito)
         cur = baseHost
         if (!HlsParser.isPlaylist(text)) return Thumb(null, 0L, 0L, "bukan playlist")
         val variants = HlsParser.parseMaster(text, cur)
@@ -195,7 +200,7 @@ object HitThumbs {
                 .minByOrNull { if (it.bandwidth > 0L) it.bandwidth else Long.MAX_VALUE }
                 ?: return Thumb(null, 0L, 0L, "tanpa pilihan video")
             cur = pick.url
-            val got = fetchText(client, cur, OwnedHeaders(headers, start).forUrl(cur), deadline, spend, incognito)
+            val got = fetchText(client, cur, owned.forUrl(cur), deadline, spend, incognito)
             text = got.first
             baseHost = got.second
             cur = got.second
@@ -215,15 +220,15 @@ object HitThumbs {
         var keyBytes: ByteArray? = null
         if (segKey != null) {
             if (segUnit.rangeLen >= 0L && segUnit.rangeStart > 0L) return Thumb(null, durMs, 0L, "terenkripsi + byterange")
-            keyBytes = fetchBytes(client, segKey.url, OwnedHeaders(headers, start).forUrl(segKey.url), deadline, spend, 256L, incognito).first
+            keyBytes = fetchBytes(client, segKey.url, owned.forUrl(segKey.url), deadline, spend, 256L, incognito).first
             if (keyBytes.size != 16) return Thumb(null, durMs, 0L, "kunci bukan 16 byte")
         }
         val head = if (initUnit != null) {
-            slice(client, initUnit, OwnedHeaders(headers, start).forUrl(initUnit.url), deadline, spend, INIT_CAP, incognito)
+            slice(client, initUnit, owned.forUrl(initUnit.url), deadline, spend, INIT_CAP, incognito)
         } else {
             ByteArray(0)
         }
-        var body = slice(client, segUnit, OwnedHeaders(headers, start).forUrl(segUnit.url), deadline, spend, HLS_CAP - head.size, incognito)
+        var body = slice(client, segUnit, owned.forUrl(segUnit.url), deadline, spend, HLS_CAP - head.size, incognito)
         if (keyBytes != null) {
             val n = body.size / 16 * 16
             if (n == 0) return Thumb(null, durMs, 0L, "data terenkripsi kosong")
@@ -236,7 +241,7 @@ object HitThumbs {
 
     /** Isi sebuah alamat (paling banyak [max] byte), memakai sisa waktu dari [deadline]. */
     private fun fetchBytes(client: OkHttpClient, url: String, headers: Map<String, String>, deadline: Long, spend: Spend, max: Long, incognito: Boolean): Pair<ByteArray, String> {
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
+        val left = sisaMs(deadline, spend.extraNs)
         if (left <= 0L) throw IOException("waktu habis")
         val req = RequestSpec(url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED).build()
         client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req).execute().use { r ->
@@ -256,7 +261,7 @@ object HitThumbs {
     /** Awal sebuah potongan HLS ([u]): paling banyak [cap] byte (permintaan Range; server tanpa Range hanya cocok untuk awal file). */
     private fun slice(client: OkHttpClient, u: HlsUnit, headers: Map<String, String>, deadline: Long, spend: Spend, cap: Int, incognito: Boolean): ByteArray {
         if (cap <= 0) throw IOException("melebihi batas data")
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
+        val left = sisaMs(deadline, spend.extraNs)
         if (left <= 0L) throw IOException("waktu habis")
         val from = if (u.rangeLen >= 0L) u.rangeStart.coerceAtLeast(0L) else 0L
         val want = if (u.rangeLen >= 0L) minOf(u.rangeLen, cap.toLong()) else cap.toLong()
@@ -281,7 +286,7 @@ object HitThumbs {
     /** v0.36.53: isi sebuah alamat lewat [WebGet] (WebView tersembunyi), paling banyak [max] byte; memakai sisa waktu dari [deadline]. */
     private fun webBytes(url: String, deadline: Long, spend: Spend, max: Long): ByteArray {
         if (spend.extraNs == 0L) spend.extraNs = TimeUnit.MILLISECONDS.toNanos(WEB_EXTRA_MS)
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
+        val left = sisaMs(deadline, spend.extraNs)
         if (left <= 0L) throw IOException("waktu habis")
         val r = WebGet.get(url, null, max, left)
         if (r.code !in 200..299) throw IOException("HTTP ${r.code} (WebView)")
@@ -293,7 +298,7 @@ object HitThumbs {
     private fun webSlice(url: String, from: Long, wantFull: Long, deadline: Long, spend: Spend): ByteArray {
         if (spend.extraNs == 0L) spend.extraNs = TimeUnit.MILLISECONDS.toNanos(WEB_EXTRA_MS)
         val want = minOf(wantFull, WEB_CAP)
-        val left = TimeUnit.NANOSECONDS.toMillis(deadline + spend.extraNs - System.nanoTime())
+        val left = sisaMs(deadline, spend.extraNs)
         if (left <= 0L) throw IOException("waktu habis")
         val r = WebGet.get(url, "bytes=$from-${from + want - 1L}", want, left)
         if (r.code != 206 && !(r.code == 200 && from == 0L)) throw IOException("HTTP ${r.code} (WebView)")
@@ -390,7 +395,7 @@ object HitThumbs {
 
         private fun fill(pos: Long) {
             if (closed) throw IOException("ditutup")
-            val left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+            val left = sisaMs(deadline, 0L) // file langsung tidak pernah dapat tambahan WebView
             if (left <= 0L) throw IOException("waktu habis")
             if (spend.bytes >= BUDGET) throw IOException("melebihi batas data")
             if (noRange && pos != 0L) throw IOException("server tanpa Range")

@@ -14,4 +14,11 @@ class HitThumbsCharacterizationTest {
         assertEquals("12:05", HitThumbs.durText(725_000L))
         assertEquals("1:02:03", HitThumbs.durText(3_723_000L))
     }
+
+    @Test fun sisaMsSatuPintuHitungan() {
+        val ms = 1_000_000L
+        assertEquals(5_000L, HitThumbs.sisaMs(deadline = 10_000L * ms, extraNs = 0L, now = 5_000L * ms))
+        assertEquals(35_000L, HitThumbs.sisaMs(deadline = 10_000L * ms, extraNs = 30_000L * ms, now = 5_000L * ms))
+        assertEquals(-1_000L, HitThumbs.sisaMs(deadline = 10_000L * ms, extraNs = 0L, now = 11_000L * ms))
+    }
 }

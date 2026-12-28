@@ -294,9 +294,11 @@ class DirectExtractor(
     }
 
     private fun requirePlayable(media: HlsMedia) {
-        media.problem?.let { throw FriendlyException(R.string.err_hls_unusable, it) }
-        if (media.live) {
-            throw FriendlyException(R.string.err_hls_live)
+        // v0.36.675: vonis satu pintu HlsMedia.vonisUnduh, pemetaan galat persis lama
+        when (val v = media.vonisUnduh()) {
+            is HlsMedia.Vonis.Masalah -> throw FriendlyException(R.string.err_hls_unusable, v.problem)
+            HlsMedia.Vonis.Live -> throw FriendlyException(R.string.err_hls_live)
+            null -> {}
         }
     }
 
@@ -406,14 +408,14 @@ class DirectExtractor(
                 val (body, finalUrl) = getText(r.url, OwnedHeaders(headers, host).forUrl(r.url), scope, left)
                 if (!HlsParser.isPlaylist(body)) { failed++; continue }
                 val media = HlsParser.parseMedia(body, finalUrl)
-                if (media.problem != null || media.live) { failed++; continue }
+                if (media.vonisUnduh() != null) { failed++; continue }
                 if (isSub) {
                     // subtitle: hanya segmen WebVTT (atau tanpa ekstensi; diunduh lewat [HlsVtt] karena namanya .vtt). Segmen .ts/.mp4 dsb.
                     // akan tertulis mentah ke file .vtt, jadi ditolak sekarang
                     if (media.segExt.isNotEmpty() && media.ext != "vtt") { failed++; continue }
                     // v0.36.169 (audit #10): yang tidak bisa diunduh [HlsTransport.pumpVtt] (terenkripsi, BYTERANGE) ditolak sekarang,
                     // bukan lolos Cek lalu gagal FATAL saat diunduh
-                    if (media.units.any { it.key != null || it.rangeLen >= 0L }) { failed++; continue }
+                    if (media.vttProblem() != null) { failed++; continue }
                     subs++
                     out.add(HlsChoice(variant, null, "Subtitle · $title (.vtt)", "sub"))
                 } else {
@@ -446,7 +448,11 @@ class DirectExtractor(
                 val (text, finalUrl) = getText(v.url, OwnedHeaders(headers, host).forUrl(v.url), scope)
                 if (!HlsParser.isPlaylist(text)) throw IOException("bukan playlist HLS")
                 val media = HlsParser.parseMedia(text, finalUrl)
-                val why = media.problem ?: if (media.live) "siaran langsung (live)" else null
+                val why = when (val v = media.vonisUnduh()) {
+                    is HlsMedia.Vonis.Masalah -> v.problem
+                    HlsMedia.Vonis.Live -> "siaran langsung (live)"
+                    null -> null
+                }
                 // r2: alamat unduhan = varian asal (bukan final redirect), supaya SniffHeaders
                 // per URL persis tetap ketemu; pengunduh mengikuti redirect sendiri.
                 if (why == null) out.add(HlsChoice(v, media)) else if (firstProblem == null) firstProblem = why

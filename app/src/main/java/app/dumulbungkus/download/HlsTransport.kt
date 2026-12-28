@@ -6,6 +6,7 @@ import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.UnitValidator
 import app.dumulbungkus.media.HlsBudget
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.media.HlsIo
@@ -105,14 +106,18 @@ internal class HlsTransport(
             return Pump.BAD
         }
         val media = loaded.media
-        val problem = media.problem
-        if (problem != null) {
-            note(e, "hls", problem)
-            return Pump.FATAL
-        }
-        if (media.live) {
-            note(e, "hls", "siaran langsung (live) tidak bisa diunduh")
-            return Pump.FATAL
+        // v0.36.675 (batch refactor 12): vonis playlist satu pintu HlsMedia.vonisUnduh,
+        // urutan masalah-sebelum-live dan pesannya persis lama; akibat tetap di sini.
+        when (val vonis = media.vonisUnduh()) {
+            is HlsMedia.Vonis.Masalah -> {
+                note(e, "hls", vonis.problem)
+                return Pump.FATAL
+            }
+            HlsMedia.Vonis.Live -> {
+                note(e, "hls", "siaran langsung (live) tidak bisa diunduh")
+                return Pump.FATAL
+            }
+            null -> {}
         }
 
         // v0.36.640: identitas playlist terikat byte sesi terbuka. Playlist berubah di tengah
@@ -485,12 +490,10 @@ internal class HlsTransport(
      */
     private fun pumpVtt(c: Ctx, e: Entry, src: DownloadSource, media: HlsMedia, mediaUrl: String, ownedHeaders: Map<String, String>): Pump {
         val units = media.units
-        if (units.any { it.key != null }) {
-            note(e, "hls", "subtitle terenkripsi tidak bisa diunduh")
-            return Pump.FATAL
-        }
-        if (units.any { it.rangeLen >= 0L }) {
-            note(e, "hls", "subtitle dengan BYTERANGE belum didukung")
+        // v0.36.675: gerbang kunci/BYTERANGE subtitle satu pintu HlsMedia.vttProblem
+        // (sama dengan penolakan di Cek); batas jumlah potongan tetap hanya di sini.
+        media.vttProblem()?.let {
+            note(e, "hls", it)
             return Pump.FATAL
         }
         if (units.size > VTT_MAX_UNITS) {
@@ -654,15 +657,18 @@ internal class HlsTransport(
                 // berukuran terbukti yang menyusut tetap FATAL "menyusut" sebelum ekor barunya tertulis,
                 // bukan diterima hanya karena titik lanjut sudah dimundurkan.
                 val writtenBefore = maxOf(already, resumedWritten)
-                if (writtenBefore > 0L && knownSize >= 0L && cipher == null) {
-                    val declared = if (u.rangeLen >= 0L) u.rangeLen else body.contentLength()
-                    if (declared > 0L && declared != knownSize) {
-                        // v0.36.562 (H5): di bawah byte yang sudah tertulis disebut "menyusut", pesannya dipakai user dan test
-                        if (declared < writtenBefore) {
-                            throw HlsFatal("potongan menyusut: sudah tertulis $writtenBefore byte, sekarang hanya $declared byte")
-                        }
-                        throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $declared byte")
-                    }
+                // v0.36.675: vonisnya core.UnitValidator, pesan persis lama di sini.
+                // v0.36.562 (H5): di bawah byte yang sudah tertulis disebut "menyusut", pesannya dipakai user dan test
+                when (val v = UnitValidator.deklarasi(
+                    writtenBefore, knownSize,
+                    if (u.rangeLen >= 0L) u.rangeLen else body.contentLength(),
+                    terenkripsi = cipher != null,
+                )) {
+                    is UnitValidator.Vonis.Menyusut ->
+                        throw HlsFatal("potongan menyusut: sudah tertulis ${v.tertulis} byte, sekarang hanya ${v.sekarang} byte")
+                    is UnitValidator.Vonis.BerubahUkuran ->
+                        throw HlsFatal("potongan berubah ukuran: dulu ${v.dulu} byte, sekarang ${v.sekarang} byte")
+                    else -> {}
                 }
                 // Ukuran dicatat SEBELUM ditulis supaya potongan yang terhenti di tengah punya pembanding saat
                 // dilanjutkan, tapi deklarasi Content-Length belum terbukti: server bisa berbohong/terpotong
@@ -672,7 +678,7 @@ internal class HlsTransport(
                 // positif hanya dari EOF terbukti (pemanggil) atau rentang playlist
                 // ([HlsUnit.rangeLen], definisi potongannya sendiri dan ditegakkan HlsLimit).
                 // deklarasi provisional dari sesi lalu (-1 = tidak ada); tidak ditimpa selama byte potongan ini sudah tertulis
-                val provisional = if (knownSize < -1L) -knownSize - 1L else -1L
+                val provisional = UnitValidator.provisionalDari(knownSize)
                 if (cipher == null && (knownSize == -1L || (knownSize < 0L && already == 0L))) {
                     if (u.rangeLen > 0L) onSize(u.rangeLen)
                     else if (body.contentLength() > 0L) onSize(-body.contentLength() - 1L)
@@ -683,16 +689,23 @@ internal class HlsTransport(
                 // (hasil dekripsi kalau terenkripsi, sama seperti yang tertulis) dan dicatat untuk resume
                 // berikutnya. Catatan yang panjangnya melebihi [already] tidak dipakai: byte di tujuan lebih
                 // pendek dari catatan (sisa dipotong/direset), mencocokkannya berarti menilai byte yang tidak ada.
-                val recorded = prefix.get()?.takeIf { it.index == unitIndex && it.len in 1..already }
+                val recordedPrefix = prefix.get()
                 // Klaster 1 sweep v646: ekor yang tertulis sesi ini sesudah catatan persisten
                 // (prefix ditunda 645) hanya terbukti CRC memori [Entry.hlsTail]. Retry/jeda
                 // sink terbuka wajib mencocokkannya juga sebelum ekor baru ditulis: tanpa itu
                 // versi yang menyusut di bawah [already] atau beda isi di (recorded.len, already]
                 // lolos semua cek ukuran dan potongan berikut tersambung bergeser/campuran.
                 // Ekor yang tidak lebih panjang dari catatan persisten sudah tercakup cek itu.
-                val tail = e.hlsTail
-                    ?.takeIf { it.index == unitIndex && it.len in 1..already && it.len > (recorded?.len ?: 0L) }
-                    ?.let { HlsIndex.Prefix(it.index, it.len, it.crc) }
+                // v0.36.675: pemilihan titik cek CRC satu pintu UnitValidator.cekTerpilih
+                val crcChecks = UnitValidator.cekTerpilih(
+                    unitIndex, already,
+                    recordedPrefix?.let { UnitValidator.CekCrc(it.index, it.len, it.crc) },
+                    e.hlsTail?.let { UnitValidator.CekCrc(it.index, it.len, it.crc) },
+                )
+                val recorded = crcChecks.firstOrNull {
+                    recordedPrefix != null && it.index == recordedPrefix.index && it.len == recordedPrefix.len && it.crc == recordedPrefix.crc
+                }
+                val tail = crcChecks.firstOrNull { it !== recorded }
                 // v0.36.640: prefix CRC tidak dimajukan sebelum EOF membuktikan ukuran potongan
                 // ini masih versi yang tercatat. Dulu segmen berubah ukuran (AES/chunked tanpa
                 // deklarasi yang bisa dicek di depan) menulis ekor versi baru, prefix ikut
@@ -716,7 +729,6 @@ internal class HlsTransport(
                 val deferPrefix = deferHlsPrefix(already, knownSize, provisional, declared)
                 val crc = java.util.zip.CRC32()
                 // titik cek CRC berurutan: catatan persisten dulu, lalu ekor memori sesi ini
-                val crcChecks = listOfNotNull(recorded, tail)
                 var crcCheckAt = 0
                 var toSkip = already
                 var total = 0L
@@ -735,12 +747,13 @@ internal class HlsTransport(
                     // v0.36.562 (H5): sebagian potongan ini sudah tertulis dan ukurannya tercatat ([knownSize] dari
                     // HlsIndex): potongan yang sekarang lebih panjang adalah versi lain, byte lamanya tidak boleh
                     // disambung. Berhenti sebelum menulis kelebihannya; mengulang tidak menolong (FATAL).
-                    if (already > 0L && knownSize >= 0L && total > knownSize) {
-                        throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang lebih panjang")
-                    }
                     // badan HTTP tidak bisa lebih panjang dari Content-Length-nya, jadi melewati deklarasi lama = versi lain
-                    if (already > 0L && provisional >= 0L && total > provisional) {
-                        throw HlsFatal("potongan berubah ukuran: dulu paling banyak $provisional byte, sekarang lebih panjang")
+                    when (val v = UnitValidator.aliran(already, knownSize, provisional, total)) {
+                        is UnitValidator.Vonis.LebihPanjang ->
+                            throw HlsFatal("potongan berubah ukuran: dulu ${v.dulu} byte, sekarang lebih panjang")
+                        is UnitValidator.Vonis.LewatProvisional ->
+                            throw HlsFatal("potongan berubah ukuran: dulu paling banyak ${v.provisional} byte, sekarang lebih panjang")
+                        else -> {}
                     }
                     // CRC prefix+ekor: cocokkan tepat saat byte ke-batas tiap titik cek terbaca,
                     // sebelum ekor ditulis. Potongan sama ukuran beda isi dan yang menyusut di
@@ -752,7 +765,7 @@ internal class HlsTransport(
                         val check = crcChecks[crcCheckAt]
                         val cut = (n - (total - check.len)).toInt() // byte chunk ini sampai batas titik cek
                         if (cut > crcOff) crc.update(c.buf, crcOff, cut - crcOff)
-                        if (crc.value != check.crc) {
+                        if (UnitValidator.crc(already, check.len, total, crc.value == check.crc) == UnitValidator.Vonis.BerubahIsi) {
                             throw HlsFatal("potongan berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
                         }
                         crcOff = cut
@@ -794,34 +807,22 @@ internal class HlsTransport(
                 }
                 if (total == 0L) throw HlsFatal("potongan kosong: server membalas 200 tanpa isi")
                 if (lim != null && lim.remaining > 0L) throw IOException("potongan terpotong: kurang ${lim.remaining} dari ${u.rangeLen} byte")
-                // v0.36.572: aliran habis sebelum batas CRC catatan = potongan menyusut di bawah prefix tertulis;
-                // tanpa catatan ukuran pun ini tidak boleh diterima (batas potongannya diketahui dari catatan CRC).
-                // Catatan CRC bisa tertinggal (proses dimatikan paksa): [already] lalu mencakup potongan berikutnya, jadi
-                // yang dianggap menyusut hanya kalau catatannya sendiri lebih panjang dari isi sekarang.
-                if (recorded != null && total < recorded.len) {
-                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
-                }
-                // Klaster 1 sweep v646: aliran habis di antara catatan persisten dan ekor
-                // tertulis sesi ini = menyusut di bawah sink terbuka. Dulu cek di bawah
-                // dilewati karena recorded != null dan knownSize tidak diketahui, ukuran
-                // pendek diterima, lalu potongan berikut dihitung already bergeser.
-                if (tail != null && total < tail.len) {
-                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
-                }
-                // v0.36.562 (H5): potongan yang diambil ulang lebih pendek dari byte yang sudah tertulis (playlist/trek
-                // berubah antar-sesi, server mengirim versi pendek, dekripsi AES menghasilkan data sebelum padding
-                // gagal): dulu ukuran barunya diterima dan potongan berikut tersambung di batas yang salah, hasilnya
-                // dinyatakan lengkap tapi korup. Sekarang gagal tetap; sisa dibiarkan, tidak disambung.
-                if ((knownSize >= 0L || (recorded == null && provisional >= 0L)) && total < already) { // tanpa catatan ukuran, [already] bisa mencakup potongan berikutnya
-                    throw HlsFatal("potongan menyusut: sudah tertulis $already byte, sekarang hanya $total byte")
-                }
-                if (writtenBefore > 0L && knownSize >= 0L && total != knownSize) {
-                    // chunked tanpa deklarasi: ekor versi lain sempat tertulis, tapi resume berikutnya
-                    // memotongnya lagi ke batas terverifikasi, jadi tidak pernah jadi COMPLETE campuran
-                    if (total < writtenBefore) {
-                        throw HlsFatal("potongan menyusut: sudah tertulis $writtenBefore byte, sekarang hanya $total byte")
-                    }
-                    throw HlsFatal("potongan berubah ukuran: dulu $knownSize byte, sekarang $total byte")
+                // v0.36.572/646/562: aliran habis sebelum batas CRC catatan/ekor atau di bawah
+                // byte tertulis = menyusut, tidak boleh diterima (potongan berikut tersambung
+                // di batas salah lalu COMPLETE korup). Catatan CRC bisa tertinggal (proses
+                // dimatikan paksa): yang menyusut hanya kalau catatannya sendiri lebih panjang
+                // dari isi sekarang. Vonis urutannya core.UnitValidator.akhir konteks
+                // SEKUENSIAL; chunked tanpa deklarasi ekor versi lain sempat tertulis tapi
+                // resume berikutnya memotongnya lagi ke batas terverifikasi.
+                when (val v = UnitValidator.akhir(
+                    UnitValidator.Konteks.SEKUENSIAL, already, writtenBefore, knownSize, provisional,
+                    recorded?.len, tail?.len, total,
+                )) {
+                    is UnitValidator.Vonis.Menyusut ->
+                        throw HlsFatal("potongan menyusut: sudah tertulis ${v.tertulis} byte, sekarang hanya ${v.sekarang} byte")
+                    is UnitValidator.Vonis.BerubahUkuran ->
+                        throw HlsFatal("potongan berubah ukuran: dulu ${v.dulu} byte, sekarang ${v.sekarang} byte")
+                    else -> {}
                 }
                 // EOF terbukti dan semua cek ukuran/CRC lolos: prefix versi ini sah dicatat.
                 if (deferPrefix) prefix.set(HlsIndex.Prefix(unitIndex, total, crc.value))
@@ -982,51 +983,54 @@ internal class HlsTransport(
                 // potongan berikut tersambung di batas yang salah. Gagal tetap, sisa tidak disambung.
                 val already = (e.done - cum).coerceAtLeast(0L)
                 val knownSize = sizes[first + k].coerceAtLeast(-1L) // provisional negatif bukan pembanding (NB-M2)
-                val raw = sizes[first + k]
-                val provisional = if (raw < -1L) -raw - 1L else -1L
-                val recorded = prefix.get()?.takeIf { it.index == first + k && it.len in 1..already }
+                val provisional = UnitValidator.provisionalDari(sizes[first + k])
                 // Klaster 1 sweep v646, kembar paralelnya: ekor tertulis sesi ini sesudah
-                // catatan persisten (mis. ditulis jalur sekuensial yang prefix-nya ditunda,
-                // lalu retry masuk paralel) wajib dicocokkan CRC memori sebelum chunk
-                // diterima. Tanpa itu chunk menyusut/beda isi di (recorded.len, already]
-                // diterima, offset di-clamp, dan potongan berikut tersambung bergeser.
-                val tail = e.hlsTail
-                    ?.takeIf { it.index == first + k && it.len in 1..already && it.len > (recorded?.len ?: 0L) }
-                    ?.let { HlsIndex.Prefix(it.index, it.len, it.crc) }
-                // v0.36.576 (DM2): pesan paralel disamakan jalur sekuensial (571): di bawah byte tertulis
-                // disebut "menyusut", bukan "berubah ukuran". Perilaku FATAL-nya sama, pesannya yang dulu beda.
-                if (already > 0L && provisional >= 0L && recorded == null && chunk.size < already) {
-                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
-                    return Pump.FATAL
+                // catatan persisten wajib dicocokkan CRC memori sebelum chunk diterima.
+                // v0.36.675: pemilihan titik cek + vonis ukuran satu pintu UnitValidator
+                // konteks PARALEL; urutan dan pesan persis lama (v0.36.576: di bawah byte
+                // tertulis disebut "menyusut"). v0.36.580: byte boundary sebelum
+                // pemotongan ekor tak terverifikasi tetap pembanding "menyusut".
+                val recordedPrefix = prefix.get()
+                val crcChecks = UnitValidator.cekTerpilih(
+                    first + k, already,
+                    recordedPrefix?.let { UnitValidator.CekCrc(it.index, it.len, it.crc) },
+                    e.hlsTail?.let { UnitValidator.CekCrc(it.index, it.len, it.crc) },
+                )
+                val recorded = crcChecks.firstOrNull {
+                    recordedPrefix != null && it.index == recordedPrefix.index && it.len == recordedPrefix.len && it.crc == recordedPrefix.crc
                 }
-                if (already > 0L && provisional >= 0L && chunk.size > provisional) {
-                    note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $already byte, sekarang ${chunk.size} byte")
-                    return Pump.FATAL
-                }
-                // v0.36.580: sama seperti sekuensial, byte boundary sebelum pemotongan ekor tak
-                // terverifikasi tetap jadi pembanding "menyusut" walau titik lanjut sudah dimundurkan
+                val tail = crcChecks.firstOrNull { it !== recorded }
                 val writtenBefore = if (first + k == resumeBoundary) maxOf(already, resumeWritten) else already
-                if (writtenBefore > 0L && knownSize >= 0L && chunk.size.toLong() != knownSize) {
-                    if (chunk.size < writtenBefore) {
-                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $writtenBefore byte, sekarang hanya ${chunk.size} byte")
-                    } else {
-                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis $writtenBefore byte dari $knownSize, sekarang ${chunk.size} byte")
+                when (val v = UnitValidator.akhir(
+                    UnitValidator.Konteks.PARALEL, already, writtenBefore, knownSize, provisional,
+                    recorded?.len, tail?.len, chunk.size.toLong(),
+                )) {
+                    is UnitValidator.Vonis.Menyusut -> {
+                        note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis ${v.tertulis} byte, sekarang hanya ${v.sekarang} byte")
+                        return Pump.FATAL
                     }
-                    return Pump.FATAL
+                    is UnitValidator.Vonis.BerubahUkuran -> {
+                        // provisional: pesan lama tanpa "dari <dulu>"; terbukti: dengan
+                        if (knownSize >= 0L && v.dulu == knownSize) {
+                            note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis ${v.tertulis} byte dari ${v.dulu}, sekarang ${v.sekarang} byte")
+                        } else {
+                            note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah ukuran: sudah tertulis ${v.tertulis} byte, sekarang ${v.sekarang} byte")
+                        }
+                        return Pump.FATAL
+                    }
+                    else -> {}
                 }
                 // v0.36.572: CRC prefix yang sudah tertulis dicocokkan lawan chunk versi sekarang sebelum ekor
                 // ditulis (sama seperti jalur satu koneksi; chunk hasil dekripsi, sama seperti yang tertulis).
-                // Klaster 1 sweep v646: titik cek kedua adalah CRC ekor memori sesi ini, supaya
-                // byte sesudah catatan persisten ikut terbukti sebelum chunk diterima.
                 val crc = java.util.zip.CRC32()
                 var crcPos = 0
-                for (check in listOfNotNull(recorded, tail)) {
-                    if (check.len > chunk.size) {
+                for (check in crcChecks) {
+                    if (UnitValidator.crc(already, check.len, chunk.size.toLong(), cocok = true) is UnitValidator.Vonis.Menyusut) {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} menyusut: sudah tertulis $already byte, sekarang hanya ${chunk.size} byte")
                         return Pump.FATAL
                     }
                     crc.update(chunk, crcPos, check.len.toInt() - crcPos)
-                    if (crc.value != check.crc) {
+                    if (UnitValidator.crc(already, check.len, chunk.size.toLong(), crc.value == check.crc) == UnitValidator.Vonis.BerubahIsi) {
                         note(e, "hls", "potongan ${first + k + 1} dari ${units.size} berubah isi: byte yang sudah tertulis tidak sama dengan versi sekarang")
                         return Pump.FATAL
                     }

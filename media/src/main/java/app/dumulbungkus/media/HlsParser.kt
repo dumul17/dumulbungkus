@@ -91,7 +91,32 @@ class HlsMedia(
     val ext: String,
     /** v0.36.157: ekstensi segmen pertama apa adanya (huruf kecil), kosong kalau tanpa ekstensi; [ext] jatuh ke "ts" untuk itu. */
     val segExt: String = "",
-)
+) {
+    /** Vonis bisa-tidaknya playlist ini diunduh; akibatnya (galat ramah/skip/FATAL) milik pemanggil. */
+    sealed interface Vonis {
+        data class Masalah(val problem: String) : Vonis
+        data object Live : Vonis
+    }
+
+    /**
+     * v0.36.675 (batch refactor 12): satu pintu vonis unduh playlist. Urutan
+     * masalah-sebelum-live persis semua jalur unduh lama (Cek tunggal, pilihan
+     * kualitas, rendition, pumpHls); thumbnail sengaja tidak ikut pintu ini
+     * karena live tetap diambil gambarnya. Null = boleh diunduh.
+     */
+    fun vonisUnduh(): Vonis? = problem?.let { Vonis.Masalah(it) } ?: if (live) Vonis.Live else null
+
+    /**
+     * Gerbang subtitle WebVTT yang sama di Cek rendition dan pumpVtt: kunci
+     * dinilai sebelum BYTERANGE, string persis lama. Batas jumlah/anggaran
+     * potongan tetap hanya di pump (memasukkannya ke sini mengubah Cek).
+     */
+    fun vttProblem(): String? = when {
+        units.any { it.key != null } -> "subtitle terenkripsi tidak bisa diunduh"
+        units.any { it.rangeLen >= 0L } -> "subtitle dengan BYTERANGE belum didukung"
+        else -> null
+    }
+}
 
 object HlsParser {
     private val ATTR = Regex("([A-Za-z0-9-]+)=(\"[^\"]*\"|[^,]*)")
