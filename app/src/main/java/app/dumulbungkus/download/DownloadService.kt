@@ -15,10 +15,10 @@ import app.dumulbungkus.R
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.core.Sources
-import FriendlyException
-import NoFilesException
-import NoSessionException
-import VerifyException
+import app.dumulbungkus.extract.FriendlyException
+import app.dumulbungkus.extract.NoFilesException
+import app.dumulbungkus.extract.NoSessionException
+import app.dumulbungkus.extract.VerifyException
 import app.dumulbungkus.media.HlsIndex
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SessionStatus
@@ -443,7 +443,6 @@ class DownloadService : Service() {
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
             val failedCount = failed.size + brokenExtra
             if (failedCount > 0) CatatanDebug.catat(CatatanDebug.Kategori.UNDUHAN, "sebagian_gagal")
-            )
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.344/634: asal + profil coba ulang
             finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
             val text = if (failedCount == 0) {
