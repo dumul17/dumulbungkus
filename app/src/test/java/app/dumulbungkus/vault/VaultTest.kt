@@ -410,9 +410,9 @@ class VaultTest {
         val store = object : VaultStore(dir) {
             var gagalTulis = false
             var gagalCermin = false
-            override fun write(bytes: ByteArray) {
+            override fun write(bytes: ByteArray): Boolean {
                 if (gagalTulis) throw IOException("disk penuh")
-                super.write(bytes)
+                return super.write(bytes)
             }
             override fun writeBackup(bytes: ByteArray) {
                 if (gagalCermin) throw IOException("disk penuh")
@@ -833,9 +833,9 @@ class VaultTest {
     @Test fun gagalTulisTidakMengubahMemoriDanBerkas() {
         val gagal = object : VaultStore(dir) {
             var rusak = false
-            override fun write(bytes: ByteArray) {
+            override fun write(bytes: ByteArray): Boolean {
                 if (rusak) throw IOException("disk penuh")
-                super.write(bytes)
+                return super.write(bytes)
             }
         }
         val v = bikin(gagal)
@@ -853,7 +853,7 @@ class VaultTest {
 
     @Test fun gagalBuatVaultTidakMeninggalkanSesiTerbuka() {
         val gagal = object : VaultStore(dir) {
-            override fun write(bytes: ByteArray) {
+            override fun write(bytes: ByteArray): Boolean {
                 throw IOException("disk penuh")
             }
         }
@@ -968,5 +968,32 @@ class VaultTest {
         assertTrue(v.lockIfEpoch(epoch2))
         assertFalse(v.isUnlocked())
         assertFalse(v.lockIfEpoch(epoch2)) // sudah terkunci: tidak mengunci apa-apa lagi
+    }
+
+    @Test fun fsyncFolderGagalDilaporkanBukanDitelan() {
+        // v0.36.696: rename/hapus kritis yang fsync foldernya gagal tidak boleh dilaporkan sukses
+        val v = bikin()
+        v.create(master)
+        saved(tambah(v))
+        val gagal = object : VaultStore(dir) {
+            override fun syncDir(): Boolean = false
+        }
+        // sesudah rename, fsync gagal dilaporkan sebagai belum awet, bukan gagal simpan
+        assertFalse(gagal.write(File(dir, "vault.dvlt").readBytes()))
+        File(dir, "vault.dvlt.rusak").writeBytes(ByteArray(40) { 7 })
+        assertFalse(gagal.deleteDamagedCopies())
+        assertFalse(File(dir, "vault.dvlt.rusak").exists()) // terhapus, tapi keawetannya belum terbukti
+    }
+
+    @Test fun fsyncGagalDiPenandaTidakMeninggalkanPenanda() {
+        var rusak = false
+        val store = object : VaultStore(dir) {
+            override fun syncDir(): Boolean = if (rusak) false else super.syncDir()
+        }
+        val v = bikin(store)
+        v.create(master)
+        rusak = true
+        v.changeMaster(master, "Sandi-Baru-Panjang-456".toCharArray())
+        assertNull(store.mirrorPendingHash())
     }
 }

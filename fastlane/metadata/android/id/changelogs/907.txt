@@ -1,0 +1,1 @@
+Kegagalan fsync folder vault kini tidak lagi ditelan diam-diam di dalam kode.

@@ -445,11 +445,13 @@ class Vault(
      * antaranya tidak meninggalkan `.bak` lama yang dipercaya. Penanda gagal ditulis = simpan dibatalkan.
      */
     @Throws(IOException::class)
-    private fun writeMainMarked(sealedFile: ByteArray) {
+    private fun writeMainMarked(sealedFile: ByteArray): Boolean {
         val previous = store.mirrorPendingHash()
-        store.markMirrorPending(sealedFile)
         try {
-            store.write(sealedFile)
+            // di dalam try: penanda bisa terpasang lalu fsync-nya melempar, dan penanda baru
+            // itu wajib dikembalikan, bukan tertinggal membuat `.bak` sehat tidak dipercaya
+            store.markMirrorPending(sealedFile)
+            return store.write(sealedFile)
         } catch (e: IOException) {
             store.restoreMirrorPending(previous)
             throw e
@@ -472,7 +474,7 @@ class Vault(
         return try {
             val sealed = VaultFile.reseal(h, k, plain, random)
             finishPromotion()
-            if (mirror) writeMainMarked(sealed.file) else store.write(sealed.file)
+            val awet = if (mirror) writeMainMarked(sealed.file) else store.write(sealed.file)
             header = sealed.header
             list = newList
             // v0.36.628/632: [mirror] untuk hapus/ganti-isi-impor — `.bak` ikut keadaan baru supaya
@@ -483,7 +485,9 @@ class Vault(
             if (mirror) {
                 if (mirrorToBackup(sealed.file)) PersistResult.Saved else PersistResult.SavedMirrorFailed
             } else {
-                store.clearMirrorPending()
+                // fsync folder gagal = utama belum terbukti awet; penanda lama jangan dicabut,
+                // `.bak` tetap tidak dipercaya sampai simpan berikut membuktikannya
+                if (awet) store.clearMirrorPending()
                 PersistResult.Saved
             }
         } catch (e: VaultFormatException) {

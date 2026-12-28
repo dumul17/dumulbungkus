@@ -271,9 +271,9 @@ class VaultImportExportTest {
     @Test fun gagalTulisTidakMengubahMemoriDanBerkas() {
         val gagal = object : VaultStore(dirA) {
             var rusak = false
-            override fun write(bytes: ByteArray) {
+            override fun write(bytes: ByteArray): Boolean {
                 if (rusak) throw IOException("disk penuh")
-                super.write(bytes)
+                return super.write(bytes)
             }
         }
         val a = bikin(dirA, gagal)
@@ -291,9 +291,9 @@ class VaultImportExportTest {
     @Test fun satuSimpanUntukSeluruhImporMassal() {
         var tulis = 0
         val hitung = object : VaultStore(dirA) {
-            override fun write(bytes: ByteArray) {
+            override fun write(bytes: ByteArray): Boolean {
                 tulis++
-                super.write(bytes)
+                return super.write(bytes)
             }
         }
         val a = bikin(dirA, hitung)

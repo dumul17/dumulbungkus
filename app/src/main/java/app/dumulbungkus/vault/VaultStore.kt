@@ -75,7 +75,12 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
             val candidate = File(dir, if (n == 1) "$name.dvlt.rusak" else "$name.dvlt.rusak-$n")
             if (candidate.exists()) {
                 val existing = (readResult(candidate) as? ReadResult.Ok)?.bytes
-                if (existing != null && existing.contentEquals(bytes)) return
+                if (existing != null && existing.contentEquals(bytes)) {
+                    // percobaan sebelumnya bisa gagal fsync sesudah rename; coba ulang wajib
+                    // melewati pengecekan keawetan yang sama, bukan return diam-diam
+                    if (!syncDir()) throw IOException("fsync folder vault gagal")
+                    return
+                }
                 n++
                 continue
             }
@@ -87,7 +92,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                     it.fd.sync()
                 }
                 if (!scratch.renameTo(candidate)) throw IOException("gagal menyimpan salinan vault rusak")
-                syncDir()
+                if (!syncDir()) throw IOException("fsync folder vault gagal")
                 return
             } catch (e: IOException) {
                 scratch.delete()
@@ -109,7 +114,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
         damagedCopies().forEach {
             if (it.delete()) terhapus = true else bersih = false
         }
-        if (terhapus) syncDir()
+        if (terhapus && !syncDir()) bersih = false
         return bersih
     }
 
@@ -138,7 +143,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 else -> bersih = false
             }
         }
-        if (terhapus) syncDir()
+        if (terhapus && !syncDir()) bersih = false
         return bersih
     }
 
@@ -154,7 +159,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
             if (!f.exists()) continue
             if (f.delete()) terhapus = true else bersih = false
         }
-        if (terhapus) syncDir()
+        if (terhapus && !syncDir()) bersih = false
         return bersih
     }
 
@@ -166,12 +171,17 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
     open fun promoteTmpToMain(): Boolean {
         if (!tmp.isFile) return false
         val ok = tmp.renameTo(main)
-        if (ok) syncDir()
+        if (ok) syncDir() // sudah terpromosi: fsync gagal bukan alasan bilang promosi gagal
         return ok
     }
 
+    /**
+     * True = rename utama terbukti awet (fsync folder berhasil). False = berkas sudah berganti
+     * tapi keawetannya belum terbukti; itu dilaporkan, bukan dilempar sebagai gagal simpan,
+     * karena datanya sudah berubah dan user tidak boleh mengira simpanannya hilang.
+     */
     @Throws(IOException::class)
-    open fun write(bytes: ByteArray) {
+    open fun write(bytes: ByteArray): Boolean {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
         var shifted = false
         try {
@@ -198,7 +208,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 } else if (!shifted) tmp.delete()
                 throw IOException("gagal menyimpan vault")
             }
-            syncDir()
+            return syncDir()
         } catch (e: IOException) {
             // Sesudah utama tergeser `.tmp` bisa jadi salinan baru satu-satunya: jangan hapus.
             if (!shifted) tmp.delete()
@@ -221,7 +231,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 it.fd.sync()
             }
             if (!mirrorTmp.renameTo(bak)) throw IOException("gagal mencerminkan vault ke cadangan")
-            syncDir()
+            if (!syncDir()) throw IOException("fsync folder vault gagal")
         } catch (e: IOException) {
             mirrorTmp.delete()
             throw e
@@ -245,7 +255,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 it.fd.sync()
             }
             if (!restoreTmp.renameTo(main)) throw IOException("gagal memulihkan vault")
-            syncDir()
+            if (!syncDir()) throw IOException("fsync folder vault gagal")
         } catch (e: IOException) {
             restoreTmp.delete()
             throw e
@@ -282,7 +292,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 it.fd.sync()
             }
             if (!next.renameTo(pending)) throw IOException("gagal menulis penanda cadangan")
-            syncDir()
+            if (!syncDir()) throw IOException("fsync folder vault gagal")
         } catch (e: IOException) {
             next.delete()
             throw e
@@ -314,14 +324,21 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
 
     /**
      * v0.36.628: fsync direktori sesudah rename/hapus, supaya entri nama berkas ikut awet saat listrik mati
-     * (fsync berkas `.tmp` saja tidak menjamin rename-nya tersimpan). `java.nio.file` baru ada Android 8;
-     * di bawahnya panggilan ini gagal dan ditelan (perilaku lama), bukan menggagalkan simpan yang sudah jadi.
+     * (fsync berkas `.tmp` saja tidak menjamin rename-nya tersimpan).
+     * v0.36.696: kegagalannya dilaporkan ke pemanggil kritis, tidak ditelan; mati listrik sesudah
+     * rename/hapus yang dilaporkan sukses bisa menghidupkan lagi entri terhapus atau sandi lama.
+     * `java.nio.file` baru ada Android 8; di bawahnya ini keputusan sadar best-effort (dianggap
+     * berhasil), bukan kegagalan senyap. Pemanggil sisi-aman (hapus penanda, reset) boleh
+     * mengabaikan hasilnya: penanda yang hidup lagi hanya membuat `.bak` tidak dipercaya.
+     * `open` supaya tes bisa mensimulasikan fsync gagal.
      */
-    private fun syncDir() {
-        try {
-            FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
-        } catch (_: Throwable) {
-        }
+    open fun syncDir(): Boolean = try {
+        FileChannel.open(dir.toPath(), StandardOpenOption.READ).use { it.force(true) }
+        true
+    } catch (_: LinkageError) {
+        true // Android < 8: API java.nio.file memang tidak ada, best-effort sadar
+    } catch (_: Exception) {
+        false // fsync benar-benar gagal
     }
 
     companion object {

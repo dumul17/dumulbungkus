@@ -1,0 +1,1 @@
+Vault folder fsync failures are no longer silently swallowed inside the code.
