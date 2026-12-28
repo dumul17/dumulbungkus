@@ -14,9 +14,9 @@ import app.dumulbungkus.browser.sniff.InlineFile
 import app.dumulbungkus.browser.sniff.SniffCollector
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.Incognito
-import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.BackTrail
 import app.dumulbungkus.browser.tools.FreshLoadGuard
+import app.dumulbungkus.browser.tools.NavVerdict
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RenderDeathBrake
@@ -143,82 +143,74 @@ internal class PageEvents(
         // (shouldOverrideUrlLoading tidak dipanggil untuk POST), jadi popunder form POST lolos tanpa catatan.
         // onPageStarted selalu terpanggil: tab pembuka yang diawasi dinilai di sini sebelum keadaan tab aktif
         // ditimpa alamat bajakan. Alamat yang sudah dinilai NavGuard/muat internal ditandai dan tidak dinilai ulang.
-        if (view != null && url != null && url.startsWith("http") && tabHijack.startedHeld(
-                System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare,
+        // v0.36.670 (batch refactor 7): urutan POST satu pintu NavVerdict BAJAK_DULU
+        // (bajak, rantai, susulan, BLOK, pola); efek per hasil persis cabang lama.
+        if (view != null && url != null && url.startsWith("http")) {
+            val hasil = NavVerdict.decide(
+                NavVerdict.Urutan.BAJAK_DULU,
+                bajak = {
+                    tabHijack.startedHeld(
+                        System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                    )
+                },
+                rantai = {
+                    tabHijack.destChainStartedHeld(
+                        System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
+                        android.os.SystemClock.elapsedRealtime(),
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                    )
+                },
+                susulan = {
+                    susulan.startedHeld(
+                        System.identityHashCode(view), url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard,
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                    )
+                },
+                // v0.36.621: alamat yang belum dinilai jalur lain saja yang dinilai BLOK/pola
+                blok = {
+                    !susulan.sudahDinilai(System.identityHashCode(view), url) &&
+                        AdBlock.shouldBlock(url, AdBlock.hostOf(host.pageUrl))
+                },
+                pola = {
+                    !susulan.sudahDinilai(System.identityHashCode(view), url) &&
+                        NavGuard.shapeHeld(url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard)
+                },
             )
-        ) {
-            view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, TabHijack.LABEL, incognito = host.curTab().incognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            if (!host.hijackHeld(view, url)) {
-                host.held(url) // spanduk Buka seperti 520
-                if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() } // pulihkan halaman pembuka yang baru saja ditinggalkan POST
+            if (hasil != NavVerdict.Hasil.LOLOS) {
+                view.stopLoading()
+                AdBlock.noteNav(url, false, false, false, hasil.label, incognito = host.curTab().incognito)
+                AdBlock.blockedOnPage.incrementAndGet()
+                when (hasil) {
+                    NavVerdict.Hasil.BAJAK -> if (!host.hijackHeld(view, url)) {
+                        host.held(url) // spanduk Buka seperti 520
+                        if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
+                    }
+                    NavVerdict.Hasil.BLOK -> {
+                        if (AdBlock.enabled && AdBlock.navGuard) susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
+                        host.held(url)
+                        if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
+                    }
+                    NavVerdict.Hasil.POLA -> {
+                        susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
+                        host.held(url)
+                        if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
+                    }
+                    NavVerdict.Hasil.RANTAI -> {
+                        host.held(url)
+                        if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
+                    }
+                    NavVerdict.Hasil.SUSULAN -> {
+                        host.held(url) // spanduk Buka seperti TAHAN
+                        if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
+                    }
+                    else -> Unit
+                }
+                return
             }
-            return
-        }
-        // v0.36.545: rantai tab tujuan lewat POST (tak sampai NavGuard) dinilai di onPageStarted juga.
-        if (view != null && url != null && url.startsWith("http") && tabHijack.destChainStartedHeld(
-                System.identityHashCode(view), url, AdBlock.enabled && AdBlock.navGuard,
-                android.os.SystemClock.elapsedRealtime(),
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
-        ) {
-            view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = host.curTab().incognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            host.held(url)
-            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
-            return
-        }
-        // v0.36.598 (tahan susulan lewat POST): form POST susulan sesudah TAHAN tidak sampai ke NavGuard,
-        // dinilai di sini sekelas 525; pageHost asal dibaca dari pageUrl sebelum ditimpa muatan ini.
-        if (view != null && url != null && url.startsWith("http") && susulan.startedHeld(
-                System.identityHashCode(view), url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
-        ) {
-            view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = host.curTab().incognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            host.held(url) // spanduk Buka seperti TAHAN
-            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() } // pulihkan halaman asal yang baru saja ditinggalkan POST
-            return
-        }
-        // v0.36.621 (M7 sisa): form POST ke host iklan dikenal juga tidak sampai NavGuard, jadi BLOK
-        // tidak dinilai sama sekali dan percobaan berikutnya lolos tanpa pengawasan. Alamat yang
-        // belum dinilai jalur lain dinilai shouldBlock di sini, persis BLOK GET di NavGuard, dan
-        // pengawasan susulan dipasang. Yang sudah dinilai (GET lolos/Buka/ketik/pulihkan) tidak disentuh.
-        if (view != null && url != null && url.startsWith("http") &&
-            !susulan.sudahDinilai(System.identityHashCode(view), url) &&
-            AdBlock.shouldBlock(url, AdBlock.hostOf(host.pageUrl))
-        ) {
-            view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, "BLOK", incognito = host.curTab().incognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            if (AdBlock.enabled && AdBlock.navGuard) susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
-            host.held(url)
-            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
-            return
-        }
-        // v0.36.618 (M7): form POST ke pola redirector tidak pernah sampai NavGuard, jadi pola
-        // tidak dinilai sama sekali. Alamat yang belum dinilai jalur lain (bukan GET yang lolos,
-        // bukan Buka/alamat diketik/pulihkan tab yang ditandai assessed) dinilai pola di sini,
-        // dan pengawasan susulan dipasang untuk percobaan berikutnya.
-        if (view != null && url != null && url.startsWith("http") &&
-            !susulan.sudahDinilai(System.identityHashCode(view), url) &&
-            NavGuard.shapeHeld(url, AdBlock.hostOf(host.pageUrl), AdBlock.enabled && AdBlock.navGuard)
-        ) {
-            view.stopLoading()
-            AdBlock.noteNav(url, false, false, false, AdShape.NAV_LABEL, incognito = host.curTab().incognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            susulan.noteTahan(System.identityHashCode(view), AdBlock.hostOf(host.pageUrl))
-            host.held(url)
-            if (view.canGoBack()) { host.keepPopupOnReset(); view.goBack() }
-            return
         }
         host.stopPickAd() // v0.36.62: halaman baru: pemilih iklan batal
         view?.let { AdBlock.installFrames(it) } // pengaturan bisa berubah dari tab lain: segarkan untuk halaman berikutnya

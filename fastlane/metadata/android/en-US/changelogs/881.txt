@@ -1,0 +1,1 @@
+Internal cleanup: navigation verdicts in one place. No behavior change.

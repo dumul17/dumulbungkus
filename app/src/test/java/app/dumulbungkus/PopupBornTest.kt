@@ -95,7 +95,7 @@ class PopupBornTest {
         assertEquals(1, Regex("""host\.adHopBlocked\(""").findAll(nav).count())
         val blok = nav.indexOf("\"BLOK\", incognito = host.incognito)")
         val tutup = nav.indexOf("host.adHopBlocked(")
-        val tahan = nav.indexOf("\"TAHAN\"")
+        val tahan = nav.indexOf("NavVerdict.Hasil.TAHAN")
         assertTrue("dipanggil sesudah catatan BLOK", blok in 0 until tutup)
         assertTrue("TAHAN tidak menutup tab", tutup < tahan)
         // pencabut dinilai sebelum BLOK

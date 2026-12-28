@@ -113,7 +113,7 @@ class HostWatchTest {
     @Test fun ketukanDiNavGuardTidakDicatatDiPenyamaran() {
         val nav = teks("browser", "page", "NavGuard.kt")
         assertEquals(1, Regex("HostWatch\\.noteTap\\(").findAll(nav).count())
-        assertTrue(nav.contains("if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
+        assertTrue(nav.contains("if (!ditahan && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap("))
     }
 
     // v0.36.531: SW tidak lagi dicatat ke HostWatch (kliennya global, tidak tahu tab pemiliknya, jadi atribusi ke

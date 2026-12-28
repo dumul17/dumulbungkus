@@ -94,10 +94,10 @@ import app.dumulbungkus.browser.tab.TabAgent
 import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tab.TabOps
 import app.dumulbungkus.browser.tab.TabPlan
-import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.BackJump
 import app.dumulbungkus.browser.tools.BackTrail
 import app.dumulbungkus.browser.tools.KonteksBasi
+import app.dumulbungkus.browser.tools.NavVerdict
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.RequestHeaders
@@ -1349,66 +1349,58 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.621 r2: bajak dinilai sebelum BLOK/pola, sama dengan POST heldStarted. Dulu BLOK
         // lebih dulu: bajakan ke host iklan terdaftar tidak memanggil hijackHeld, tab asal tidak
         // ditutup dan jejaknya tidak pindah ke tab tujuan.
-        val hijack = tabHijack.heldBackground(
-            key, url, AdBlock.enabled && AdBlock.navGuard,
-            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-            AdBlock::isTrustedLoginNav, AdBlock::isShare,
-        )
-        if (hijack) {
-            AdBlock.noteNav(url, gesture, redirect, false, TabHijack.LABEL, incognito = openerIncognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            if (!hijackHeld(v, url) && openerTab != null) {
-                rememberBlockedPopup(url, openerIncognito)
-                popup?.show(url, openerIncognito) // spanduk Buka seperti 520, pengawasan tetap hidup
-            }
-            return true
-        }
-        // v0.36.631: rantai tab tujuan popup dinilai juga di latar (user balik ke pembuka selagi
-        // redirector jalan); gestur latar diabaikan sekelas bajak 528, urutan sesudah bajak sebelum susulan.
-        if (tabHijack.destChainHeld(
-                key, url, false, redirect, AdBlock.enabled && AdBlock.navGuard,
-                android.os.SystemClock.elapsedRealtime(),
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
-        ) {
-            AdBlock.noteNav(url, gesture, redirect, false, TabHijack.CHAIN_LABEL, incognito = openerIncognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            if (openerTab != null) {
-                rememberBlockedPopup(url, openerIncognito)
-                popup?.show(url, openerIncognito)
-            }
-            return true
-        }
-        // v0.36.598: tab latar yang baru kena TAHAN sebelum dibekukan: susulan lintas situsnya dinilai
-        // juga di sini (gestur latar diabaikan sekelas 528, jangkarnya host asal catatan).
-        if (tahanSusulan.held(
-                key, url, false, "", AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
-        ) {
-            AdBlock.noteNav(url, gesture, redirect, false, TahanSusulan.LABEL, incognito = openerIncognito)
-            AdBlock.blockedOnPage.incrementAndGet()
-            if (openerTab != null) {
-                rememberBlockedPopup(url, openerIncognito)
-                popup?.show(url, openerIncognito) // spanduk Buka seperti TAHAN, pengawasan tetap hidup
-            }
-            return true
-        }
-        // v0.36.621 (M7 sisa): BLOK/pola tab latar dinilai juga, bukan hanya bajak/susulan yang
-        // catatannya sudah ada: percobaan pertama di latar memasang pengawasan susulan untuk
-        // percobaan berikutnya. Urutan sesudah bajak/susulan menyamai POST heldStarted.
+        // v0.36.670 (batch refactor 7): urutan latar satu pintu NavVerdict BAJAK_DULU;
+        // gestur latar diabaikan vonis (528), hanya masuk catatan.
         val pageHostLatar = AdBlock.hostOf(v.url ?: openerTab?.url.orEmpty())
-        val blokLatar = AdBlock.shouldBlock(url, pageHostLatar)
-        val polaLatar = !blokLatar && !redirect && NavGuard.shapeHeld(url, pageHostLatar, AdBlock.enabled && AdBlock.navGuard)
-        if (blokLatar || polaLatar) {
-            if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(pageHostLatar)) tahanSusulan.noteTahan(key, pageHostLatar)
-            AdBlock.noteNav(url, gesture, redirect, false, if (blokLatar) "BLOK" else AdShape.NAV_LABEL, incognito = openerIncognito)
+        val hasil = NavVerdict.decide(
+            NavVerdict.Urutan.BAJAK_DULU,
+            bajak = {
+                tabHijack.heldBackground(
+                    key, url, AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                )
+            },
+            rantai = {
+                tabHijack.destChainHeld(
+                    key, url, false, redirect, AdBlock.enabled && AdBlock.navGuard,
+                    android.os.SystemClock.elapsedRealtime(),
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                )
+            },
+            susulan = {
+                tahanSusulan.held(
+                    key, url, false, "", AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                )
+            },
+            blok = { AdBlock.shouldBlock(url, pageHostLatar) },
+            pola = { !redirect && NavGuard.shapeHeld(url, pageHostLatar, AdBlock.enabled && AdBlock.navGuard) },
+        )
+        if (hasil != NavVerdict.Hasil.LOLOS) {
+            if ((hasil == NavVerdict.Hasil.BLOK || hasil == NavVerdict.Hasil.POLA) &&
+                AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(pageHostLatar)
+            ) {
+                tahanSusulan.noteTahan(key, pageHostLatar)
+            }
+            AdBlock.noteNav(url, gesture, redirect, false, hasil.label, incognito = openerIncognito)
             AdBlock.blockedOnPage.incrementAndGet()
-            if (polaLatar && openerTab != null) {
-                rememberBlockedPopup(url, openerIncognito)
-                popup?.show(url, openerIncognito)
+            when (hasil) {
+                NavVerdict.Hasil.BAJAK -> if (!hijackHeld(v, url) && openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito) // spanduk Buka seperti 520, pengawasan tetap hidup
+                }
+                NavVerdict.Hasil.POLA -> if (openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito)
+                }
+                NavVerdict.Hasil.BLOK -> Unit // BLOK latar tanpa spanduk
+                else -> if (openerTab != null) {
+                    rememberBlockedPopup(url, openerIncognito)
+                    popup?.show(url, openerIncognito)
+                }
             }
             return true
         }
@@ -1434,75 +1426,60 @@ class BrowserActivity : AppCompatActivity() {
         // v0.36.574 (BV1): tab asal tidak ditemukan = fail-closed seperti heldNav, jangan tebak mode tab aktif
         val openerTab = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }
         val openerIncognito = openerTab?.incognito ?: true
-        if (!tabHijack.startedHeld(
-                key, url, AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare,
-            )
-        ) {
-            // v0.36.631: POST rantai tab tujuan di latar dinilai sekelas PageEvents tab aktif.
-            if (tabHijack.destChainStartedHeld(
+        // v0.36.670 (batch refactor 7): urutan POST latar satu pintu NavVerdict BAJAK_DULU
+        val pageHostLatar = AdBlock.hostOf(openerTab?.url.orEmpty())
+        val hasil = NavVerdict.decide(
+            NavVerdict.Urutan.BAJAK_DULU,
+            bajak = {
+                tabHijack.startedHeld(
+                    key, url, AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                )
+            },
+            rantai = {
+                tabHijack.destChainStartedHeld(
                     key, url, AdBlock.enabled && AdBlock.navGuard,
                     android.os.SystemClock.elapsedRealtime(),
                     AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
                     AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
                 )
-            ) {
-                v.stopLoading()
-                AdBlock.noteNav(url, false, false, false, TabHijack.CHAIN_LABEL, incognito = openerIncognito)
-                AdBlock.blockedOnPage.incrementAndGet()
-                if (openerTab != null) {
-                    rememberBlockedPopup(url, openerIncognito)
-                    popup?.show(url, openerIncognito)
-                    if (v.canGoBack()) v.goBack()
-                }
-                return
-            }
-            // v0.36.598: POST susulan sesudah TAHAN di tab latar, sekelas heldNav di atas
-            if (tahanSusulan.startedHeld(
+            },
+            susulan = {
+                tahanSusulan.startedHeld(
                     key, url, "", AdBlock.enabled && AdBlock.navGuard,
                     AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
                     AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
                 )
-            ) {
-                v.stopLoading()
-                AdBlock.noteNav(url, false, false, false, TahanSusulan.LABEL, incognito = openerIncognito)
-                AdBlock.blockedOnPage.incrementAndGet()
-                if (openerTab != null) {
-                    rememberBlockedPopup(url, openerIncognito)
-                    popup?.show(url, openerIncognito) // spanduk Buka seperti TAHAN
-                    if (v.canGoBack()) v.goBack()
-                }
-                return
-            }
-            // v0.36.621 (M7 sisa): POST tab latar ke host iklan dikenal/pola redirector dinilai
-            // sekelas PageEvents tab aktif; yang sudah dinilai jalur lain tidak disentuh.
-            val pageHostLatar = AdBlock.hostOf(openerTab?.url.orEmpty())
-            val blokLatar = !tahanSusulan.sudahDinilai(key, url) && AdBlock.shouldBlock(url, pageHostLatar)
-            val polaLatar = !blokLatar && !tahanSusulan.sudahDinilai(key, url) &&
-                NavGuard.shapeHeld(url, pageHostLatar, AdBlock.enabled && AdBlock.navGuard)
-            if (blokLatar || polaLatar) {
-                v.stopLoading()
-                AdBlock.noteNav(url, false, false, false, if (blokLatar) "BLOK" else AdShape.NAV_LABEL, incognito = openerIncognito)
-                AdBlock.blockedOnPage.incrementAndGet()
-                if (AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(pageHostLatar)) tahanSusulan.noteTahan(key, pageHostLatar)
-                if (openerTab != null) {
-                    rememberBlockedPopup(url, openerIncognito)
-                    popup?.show(url, openerIncognito)
-                    if (v.canGoBack()) v.goBack()
-                }
-                return
-            }
+            },
+            blok = { !tahanSusulan.sudahDinilai(key, url) && AdBlock.shouldBlock(url, pageHostLatar) },
+            pola = {
+                !tahanSusulan.sudahDinilai(key, url) &&
+                    NavGuard.shapeHeld(url, pageHostLatar, AdBlock.enabled && AdBlock.navGuard)
+            },
+        )
+        if (hasil == NavVerdict.Hasil.LOLOS) {
             if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, "ok", incognito = openerIncognito) // v0.36.528: hop POST latar lolos tercatat sekali
             return
         }
         v.stopLoading()
-        AdBlock.noteNav(url, false, false, false, TabHijack.LABEL, incognito = openerIncognito)
+        AdBlock.noteNav(url, false, false, false, hasil.label, incognito = openerIncognito)
         AdBlock.blockedOnPage.incrementAndGet()
-        if (!hijackHeld(v, url) && openerTab != null) {
+        if ((hasil == NavVerdict.Hasil.BLOK || hasil == NavVerdict.Hasil.POLA) &&
+            AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(pageHostLatar)
+        ) {
+            tahanSusulan.noteTahan(key, pageHostLatar)
+        }
+        if (hasil == NavVerdict.Hasil.BAJAK) {
+            if (!hijackHeld(v, url) && openerTab != null) {
+                rememberBlockedPopup(url, openerIncognito)
+                popup?.show(url, openerIncognito) // spanduk Buka seperti 520
+                if (v.canGoBack()) v.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
+            }
+        } else if (openerTab != null) {
             rememberBlockedPopup(url, openerIncognito)
-            popup?.show(url, openerIncognito) // spanduk Buka seperti 520
-            if (v.canGoBack()) v.goBack() // pulihkan halaman pembuka yang baru saja ditinggalkan POST
+            popup?.show(url, openerIncognito)
+            if (v.canGoBack()) v.goBack()
         }
     }
 

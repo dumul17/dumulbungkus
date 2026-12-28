@@ -11,6 +11,7 @@ import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.browser.tools.AdShape
 import app.dumulbungkus.browser.tools.Debounce
 import app.dumulbungkus.browser.tools.HostWatch
+import app.dumulbungkus.browser.tools.NavVerdict
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.browser.tools.PopupBorn
 import app.dumulbungkus.browser.tools.TabHijack
@@ -120,74 +121,82 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             val u = request.url.toString()
             // v0.36.437: dinilai SEBELUM BLOK: ketukan user atau navigasi non-lompatan-server mencabut penanda popup (tab sudah milik user)
             if (PopupBorn.settledBy(request.isRedirect, request.hasGesture())) host.popupSettled(view)
-            if (AdBlock.shouldBlock(u, host.pageHost)) {
-                // v0.36.618 (M7): BLOK pertama juga memasang pengawasan susulan, bukan hanya TAHAN:
-                // percobaan berikutnya tanpa gestur ke host lain jangan lolos karena gestur sudah terpakai.
+            // v0.36.670 (batch refactor 7): urutan vonis satu pintu NavVerdict GET_AKTIF
+            // (BLOK, TAHAN, pola, bajak, rantai, susulan); cek malas tepat sekali, efek di bawah.
+            var onLink = false
+            val hasil = NavVerdict.decide(
+                NavVerdict.Urutan.GET_AKTIF,
+                blok = { AdBlock.shouldBlock(u, host.pageHost) },
+                tahan = {
+                    // v0.36.618: tautan sungguhan hanya untuk tujuan se-situs dengan anchor yang diketuk
+                    // ([TapTarget.genuineLink], href asli gambar bertautan); anchor A + skrip location B
+                    // lintas situs dinilai bukan-tautan, sekelas popup sebokep -> kykay.
+                    val hit = view?.hitTestResult
+                    val anchorHref = if (view != null) AppLink.anchorHref(view, hit) else null
+                    onLink = hit != null && TapTarget.genuineLink(hit.type, anchorHref, u, AdBlock::hostOf, AdBlock::sameSite)
+                    AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
+                },
+                // v0.36.445: bentuk redirector `/4/<hex32>` beda situs ditahan apa pun gestur/tautannya (tanpa lompatan server)
+                pola = { !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard) },
+                // v0.36.520 (bajak tab asal): tab yang membuka popup TAB lalu navigasi lintas situs tanpa gestur
+                // (termasuk lompatan server) ditahan. v0.36.524: pagar tepercaya sempit login saja.
+                bajak = {
+                    view != null && tabHijack.held(
+                        System.identityHashCode(view), u, request.hasGesture(), AdBlock.enabled && AdBlock.navGuard,
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                    )
+                },
+                // v0.36.545: rantai pendaratan tab tujuan popup, sesudah bajak tab asal.
+                rantai = {
+                    view != null && tabHijack.destChainHeld(
+                        System.identityHashCode(view), u, request.hasGesture(), request.isRedirect,
+                        AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                    )
+                },
+                // v0.36.598 (tahan susulan sesudah TAHAN): lintas situs tanpa gestur dari tab yang baru kena
+                // TAHAN ditahan termasuk lompatan server; pagar tepercaya isTrustedNav (ikut NEVER).
+                susulan = {
+                    view != null && susulan.held(
+                        System.identityHashCode(view), u, request.hasGesture(), host.pageHost,
+                        AdBlock.enabled && AdBlock.navGuard,
+                        AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                        AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                    )
+                },
+                // v0.36.523: gestur bukan lompatan server yang tidak ditahan TAHAN/pola = user mengambil
+                // alih tab pembuka lagi, pengawasan popup lama mati sebelum bajak dinilai.
+                sebelumBajak = {
+                    if (view != null && request.hasGesture() && !request.isRedirect) {
+                        tabHijack.userTookOver(System.identityHashCode(view))
+                    }
+                },
+            )
+            val ditahan = hasil != NavVerdict.Hasil.LOLOS
+            if (hasil == NavVerdict.Hasil.BLOK) {
+                // v0.36.618 (M7): BLOK pertama juga memasang pengawasan susulan, bukan hanya TAHAN
                 if (view != null && AdBlock.enabled && AdBlock.navGuard) susulan.noteTahan(System.identityHashCode(view), host.pageHost)
                 AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, false, "BLOK", incognito = host.incognito)
                 AdBlock.blockedOnPage.incrementAndGet()
                 host.adHopBlocked(view, u, request.isRedirect, request.hasGesture()) // v0.36.437 (popup B)
                 return true
             }
-            // v0.36.50: ketukan pada video/halaman yang membuat skrip mengganti halaman utama ke situs lain ([AdBlock.shouldHoldNav])
-            // v0.36.444: dihitung sebelum buang-pelacak (murni, tanpa efek samping) supaya debounce tahu TAHAN dulu; urutannya dikunci NavGuardTest
-            val hit = view?.hitTestResult
-            // v0.36.618: tautan sungguhan hanya untuk tujuan se-situs dengan anchor yang diketuk
-            // ([TapTarget.genuineLink], href asli gambar bertautan); anchor A + skrip location B
-            // lintas situs dinilai bukan-tautan, sekelas popup sebokep -> kykay.
-            val anchorHref = if (view != null) AppLink.anchorHref(view, hit) else null
-            val onLink = hit != null && TapTarget.genuineLink(hit.type, anchorHref, u, AdBlock::hostOf, AdBlock::sameSite)
-            val hold = AdBlock.shouldHoldNav(u, host.pageHost, onLink, request.hasGesture(), request.isRedirect)
-            // v0.36.445: bentuk redirector `/4/<hex32>` beda situs ditahan apa pun gestur/tautannya (tanpa lompatan server: v1 hanya yang terbukti);
-            // sesudah TAHAN, sebelum debounce dan buang-pelacak supaya keduanya tahu sudah ditahan
-            val shapeHold = !hold && !request.isRedirect && shapeHeld(u, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
-            // v0.36.598 (tahan susulan): TAHAN memasang pengawasan tab ini; percobaan berikutnya tanpa gestur
-            // (spam klik pola redirect) ikut ditahan di bawah, bukan lolos karena gesturnya sudah terpakai.
-            // v0.36.618 (M7): pola redirector yang ditahan juga memasang pengawasan, bukan hanya TAHAN
-            if ((hold || shapeHold) && view != null) susulan.noteTahan(System.identityHashCode(view), host.pageHost)
-            // v0.36.523 (bajak tab asal tanpa kedaluwarsa): navigasi bergestur bukan lompatan server yang tidak ditahan
-            // TAHAN/pola = user mengambil alih tab pembuka lagi, pengawasan popup lama mati. Navigasi yang ditahan tidak
-            // membatalkan (user masih di halaman pembuka), lompatan server bergestur juga tidak (rantai pengalihan).
-            if (view != null && request.hasGesture() && !request.isRedirect && !hold && !shapeHold) {
-                tabHijack.userTookOver(System.identityHashCode(view))
+            // v0.36.598/618: TAHAN/pola memasang pengawasan susulan untuk percobaan berikutnya
+            if ((hasil == NavVerdict.Hasil.TAHAN || hasil == NavVerdict.Hasil.POLA) && view != null) {
+                susulan.noteTahan(System.identityHashCode(view), host.pageHost)
             }
-            // v0.36.520 (bajak tab asal): tab yang membuka popup TAB lalu navigasi lintas situs tanpa gestur (termasuk
-            // lompatan server, celah yang tidak dijangkau TAHAN/pola) ditahan; sesudah TAHAN dan pola, sebelum debounce.
-            // v0.36.523: tidak ada jendela waktu lagi, bajakan 107 detik sesudah popup tetap ditahan.
-            // v0.36.524: pagar tepercaya sempit login saja (isTrustedLoginNav), bukan NEVER/isTrustedNav utuh:
-            // bajakan ke google.com/search lolos lewat NEVER, accounts.google.com tetap dikecualikan.
-            val hijackHold = !hold && !shapeHold && view != null && tabHijack.held(
-                System.identityHashCode(view), u, request.hasGesture(), AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare,
-            )
-            // v0.36.545: rantai pendaratan tab tujuan popup (bokepking: tab asal aman, tab tujuan berantai
-            // redirector zoneid). Sesudah bajak tab asal, sebelum debounce; ditahan jadi spanduk Buka.
-            val chainHold = !hold && !shapeHold && !hijackHold && view != null && tabHijack.destChainHeld(
-                System.identityHashCode(view), u, request.hasGesture(), request.isRedirect,
-                AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
-            // v0.36.598 (tahan susulan sesudah TAHAN): navigasi lintas situs tanpa gestur dari tab yang baru kena
-            // TAHAN ditahan, termasuk lompatan server; sesudah bajak/rantai (penutupan tab asal lebih kuat),
-            // sebelum debounce. Pagar tepercaya sama dengan decide() (isTrustedNav, ikut NEVER), bukan login sempit.
-            val susulanHold = !hold && !shapeHold && !hijackHold && !chainHold && view != null && susulan.held(
-                System.identityHashCode(view), u, request.hasGesture(), host.pageHost,
-                AdBlock.enabled && AdBlock.navGuard,
-                AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-                AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
-            )
             // v0.36.598: ketukan tautan sungguhan yang tidak ditahan = user mengambil alih tab, pengawasan
             // susulan mati. Gestur bukan tautan (spam klik video) tidak membatalkan: itu pemicu TAHAN-nya.
-            if (view != null && request.hasGesture() && onLink && !request.isRedirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {
+            if (view != null && request.hasGesture() && onLink && !request.isRedirect && !ditahan) {
                 susulan.userTookOver(System.identityHashCode(view))
             }
             // v0.36.444 (debounce): perantara pelacak dilompati; sesudah BLOK dan TAHAN, sebelum buang-pelacak (yang me-loadUrl perantara)
-            if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && debounce(view, request, u, onLink)) return true
+            if (!ditahan && debounce(view, request, u, onLink)) return true
             // v0.36.82: buang parameter pelacak (utm_*, fbclid, ...) dari tautan sebelum dimuat; bukan untuk situs yang diizinkan
             // v0.36.445: hanya yang tidak ditahan; dulu strip me-loadUrl alamat bersih dan melewati vonis tahan (utm_* di alamat pola lolos persis di sini)
-            if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
+            if (!ditahan && request.method == "GET" && !AdBlock.isAllowed(AdBlock.hostOf(u))) {
                 val clean = Privacy.strip(u)
                 if (clean != null) {
                     if (view != null) { tabHijack.markAssessed(System.identityHashCode(view), clean); susulan.markAssessed(System.identityHashCode(view), clean) } // v0.36.525/598: alamat bersih muat internal
@@ -195,21 +204,21 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                     return true
                 }
             }
-            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL else if (chainHold) TabHijack.CHAIN_LABEL else if (susulanHold) TahanSusulan.LABEL else "ok", incognito = host.incognito)
+            AdBlock.noteNav(u, request.hasGesture(), request.isRedirect, onLink, hasil.label, incognito = host.incognito)
             // v0.36.525: yang diloloskan di sini ditandai, onPageStarted-nya tidak dinilai ulang; yang ditahan tidak
             // ditandai, jadi alamat yang sama lewat POST (tak tercatat) sesudahnya tetap ditahan di PageEvents
-            if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && view != null) {
+            if (!ditahan && view != null) {
                 tabHijack.markAssessed(System.identityHashCode(view), u)
                 tabHijack.markChainAssessed(System.identityHashCode(view), u) // v0.36.545: hop rantai lolos tidak dihitung ulang di onPageStarted
                 susulan.markAssessed(System.identityHashCode(view), u) // v0.36.598: hop susulan lolos tidak dinilai ulang di onPageStarted
             }
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
-            if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
-            if (hold || shapeHold || hijackHold || chainHold || susulanHold) {
+            if (!ditahan && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
+            if (ditahan) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 // v0.36.521: bajakan tab asal yang tab tujuannya masih ada ditutup tab asalnya (jejaknya pindah dulu), tanpa
                 // spanduk Buka; pagar penutupan tidak lolos = spanduk seperti 520
-                if (!(hijackHold && host.hijackHeld(view, u))) {
+                if (!(hasil == NavVerdict.Hasil.BAJAK && host.hijackHeld(view, u))) {
                     // v0.36.47: tanpa toast (tiap ketukan di video memunculkannya); yang ditahan tetap bisa dibuka dari Menu > Adblock
                     // v0.36.80: plus spanduk Buka (hilang sendiri; X mendiamkan host itu di halaman ini)
                     host.held(u)
@@ -239,36 +248,48 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
             (href == raw || AppLink.parse(href)?.url == AppLink.parse(raw)?.url || AppLink.webFor(href) == url)
         // gambar bertautan aplikasi: extra-nya alamat gambar (http), jangan sampai itu dihitung tautan http
         val onLink = if (appAnchor) appLinkOk else hit != null && TapTarget.genuineLink(hit.type, href, url, AdBlock::hostOf, AdBlock::sameSite)
-        val hold = AdBlock.shouldHoldNav(url, host.pageHost, onLink, gesture, redirect)
-        val shapeHold = !hold && !redirect && shapeHeld(url, host.pageHost, AdBlock.enabled && AdBlock.navGuard)
-        if (hold || shapeHold) susulan.noteTahan(System.identityHashCode(view), host.pageHost)
-        if (gesture && !redirect && !hold && !shapeHold) tabHijack.userTookOver(System.identityHashCode(view))
-        val hijackHold = !hold && !shapeHold && tabHijack.held(
-            System.identityHashCode(view), url, gesture, AdBlock.enabled && AdBlock.navGuard,
-            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-            AdBlock::isTrustedLoginNav, AdBlock::isShare,
+        // v0.36.670 (batch refactor 7): urutan sama GET aktif tanpa BLOK lewat NavVerdict FALLBACK
+        val hasil = NavVerdict.decide(
+            NavVerdict.Urutan.FALLBACK,
+            tahan = { AdBlock.shouldHoldNav(url, host.pageHost, onLink, gesture, redirect) },
+            pola = { !redirect && shapeHeld(url, host.pageHost, AdBlock.enabled && AdBlock.navGuard) },
+            bajak = {
+                tabHijack.held(
+                    System.identityHashCode(view), url, gesture, AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare,
+                )
+            },
+            rantai = {
+                tabHijack.destChainHeld(
+                    System.identityHashCode(view), url, gesture, redirect,
+                    AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                )
+            },
+            susulan = {
+                susulan.held(
+                    System.identityHashCode(view), url, gesture, host.pageHost,
+                    AdBlock.enabled && AdBlock.navGuard,
+                    AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
+                    AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
+                )
+            },
+            sebelumBajak = {
+                if (gesture && !redirect) tabHijack.userTookOver(System.identityHashCode(view))
+            },
         )
-        val chainHold = !hold && !shapeHold && !hijackHold && tabHijack.destChainHeld(
-            System.identityHashCode(view), url, gesture, redirect,
-            AdBlock.enabled && AdBlock.navGuard, SystemClock.elapsedRealtime(),
-            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-            AdBlock::isTrustedLoginNav, AdBlock::isShare, AdBlock::isLinkThrower,
-        )
-        val susulanHold = !hold && !shapeHold && !hijackHold && !chainHold && susulan.held(
-            System.identityHashCode(view), url, gesture, host.pageHost,
-            AdBlock.enabled && AdBlock.navGuard,
-            AdBlock::hostOf, AdBlock::sameSite, AdBlock::isAllowed,
-            AdBlock::isTrustedNav, AdBlock::isShare, AdBlock::isLinkThrower,
-        )
-        if (gesture && onLink && !redirect && !hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) {
-            susulan.userTookOver(System.identityHashCode(view))
+        if (hasil == NavVerdict.Hasil.TAHAN || hasil == NavVerdict.Hasil.POLA) {
+            susulan.noteTahan(System.identityHashCode(view), host.pageHost)
         }
-        if (!hold && !shapeHold && !hijackHold && !chainHold && !susulanHold) return false
-        val vonis = if (hold) "TAHAN" else if (shapeHold) AdShape.NAV_LABEL else if (hijackHold) TabHijack.LABEL
-            else if (chainHold) TabHijack.CHAIN_LABEL else TahanSusulan.LABEL
-        AdBlock.noteNav(url, gesture, redirect, onLink, vonis, incognito = host.incognito)
+        if (hasil == NavVerdict.Hasil.LOLOS) {
+            if (gesture && onLink && !redirect) susulan.userTookOver(System.identityHashCode(view))
+            return false
+        }
+        AdBlock.noteNav(url, gesture, redirect, onLink, hasil.label, incognito = host.incognito)
         AdBlock.blockedOnPage.incrementAndGet()
-        if (!(hijackHold && host.hijackHeld(view, url))) host.held(url)
+        if (!(hasil == NavVerdict.Hasil.BAJAK && host.hijackHeld(view, url))) host.held(url)
         return true
     }
 
