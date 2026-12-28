@@ -1,0 +1,1 @@
+Saving the vault now rejects contents that would exceed the 8 MiB file limit before writing, with a clear message and without changing the old contents. Previously such a save could report success and then the vault could not be opened again. Settings backup export is also rejected clearly when the result would be too large to import again.

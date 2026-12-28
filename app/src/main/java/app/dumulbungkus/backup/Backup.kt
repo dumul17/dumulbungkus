@@ -90,6 +90,12 @@ object Backup {
             .toString()
     }
 
+    /**
+     * v0.36.691: hasil akhir ekspor (polos maupun terenkripsi) wajib muat batas baca [readText];
+     * tanpa ini cadangan besar lahir sudah tidak bisa diimpor lagi. Persis di batas masih boleh.
+     */
+    fun fitsLimit(text: String): Boolean = text.toByteArray(Charsets.UTF_8).size <= MAX_BYTES
+
     fun isEncrypted(text: String): Boolean = try {
         JSONObject(text).has("enc")
     } catch (e: Exception) {

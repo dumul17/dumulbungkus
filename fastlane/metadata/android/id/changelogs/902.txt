@@ -1,0 +1,1 @@
+Simpan brankas kini menolak isi yang melewati batas berkas 8 MiB sebelum menulis, dengan pesan jelas dan tanpa mengubah isi lama. Sebelumnya simpan seperti itu bisa dilaporkan sukses lalu brankas tidak bisa dibuka lagi. Ekspor cadangan pengaturan juga ditolak terang bila hasilnya terlalu besar untuk diimpor lagi.

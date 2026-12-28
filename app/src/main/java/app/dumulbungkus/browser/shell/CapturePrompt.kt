@@ -273,6 +273,7 @@ internal class CapturePrompt(private val activity: Activity, private val unlock:
                     is Vault.EditResult.Saved -> activity.getString(R.string.br_capture_saved)
                     is Vault.EditResult.Locked -> activity.getString(R.string.br_capture_locked_again)
                     is Vault.EditResult.Invalid -> activity.getString(R.string.br_capture_not_saved, result.reason)
+                    is Vault.EditResult.TooLarge -> activity.getString(R.string.vault_err_too_large)
                     else -> activity.getString(R.string.br_capture_save_fail)
                 }
                 BrowserToast.makeText(activity, text, Toast.LENGTH_SHORT).show()

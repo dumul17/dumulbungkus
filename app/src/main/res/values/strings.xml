@@ -356,6 +356,7 @@
     <string name="backup_import_busy">Impor tidak bisa selama ada unduhan berjalan atau dijeda.</string>
     <string name="backup_export_ok">Cadangan tersimpan</string>
     <string name="backup_export_fail">Ekspor gagal: %1$s</string>
+    <string name="backup_export_too_big">cadangan terlalu besar untuk diimpor lagi</string>
     <string name="backup_import_ok">Cadangan diterapkan</string>
     <string name="backup_import_unreadable">Berkas tidak bisa dibaca atau terlalu besar</string>
     <string name="backup_import_invalid">Bukan cadangan yang valid: %1$s</string>

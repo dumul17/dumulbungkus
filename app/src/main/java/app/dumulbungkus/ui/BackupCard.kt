@@ -104,7 +104,11 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
                     } else {
                         plain
                     }
-                    out to null
+                    if (Backup.fitsLimit(out)) {
+                        out to null
+                    } else {
+                        null to ctx.getString(R.string.backup_export_too_big)
+                    }
                 } catch (e: Exception) {
                     null to (e.message ?: e.javaClass.simpleName)
                 }

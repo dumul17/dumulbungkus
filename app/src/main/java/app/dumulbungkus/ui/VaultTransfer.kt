@@ -270,6 +270,7 @@ internal class VaultTransfer(
                     is Vault.ImportResult.Invalid -> error = ctx.getString(R.string.vault_xfer_err_import, r.reason)
                     Vault.ImportResult.TooMany -> error = ctx.getString(R.string.vault_xfer_err_many)
                     Vault.ImportResult.WriteFailed -> error = ctx.getString(R.string.vault_err_write)
+                    Vault.ImportResult.TooLarge -> error = ctx.getString(R.string.vault_err_too_large)
                 }
             } finally {
                 setBusy(false)

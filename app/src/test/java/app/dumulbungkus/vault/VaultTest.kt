@@ -70,6 +70,22 @@ class VaultTest {
         assertEquals(listOf("Bank"), v2.entries()!!.map { it.title })
     }
 
+    @Test fun tambahMelewatiBatasBerkasDitolakTanpaMengubahVault() {
+        val v = bikin()
+        v.create(master)
+        // 1013 entri catatan maksimum masih muat; satu entri maksimum lagi menyeberangi 8 MiB
+        val masuk = (0 until 1013).map { i ->
+            VaultEntry("%032x".format(i), "Bank", null, "budi", "rahasia-1", "x".repeat(8192), dinding, dinding)
+        }
+        assertTrue(v.importEntries(masuk) is Vault.ImportResult.Done)
+        assertEquals(Vault.EditResult.TooLarge, v.add("Bank", null, "budi", "rahasia-1", "x".repeat(8192)))
+        assertEquals(1013, v.entries()!!.size)
+        v.lock()
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master))
+        assertEquals(1013, v2.entries()!!.size)
+    }
+
     @Test fun kataSandiSalahTidakMembukaDanMenguncikanSesiLama() {
         val v = bikin()
         v.create(master)

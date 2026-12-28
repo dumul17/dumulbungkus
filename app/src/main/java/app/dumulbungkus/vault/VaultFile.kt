@@ -119,6 +119,7 @@ object VaultFile {
      */
     fun wrap(vaultKey: ByteArray, master: CharArray, kdf: String, iterations: Int, plain: ByteArray, rnd: SecureRandom): Sealed {
         require(iterations in MIN_ITERATIONS..MAX_ITERATIONS) { "iterasi tidak wajar" }
+        checkPlainSize(plain)
         val salt = randomBytes(rnd, SALT_BYTES)
         val wrapIv = randomBytes(rnd, Envelope.IV_BYTES)
         val dataIv = randomBytes(rnd, Envelope.IV_BYTES)
@@ -133,8 +134,20 @@ object VaultFile {
         }
     }
 
+    /**
+     * v0.36.691: batas tulis = batas baca. Berkas hasil segel yang melewati [MAX_FILE_BYTES] akan ditolak
+     * pembaca sendiri, jadi menolaknya di sini (satu pintu buat wrap dan reseal) mencegah simpan yang
+     * dilaporkan sukses tapi tidak bisa dibuka lagi. Persis di batas masih boleh.
+     */
+    private fun checkPlainSize(plain: ByteArray) {
+        if (OFF_DATA.toLong() + TAG_BYTES + plain.size > MAX_FILE_BYTES) {
+            throw VaultFormatException("isi vault terlalu besar")
+        }
+    }
+
     /** Segel ulang [plain] dengan kunci yang sudah terbuka dan header lama, IV data selalu baru. Tanpa PBKDF2 (murah). */
     fun reseal(h: Header, vaultKey: ByteArray, plain: ByteArray, rnd: SecureRandom): Sealed {
+        checkPlainSize(plain)
         val nh = Header(h.kdf, h.iterations, h.salt, h.wrapIv, h.wrapped, randomBytes(rnd, Envelope.IV_BYTES))
         return Sealed(assemble(nh, Envelope.seal(vaultKey, nh.dataIv, plain, headerBytes(nh))), nh)
     }

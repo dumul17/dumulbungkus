@@ -295,6 +295,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     page = VaultPage.Home
                                 }
                                 Vault.EditResult.WriteFailed -> message = Msg(text(R.string.vault_err_write))
+                                Vault.EditResult.TooLarge -> message = Msg(text(R.string.vault_err_too_large))
                             }
                         } finally {
                             busy = false
@@ -319,6 +320,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 }
                                 Vault.EditResult.Locked -> dropSession()
                                 Vault.EditResult.WriteFailed -> message = Msg(text(R.string.vault_err_write))
+                                Vault.EditResult.TooLarge -> message = Msg(text(R.string.vault_err_too_large))
                                 is Vault.EditResult.Invalid -> message = Msg(r.reason)
                             }
                         } finally {

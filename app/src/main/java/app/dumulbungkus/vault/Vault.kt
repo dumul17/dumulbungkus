@@ -34,6 +34,8 @@ class Vault(
         object Locked : EditResult()
         object NotFound : EditResult()
         object WriteFailed : EditResult()
+        /** Isi sesudah perubahan melewati batas berkas vault; tidak ada yang ditulis. */
+        object TooLarge : EditResult()
     }
 
     // v0.36.569 (NB-M4): epoch sesi, naik tiap sesi lahir dan tiap lock. Callback unlock yang dibatalkan
@@ -59,6 +61,9 @@ class Vault(
             store.write(sealed.file)
             startSession(newKey, sealed.header, emptyList())
             return CreateResult.Created
+        } catch (e: VaultFormatException) {
+            newKey.fill(0)
+            return CreateResult.WriteFailed
         } catch (e: GeneralSecurityException) {
             newKey.fill(0)
             return CreateResult.Unsupported
@@ -251,7 +256,11 @@ class Vault(
         val t = now()
         val e = VaultEntry(newId(), title, origin, username, password, notes, t, t)
         e.problem()?.let { return EditResult.Invalid(it) }
-        return if (persist(list + e) != PersistResult.Failed) EditResult.Saved(e) else EditResult.WriteFailed
+        return when (persist(list + e)) {
+            PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+            PersistResult.TooLarge -> EditResult.TooLarge
+            PersistResult.Failed -> EditResult.WriteFailed
+        }
     }
 
     @Synchronized
@@ -260,7 +269,11 @@ class Vault(
         val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
         val e = old.copy(title = title, origin = origin, username = username, password = password, notes = notes, updatedAt = now())
         e.problem()?.let { return EditResult.Invalid(it) }
-        return if (persist(list.map { if (it.id == id) e else it }) != PersistResult.Failed) EditResult.Saved(e) else EditResult.WriteFailed
+        return when (persist(list.map { if (it.id == id) e else it })) {
+            PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+            PersistResult.TooLarge -> EditResult.TooLarge
+            PersistResult.Failed -> EditResult.WriteFailed
+        }
     }
 
     @Synchronized
@@ -270,6 +283,7 @@ class Vault(
         return when (persist(list.filter { it.id != id }, mirror = true)) {
             PersistResult.Saved -> EditResult.Saved(old)
             PersistResult.SavedMirrorFailed -> EditResult.SavedMirrorFailed(old)
+            PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed
         }
     }
@@ -316,6 +330,8 @@ class Vault(
                 !mirrored -> ChangeMasterResult.ChangedMirrorFailed
                 else -> ChangeMasterResult.ChangedCleanupFailed
             }
+        } catch (e: VaultFormatException) {
+            return ChangeMasterResult.WriteFailed
         } catch (e: GeneralSecurityException) {
             return ChangeMasterResult.Unsupported
         } catch (e: IOException) {
@@ -407,7 +423,7 @@ class Vault(
         }
     }
 
-    private enum class PersistResult { Saved, SavedMirrorFailed, Failed }
+    private enum class PersistResult { Saved, SavedMirrorFailed, Failed, TooLarge }
 
     /**
      * v0.36.633: penanda dipasang SEBELUM berkas utama diganti, supaya proses mati atau penyimpanan penuh di
@@ -455,6 +471,8 @@ class Vault(
                 store.clearMirrorPending()
                 PersistResult.Saved
             }
+        } catch (e: VaultFormatException) {
+            PersistResult.TooLarge
         } catch (e: IOException) {
             PersistResult.Failed
         } catch (e: GeneralSecurityException) {
@@ -483,6 +501,8 @@ class Vault(
         object TooMany : ImportResult()
         object Locked : ImportResult()
         object WriteFailed : ImportResult()
+        /** Isi sesudah impor melewati batas berkas vault; tidak ada yang ditulis. */
+        object TooLarge : ImportResult()
     }
 
     /**
@@ -558,6 +578,7 @@ class Vault(
             PersistResult.Saved -> ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
             PersistResult.SavedMirrorFailed ->
                 ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical, mirrorFailed = true)
+            PersistResult.TooLarge -> ImportResult.TooLarge
             PersistResult.Failed -> ImportResult.WriteFailed
         }
     }

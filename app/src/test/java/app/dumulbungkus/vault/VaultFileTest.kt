@@ -125,6 +125,31 @@ class VaultFileTest {
         malformed(ByteArray(VaultFile.MAX_FILE_BYTES + 1))
     }
 
+    @Test fun tulisPersisDiBatasBolehLewatSatuByteDitolak() {
+        // berkas = header 102 byte + isi + tag GCM 16 byte; persis MAX_FILE_BYTES masih bisa dibaca lagi
+        val key = VaultFile.newVaultKey(rnd)
+        val a = bikin(key = key)
+        val pas = ByteArray(VaultFile.MAX_FILE_BYTES - 118)
+        assertEquals(VaultFile.MAX_FILE_BYTES, VaultFile.reseal(a.header, key, pas, rnd).file.size)
+        assertEquals(
+            VaultFile.MAX_FILE_BYTES,
+            VaultFile.wrap(key, master, Envelope.KDF_SHA256, iter, pas, rnd).file.size,
+        )
+        val lewat = ByteArray(VaultFile.MAX_FILE_BYTES - 117)
+        try {
+            VaultFile.reseal(a.header, key, lewat, rnd)
+            fail("reseal melewati batas baca harus ditolak sebelum ditulis")
+        } catch (e: VaultFormatException) {
+            // diharapkan
+        }
+        try {
+            VaultFile.wrap(key, master, Envelope.KDF_SHA256, iter, lewat, rnd)
+            fail("wrap melewati batas baca harus ditolak sebelum ditulis")
+        } catch (e: VaultFormatException) {
+            // diharapkan
+        }
+    }
+
     @Test fun resealMemakaiIvDataBaruDanKunciTerbungkusSama() {
         val key = VaultFile.newVaultKey(rnd)
         val a = bikin(key = key)

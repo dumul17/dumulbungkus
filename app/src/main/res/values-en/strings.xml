@@ -356,6 +356,7 @@
     <string name="backup_import_busy">Import isn\'t possible while a download is running or paused.</string>
     <string name="backup_export_ok">Backup saved</string>
     <string name="backup_export_fail">Export failed: %1$s</string>
+    <string name="backup_export_too_big">the backup is too large to import again</string>
     <string name="backup_import_ok">Backup applied</string>
     <string name="backup_import_unreadable">File can\'t be read or is too large</string>
     <string name="backup_import_invalid">Not a valid backup: %1$s</string>
