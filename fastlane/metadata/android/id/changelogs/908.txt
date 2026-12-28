@@ -1,0 +1,1 @@
+Data app kini dikecualikan dari cadangan cloud dan transfer antarperangkat Android.

@@ -1,0 +1,1 @@
+App data is now excluded from Android cloud backup and device-to-device transfer.
