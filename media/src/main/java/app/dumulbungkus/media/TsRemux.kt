@@ -48,6 +48,13 @@ object TsRemux {
 
     private class Sink(val muxer: MediaMuxer, val pfd: ParcelFileDescriptor?, val tmp: File?, val map: IntArray)
 
+    // v0.36.681 r2: tmp penyamaran yang sedang dipakai remux; sapuan wipe melewatinya (tab terakhir
+    // ditutup selagi remux jalan tidak boleh menghapus tmp aktif), sisa proses mati tetap disapu.
+    private val tmpPrivatAktif: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Nama tmp penyamaran yang sedang dipakai; dibaca sapuan wipe. */
+    fun tmpPrivatAktif(): Set<String> = tmpPrivatAktif.toSet()
+
     /**
      * Ubah [src] (`.ts`) jadi isi [dst] (dokumen MP4 kosong yang sudah dibuat pemanggil). [srcSize] = ukuran [src], hanya untuk
      * persen. [progress] dipanggil 0..100 (paling banyak 99 sebelum selesai). [cancelled] dicek tiap sampel.
@@ -58,24 +65,29 @@ object TsRemux {
         src: Uri,
         dst: Uri,
         srcSize: Long,
+        private: Boolean,
         progress: (Int) -> Unit,
         cancelled: () -> Boolean,
     ) {
-        RemuxLog.add(ctx, "remux mulai: sumber=${src.lastPathSegment} ($srcSize byte) tujuan=${dst.lastPathSegment}")
+        // v0.36.681: penyamaran label generik, nama sumber/tujuan tidak masuk RemuxLog persisten
+        RemuxLog.add(ctx, if (private) "remux mulai: sumber=(penyamaran) ($srcSize byte) tujuan=(penyamaran)" else "remux mulai: sumber=${src.lastPathSegment} ($srcSize byte) tujuan=${dst.lastPathSegment}")
         try {
-            if (!viaOwnDemux(ctx, src, dst, srcSize, progress, cancelled)) {
+            if (!viaOwnDemux(ctx, src, dst, srcSize, progress, cancelled, private)) {
                 RemuxLog.add(ctx, "jalur sendiri tidak cocok, pakai MediaExtractor + MediaMuxer")
-                remuxViaExtractor(ctx, src, dst, srcSize, progress, cancelled)
+                remuxViaExtractor(ctx, src, dst, srcSize, progress, cancelled, private)
             }
             RemuxLog.add(ctx, "remux selesai")
         } catch (c: Cancelled) {
             RemuxLog.add(ctx, "remux dibatalkan")
             throw c
         } catch (f: Fail) {
-            RemuxLog.add(ctx, "remux GAGAL: ${f.message}")
+            // v0.36.681 r2: pesan galat bisa memuat path/nama berkas; penyamaran label generik saja
+            val pesan = if (private) "(penyamaran)" else f.message
+            RemuxLog.add(ctx, "remux GAGAL: $pesan")
             throw f
         } catch (e: Exception) {
-            RemuxLog.add(ctx, "remux GAGAL (${e.javaClass.simpleName}): ${e.message.orEmpty()}")
+            val pesan = if (private) "(penyamaran)" else e.message.orEmpty()
+            RemuxLog.add(ctx, "remux GAGAL (${e.javaClass.simpleName}): $pesan")
             throw e
         }
     }
@@ -88,8 +100,10 @@ object TsRemux {
         srcSize: Long,
         progress: (Int) -> Unit,
         cancelled: () -> Boolean,
+        private: Boolean,
     ): Boolean {
-        val tmp = File(ctx.cacheDir, "remux-${System.nanoTime()}.bin")
+        val tmp = File(ctx.cacheDir, "${if (private) "remux-penyamaran-" else "remux-"}${System.nanoTime()}.bin") // v0.36.681: sisa proses mati disapu wipe
+        if (private) tmpPrivatAktif.add(tmp.name) // v0.36.681 r2: daftarkan sebelum berkas dibuat
         try {
             RemuxCheck.spaceProblem(ctx.cacheDir.usableSpace, freeAt(ctx, dst), onPrimary(dst), srcSize)?.let { throw Fail(it) }
             val ins = try {
@@ -119,6 +133,7 @@ object TsRemux {
             throw Fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim())
         } finally {
             tmp.delete()
+            if (private) tmpPrivatAktif.remove(tmp.name)
         }
     }
 
@@ -346,6 +361,7 @@ object TsRemux {
         srcSize: Long,
         progress: (Int) -> Unit,
         cancelled: () -> Boolean,
+        private: Boolean,
     ) {
         val cr = ctx.contentResolver
         val spfd = try {
@@ -416,10 +432,10 @@ object TsRemux {
 
                 // langsung ke dokumen tujuan kalau bisa (Android 8+), kalau tidak lewat file sementara di cache lalu disalin
                 val made: Sink = try {
-                    prepare(ctx, dst, formats, direct = true)
+                    prepare(ctx, dst, formats, direct = true, private = private)
                 } catch (e: Exception) {
                     try {
-                        prepare(ctx, dst, formats, direct = false)
+                        prepare(ctx, dst, formats, direct = false, private = private)
                     } catch (e2: Exception) {
                         throw Fail("pembuat MP4 gagal dimulai: ${e2.message.orEmpty()}".trim())
                     }
@@ -516,6 +532,7 @@ object TsRemux {
         srcSize: Long,
         progress: (Int) -> Unit,
         cancelled: () -> Boolean,
+        private: Boolean = false,
     ) {
         val spfd = try {
             ctx.contentResolver.openFileDescriptor(src, "r")
@@ -564,10 +581,10 @@ object TsRemux {
                 }
 
                 val made: Sink = try {
-                    prepare(ctx, dst, formats, direct = true)
+                    prepare(ctx, dst, formats, direct = true, private = private)
                 } catch (e: Exception) {
                     try {
-                        prepare(ctx, dst, formats, direct = false)
+                        prepare(ctx, dst, formats, direct = false, private = private)
                     } catch (e2: Exception) {
                         throw Fail("pembuat MP4 gagal dimulai: ${e2.message.orEmpty()}".trim())
                     }
@@ -687,7 +704,7 @@ object TsRemux {
         }
     }
 
-    private fun prepare(ctx: Context, dst: Uri, formats: List<MediaFormat>, direct: Boolean): Sink {
+    private fun prepare(ctx: Context, dst: Uri, formats: List<MediaFormat>, direct: Boolean, private: Boolean): Sink {
         var pfd: ParcelFileDescriptor? = null
         var tmp: File? = null
         var muxer: MediaMuxer? = null
@@ -704,8 +721,9 @@ object TsRemux {
                 }
                 m = MediaMuxer(d.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             } else {
-                val f = File(ctx.cacheDir, "remux-${System.nanoTime()}.mp4")
+                val f = File(ctx.cacheDir, "${if (private) "remux-penyamaran-" else "remux-"}${System.nanoTime()}.mp4")
                 tmp = f
+                if (private) tmpPrivatAktif.add(f.name) // v0.36.681 r2: daftarkan sebelum muxer membuat berkasnya
                 m = MediaMuxer(f.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             }
             muxer = m
@@ -721,7 +739,7 @@ object TsRemux {
                 pfd?.close()
             } catch (_: Exception) {
             }
-            tmp?.delete()
+            tmp?.let { it.delete(); tmpPrivatAktif.remove(it.name) }
             if (t is Exception) throw t
             throw IOException(t.message)
         }
@@ -755,7 +773,7 @@ object TsRemux {
             checkOutput(ctx, dst, planned)
             progress(100)
         } finally {
-            s.tmp?.delete()
+            s.tmp?.let { it.delete(); tmpPrivatAktif.remove(it.name) }
         }
     }
 
@@ -769,7 +787,7 @@ object TsRemux {
             s.pfd?.close()
         } catch (_: Exception) {
         }
-        s.tmp?.delete()
+        s.tmp?.let { it.delete(); tmpPrivatAktif.remove(it.name) }
     }
 }
 

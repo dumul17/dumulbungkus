@@ -137,7 +137,7 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
         }
     }
     return try {
-        TsRemux.remux(ctx, docUri(tree, e), dst, e.size, onPct) { job?.isActive == false }
+        TsRemux.remux(ctx, docUri(tree, e), dst, e.size, false, onPct) { job?.isActive == false } // manual dari Berkas: bukan konteks penyamaran
         // v0.36.666 (O1): nama .part aktual ditangkap SEBELUM rename; sesudah rename
         // SafFinal.actualName(dst) membaca nama final, hantu .part tidak pernah dibersihkan
         val partActual = SafFinal.actualName(ctx, dst, SafFinal.partName(outName))

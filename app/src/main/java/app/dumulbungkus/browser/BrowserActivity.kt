@@ -408,6 +408,7 @@ class BrowserActivity : AppCompatActivity() {
         this, { web }, { onStart }, bg,
         pickFolder = { then -> choosePickFolder(then) },
         download = { downloads.start(it) },
+        incognito = { curTab().incognito },
     )
 
     private val adPicker = AdPicker(this, { web }, { pageUrl }, { onStart }, { tabContext() })

@@ -118,7 +118,7 @@ internal class HitDownloads(
         // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
         // tab bisa pindah di antaranya)
         val origin = page.web
-        val go: () -> Unit = { if (scheme == "data") inlineSaver.saveDataUrl(url, name) else inlineSaver.saveBlob(origin, url, name) }
+        val go: () -> Unit = { if (scheme == "data") inlineSaver.saveDataUrl(url, name, incog) else inlineSaver.saveBlob(origin, url, name, incog) } // v0.36.681: mode beku ditangkap di sini
         if (!incog && Prefs.dlTrusted(activity, site) && page.takeAutoStart()) {
             go()
             return

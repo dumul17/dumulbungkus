@@ -308,6 +308,80 @@ class SisaPenyamaranTest {
         assertTrue(zip.contains("PartNames.reservedNames(n)"))
     }
 
+    // v0.36.681: FolderRemux + SaveFolder (blob/data/Simpan halaman) membawa mode beku:
+    // part penyamaran .ppart, nama tidak masuk RemuxLog persisten, tmp .mhtml disapu wipe
+    @Test fun remuxDanSimpanBrowserPenyamaranPartPrivatLogGenerik() {
+        fun posisi(s: String, penanda: String): Int {
+            val i = s.indexOf(penanda)
+            assertTrue("hilang: $penanda", i >= 0)
+            return i
+        }
+        val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
+        assertTrue(svc.contains("FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), DownloadHub.planIncognito(p.ledger, p.merge?.incognito), sink::retargetLedger)"))
+        val remux = AkarSumber.berkas("download/FolderRemux.kt").readText()
+        assertTrue(remux.contains("private val private: Boolean"))
+        assertTrue(remux.contains("private fun label(name: String): String = if (private) \"(penyamaran)\" else name"))
+        // tiga pintu part remux (.ts, .dash gabung, .dash pecah) semuanya privat-beku
+        assertTrue(remux.split("SafFinal.partName(").size - 1 == 3)
+        assertTrue(remux.split(", private)").size - 1 >= 3)
+        assertFalse(remux.contains("SafFinal.partName(outName)"))
+        assertFalse(remux.contains("SafFinal.partName(mp4)"))
+        assertFalse(remux.contains("SafFinal.partName(final)"))
+        // tidak ada baris log yang menginterpolasi nama mentah
+        for (line in remux.lines().filter { "RemuxLog." in it || "Log.w(TAG" in it || "Log.i(TAG" in it }) {
+            assertFalse(line, "\$name" in line || "\$base" in line || "\$outName" in line || "\$mp4" in line)
+        }
+        assertTrue(remux.contains("TsRemux.remux(ctx, src.uri, d.uri, src.length(), private, onPct, cancelled)"))
+        val ts = AkarSumber.berkas("media/TsRemux.kt").readText()
+        assertTrue(ts.contains("private: Boolean,"))
+        assertTrue(ts.contains("sumber=(penyamaran)"))
+        // SaveFolder: mode wajib disebut pemanggil, sisa .ppart gagal hapus tidak diumumkan
+        val save = AkarSumber.berkas("browser/sniff/SaveFolder.kt").readText()
+        assertTrue(save.contains("expectedSize: Long, private: Boolean, write:"))
+        assertTrue(save.contains("SafFinal.partName(finalName, private)"))
+        assertTrue(save.contains("else if (!private) SafFinal.publish"))
+        assertTrue(save.contains("fun writeArchive(app: Context, folder: Uri, tmp: File, base: String, private: Boolean)"))
+        // blob: mode beku di antrean dan diteruskan ke data; data langsung dari mode yang ditangkap HitDownloads
+        val inline = AkarSumber.berkas("browser/sniff/InlineSaver.kt").readText()
+        assertTrue(inline.contains("class BlobJob(val web: WebView, val url: String, val name: String, val incognito: Boolean)"))
+        assertTrue(inline.contains("saveBlob(it.web, it.url, it.name, it.incognito)"))
+        assertTrue(inline.contains("SaveFolder.writeFinal(app, folder, name, bytes.size.toLong(), incognito)"))
+        val hit = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
+        assertTrue(hit.contains("inlineSaver.saveDataUrl(url, name, incog)"))
+        assertTrue(hit.contains("inlineSaver.saveBlob(origin, url, name, incog)"))
+        // Simpan halaman: mode dibekukan sebelum async/pemilih folder, tmp berawalan khusus + disapu wipe
+        val page = AkarSumber.berkas("browser/sniff/PageSaver.kt").readText()
+        assertTrue(posisi(page, "val incog = frozenIncognito ?: incognito()") < posisi(page, "pickFolder { save(frozenIncognito = incog, frozenWeb = origin) }"))
+        assertTrue(page.contains("save(skipRaw = true, frozenIncognito = incog, frozenWeb = origin)"))
+        assertTrue(page.contains("\"page-penyamaran-\""))
+        assertTrue(page.contains("SaveFolder.writeArchive(app, folder, tmp, base, incog)"))
+        assertTrue(page.contains("if (web() !== origin)"))
+        assertTrue(page.contains("pickFolder { save(frozenIncognito = incog, frozenWeb = origin) }"))
+        assertTrue(ts.contains("\"remux-penyamaran-\""))
+        assertTrue(remux.contains("TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled, private)"))
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        assertTrue(inc.contains("it.name.startsWith(\"page-penyamaran-\")"))
+        assertTrue(inc.contains("it.name.startsWith(\"remux-penyamaran-\")"))
+        val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertTrue(act.contains("incognito = { curTab().incognito }"))
+        // v0.36.681 r2: kurung lambda tidak boleh ketelan komentar di ujung baris yang sama
+        assertTrue(svc.contains("sink::retargetLedger) {"))
+        for (line in svc.lines()) assertFalse(line, line.contains("//") && line.trimEnd().endsWith("{") && "retargetLedger" in line)
+        // v0.36.681 r2: pesan galat remux penyamaran generik, e.message/f.message tidak masuk log
+        assertTrue(ts.contains("val pesan = if (private) \"(penyamaran)\" else f.message"))
+        assertTrue(ts.contains("val pesan = if (private) \"(penyamaran)\" else e.message.orEmpty()"))
+        assertFalse(ts.contains("remux GAGAL: \${f.message}"))
+        assertFalse(ts.contains("): \${e.message.orEmpty()}"))
+        // v0.36.681 r2: tmp aktif terdaftar sebelum dibuat dan dilewati sapuan wipe
+        assertTrue(ts.contains("fun tmpPrivatAktif(): Set<String>"))
+        assertTrue(ts.split("tmpPrivatAktif.add(").size - 1 == 2)
+        assertTrue(ts.split("tmpPrivatAktif.remove(").size - 1 == 4)
+        assertTrue(inc.contains("val aktif = tmpHalamanAktif + TsRemux.tmpPrivatAktif()"))
+        assertTrue(inc.contains("&& it.name !in aktif"))
+        assertTrue(page.contains("Incognito.tandaiTmpHalaman(tmp.name)"))
+        assertTrue(page.split("Incognito.lepasTmpHalaman(tmp.name)").size - 1 == 2)
+    }
+
     // v0.36.661: nama lama assertEquals2 menipu (isinya cek minimal dua kali, bukan sama dengan dua)
     private fun assertMunculMinimalDuaKali(text: String, needle: String) {
         assertTrue(needle, text.split(needle).size - 1 >= 2)

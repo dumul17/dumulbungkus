@@ -1,0 +1,1 @@
+Folder remux and saving blobs, data, and pages from incognito tabs now use private temporary files and do not write file names to the remux log.

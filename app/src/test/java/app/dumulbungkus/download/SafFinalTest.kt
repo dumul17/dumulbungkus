@@ -81,6 +81,9 @@ class SafFinalTest {
     @Test
     fun namaSementaraBerakhiranPartDanTanpaMime() {
         assertEquals("video (2).mp4.part", SafFinal.partName("video (2).mp4"))
+        // v0.36.681: part penyamaran .ppart, tidak alias part normal mana pun
+        assertEquals("video (2).mp4.ppart", SafFinal.partName("video (2).mp4", private = true))
+        assertEquals("video.p.mp4.part", SafFinal.partName("video.p.mp4"))
         assertNull(SafFinal.mimeOf(SafFinal.partName("video.mp4")))
     }
 

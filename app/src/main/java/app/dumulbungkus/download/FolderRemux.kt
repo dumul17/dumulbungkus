@@ -23,9 +23,14 @@ import app.dumulbungkus.media.TsRemux
 internal class FolderRemux(
     private val ctx: Context,
     private val convertTs: Boolean,
+    private val private: Boolean,
     private val retargetLedger: (String?, String?, Long) -> Unit,
     private val failure: () -> IOException,
 ) {
+    // v0.36.681: nama berkas penyamaran tidak masuk RemuxLog persisten/logcat; label generik saja
+    private fun label(name: String): String = if (private) "(penyamaran)" else name
+    private fun reason(e: Exception): String =
+        if (private) e.javaClass.simpleName else e.message.orEmpty().ifEmpty { e.javaClass.simpleName }
     /**
      * v0.36.23: file HLS `.ts` yang baru utuh diubah ke `.mp4` di folder yang sama ([TsRemux], tanpa sandi ulang); `.ts` dihapus
      * hanya kalau MP4-nya jadi dan tidak kosong. Nama MP4 sudah dipakai = tidak menimpa, hasilnya `nama (2).mp4` (v0.36.64). Gagal atau dibatalkan =
@@ -41,7 +46,7 @@ internal class FolderRemux(
         }
         if (!convertTs || !name.endsWith(".ts", ignoreCase = true)) return
         val src = dir.findFile(name)?.takeIf { it.isFile && it.length() > 0L } ?: run {
-            RemuxLog.add(ctx, "otomatis: $name tidak ditemukan atau kosong, dilewati")
+            RemuxLog.add(ctx, "otomatis: ${label(name)} tidak ditemukan atau kosong, dilewati")
             return
         }
         // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
@@ -50,30 +55,30 @@ internal class FolderRemux(
         var made: DocumentFile? = null
         var good = false
         try {
-            val d = dir.createFile("application/octet-stream", SafFinal.partName(outName)) ?: run {
-                RemuxLog.fail(ctx, name, ctx.getString(app.dumulbungkus.R.string.berkas_remux_no_target)) // v0.36.457: dulu diam-diam
+            val d = dir.createFile("application/octet-stream", SafFinal.partName(outName, private)) ?: run {
+                RemuxLog.fail(ctx, label(name), ctx.getString(app.dumulbungkus.R.string.berkas_remux_no_target)) // v0.36.457: dulu diam-diam
                 return
             }
             made = d
             onPct(0)
-            RemuxLog.add(ctx, "otomatis: $name -> $outName")
-            TsRemux.remux(ctx, src.uri, d.uri, src.length(), onPct, cancelled)
+            RemuxLog.add(ctx, "otomatis: ${label(name)} -> ${label(outName)}")
+            TsRemux.remux(ctx, src.uri, d.uri, src.length(), private, onPct, cancelled)
             val bad = mp4Problem(d)
-            if (bad != null) RemuxLog.fail(ctx, name, bad) // v0.36.457: pemeriksa menolak hasilnya; user diberi tahu, bukan hanya logcat
+            if (bad != null) RemuxLog.fail(ctx, label(name), bad) // v0.36.457: pemeriksa menolak hasilnya; user diberi tahu, bukan hanya logcat
             // v0.36.584: nama final baru dipakai sesudah isi lengkap; gagal ganti nama = .ts dibiarkan
             val partName = d.name
             val actualOut = if (bad == null) publish(d, outName) else null
             good = actualOut != null
-            if (bad == null && !good) RemuxLog.fail(ctx, name, "ganti nama .part ke MP4 gagal")
+            if (bad == null && !good) RemuxLog.fail(ctx, label(name), "ganti nama .part ke MP4 gagal")
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name) // v0.36.582: sumber hilang diumumkan juga
-            else if (good) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: $name")
+            else if (good) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: ${label(name)}")
             if (actualOut != null) retargetLedger(key, actualOut, sizeOf(d)) // v0.36.159
             if (actualOut != null) SafFinal.publish(ctx, d.uri, dir.uri, actualOut, "video/mp4", partName) // v0.36.582
         } catch (e: TsRemux.Cancelled) {
-            RemuxLog.add(ctx, "otomatis: $name dibatalkan, .ts dibiarkan")
+            RemuxLog.add(ctx, "otomatis: ${label(name)} dibatalkan, .ts dibiarkan")
         } catch (e: Exception) {
-            Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: $name (${e.message})")
-            RemuxLog.fail(ctx, name, e.message.orEmpty().ifEmpty { e.javaClass.simpleName }) // v0.36.457
+            Log.w(TAG, "ubah ke MP4 gagal, .ts dibiarkan: ${label(name)} (${reason(e)})")
+            RemuxLog.fail(ctx, label(name), reason(e)) // v0.36.457
         } finally {
             if (!good) runCatching { made?.delete() }
         }
@@ -131,16 +136,16 @@ internal class FolderRemux(
                     retargetLedger(key, actual, size) // v0.36.159; nama aktual (M13)
                     SafFinal.publish(ctx, src.uri, dir.uri, actual, "video/mp4", name) // v0.36.582+583: nama .dash lama dibersihkan
                 } else {
-                    RemuxLog.fail(ctx, name, "ganti nama .dash ke MP4 gagal") // v0.36.457: dulu diam-diam
+                    RemuxLog.fail(ctx, label(name), "ganti nama .dash ke MP4 gagal") // v0.36.457: dulu diam-diam
                 }
                 return
             }
             val mp4 = freeName(dir, base, "mp4")
-            val d = dir.createFile("application/octet-stream", SafFinal.partName(mp4)) ?: return
+            val d = dir.createFile("application/octet-stream", SafFinal.partName(mp4, private)) ?: return
             made = d
             onPct(0)
-            RemuxLog.add(ctx, "otomatis .dash: $name -> $mp4 (${parts.size} bagian)")
-            TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled)
+            RemuxLog.add(ctx, "otomatis .dash: ${label(name)} -> ${label(mp4)} (${parts.size} bagian)")
+            TsRemux.muxDash(ctx, src.uri, parts, d.uri, size, onPct, cancelled, private)
             val bad = mp4Problem(d)
             if (bad != null) why = bad
             val partName = d.name
@@ -148,21 +153,21 @@ internal class FolderRemux(
             good = actualMp4 != null
             if (bad == null && !good) why = "ganti nama .part ke MP4 gagal"
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name)
-            else if (good) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: $name")
+            else if (good) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: ${label(name)}")
             if (actualMp4 != null) retargetLedger(key, actualMp4, sizeOf(d)) // v0.36.159
             if (actualMp4 != null) SafFinal.publish(ctx, d.uri, dir.uri, actualMp4, "video/mp4", partName) // v0.36.582
         } catch (e: TsRemux.Cancelled) {
             stop = true
         } catch (e: Exception) {
-            Log.w(TAG, "gabung video dan suara gagal: $name (${e.message})")
-            why = e.message.orEmpty().ifEmpty { e.javaClass.simpleName }
+            Log.w(TAG, "gabung video dan suara gagal: ${label(name)} (${reason(e)})")
+            why = reason(e)
         } finally {
             if (!good) runCatching { made?.delete() }
         }
         if (!good && !stop) {
-            RemuxLog.add(ctx, "gabung .dash gagal ($why), coba pecah jadi video dan suara: $name")
+            RemuxLog.add(ctx, "gabung .dash gagal ($why), coba pecah jadi video dan suara: ${label(name)}")
             val split = splitDash(dir, src, base, size, cancelled)
-            if (!split) RemuxLog.fail(ctx, name, "gabung video dan suara gagal ($why), memecahnya juga gagal") // v0.36.457
+            if (!split) RemuxLog.fail(ctx, label(name), "gabung video dan suara gagal ($why), memecahnya juga gagal") // v0.36.457
             if (!dir.findFile(name).let { it != null && it.isFile }) retargetLedger(key, null, 0L) // v0.36.159: .dash dipecah jadi dua berkas: tidak bisa dilacak satu nama
         }
     }
@@ -181,7 +186,7 @@ internal class FolderRemux(
             for ((i, p) in parts.withIndex()) {
                 val final = if (i == 0) freeName(dir, "$base video", "mp4") else freeName(dir, "$base suara", "m4a")
                 finals.add(final)
-                val created = dir.createFile("application/octet-stream", SafFinal.partName(final))
+                val created = dir.createFile("application/octet-stream", SafFinal.partName(final, private))
                 val d = created ?: throw failure()
                 made.add(d)
                 DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
@@ -191,17 +196,17 @@ internal class FolderRemux(
             // v0.36.584 r2: terbitkan semuanya dulu, umumkan sesudahnya; gagal di tengah tidak meninggalkan entri hantu
             val published = made.withIndex().map { (i, d) ->
                 val partName = d.name
-                val actual = publish(d, finals[i]) ?: throw java.io.IOException("ganti nama .part gagal: ${finals[i]}")
+                val actual = publish(d, finals[i]) ?: throw java.io.IOException("ganti nama .part gagal: ${label(finals[i])}")
                 Triple(d, actual, partName)
             }
             for ((d, actual, partName) in published) SafFinal.publish(ctx, d.uri, dir.uri, actual, null, partName) // v0.36.582
-            if (src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, src.name) else Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: $base")
-            Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: $base")
+            if (src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, src.name) else Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: ${label(base)}")
+            Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: ${label(base)}")
             return true
         } catch (e: Exception) {
             for (d in made) runCatching { d.delete() }
-            Log.w(TAG, "memecah .dash gagal, .dash dibiarkan: $base (${e.message})")
-            RemuxLog.add(ctx, "memecah .dash gagal: $base (${e.message})")
+            Log.w(TAG, "memecah .dash gagal, .dash dibiarkan: ${label(base)} (${reason(e)})")
+            RemuxLog.add(ctx, "memecah .dash gagal: ${label(base)} (${reason(e)})")
             return false
         }
     }

@@ -23,7 +23,7 @@ internal object SafFinal {
     private const val EXTERNAL = "com.android.externalstorage.documents"
 
     /** v0.36.584: nama sementara selagi berkas ditulis; di-rename ke [finalName] sesudah ditutup. */
-    fun partName(finalName: String): String = PartNames.partName(finalName)
+    fun partName(finalName: String, private: Boolean = false): String = PartNames.partName(finalName, private) // v0.36.681: penyamaran .ppart satu pintu
 
     /** v0.36.630: hanya berkas yang terbukti tepat 0 byte boleh dibuang sebagai sisa pemilih/batal/duplikat. */
     internal fun discardableEmpty(size: Long?): Boolean = size == 0L

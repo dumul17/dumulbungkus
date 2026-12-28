@@ -10,6 +10,7 @@ import androidx.webkit.WebViewFeature
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.sniff.HitThumbs
 import app.dumulbungkus.browser.tools.NetLog
+import app.dumulbungkus.media.TsRemux
 import app.dumulbungkus.storage.SniffHeaders
 import java.io.File
 
@@ -36,6 +37,16 @@ object Incognito {
      */
     private var gen = 0
     private fun nama() = if (gen == 0) PROFILE else "$PROFILE-$gen"
+
+    // v0.36.681 r2: tmp Simpan halaman penyamaran yang sedang dipakai; sapuan wipe melewatinya
+    // (tab terakhir ditutup selagi arsip ditulis tidak boleh menghapus tmp aktif).
+    private val tmpHalamanAktif: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    /** Daftarkan tmp halaman penyamaran sebelum berkasnya dibuat. */
+    fun tandaiTmpHalaman(name: String) { tmpHalamanAktif.add(name) }
+
+    /** Lepas tanda tmp halaman penyamaran sesudah berkasnya dihapus pemakai. */
+    fun lepasTmpHalaman(name: String) { tmpHalamanAktif.remove(name) }
 
     /** WebView popup sementara profil penyamaran yang masih hidup + cara membuangnya; ikut dibuang [wipe]. */
     private val tmpViews = mutableMapOf<WebView, () -> Unit>()
@@ -124,9 +135,15 @@ object Incognito {
         HitThumbs.clearIncognito() // v0.36.658: thumbnail temuan penyamaran hanya hidup selama sesi
         NetLog.clear()
         // v0.36.656 (M6): sisa berkas diagnosa penyamaran di cache ikut dibuang; berkas diagnosa tab biasa tidak disentuh
+        // v0.36.681: tmp .mhtml Simpan halaman penyamaran (proses mati di tengah) ikut disapu, tmp biasa tidak disentuh
         if (ctx != null) try {
             File(ctx.cacheDir, "diag").listFiles()?.forEach {
                 if (it.name.startsWith("diagnosa-penyamaran-")) it.delete()
+            }
+            // v0.36.681 r2: tmp yang sedang dipakai (remux/halaman aktif) dilewati; pemiliknya menghapus sendiri
+            val aktif = tmpHalamanAktif + TsRemux.tmpPrivatAktif()
+            ctx.cacheDir.listFiles()?.forEach {
+                if ((it.name.startsWith("page-penyamaran-") || it.name.startsWith("remux-penyamaran-")) && it.name !in aktif) it.delete()
             }
         } catch (_: Exception) {
         }

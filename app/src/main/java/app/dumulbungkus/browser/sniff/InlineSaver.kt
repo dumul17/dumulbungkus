@@ -51,16 +51,16 @@ internal class InlineSaver(private val host: Host) {
      * habis lalu selesai belakangan tidak bisa menimpa isi unduhan berikutnya, dan unduhan yang halaman asalnya sudah ditinggalkan
      * (tab pindah) dibatalkan, bukan dibaca dari halaman tab lain.
      */
-    private class BlobJob(val web: WebView, val url: String, val name: String)
+    private class BlobJob(val web: WebView, val url: String, val name: String, val incognito: Boolean) // v0.36.681: mode beku sejak antre
 
     private var blobBusy = false
     private var blobSeq = 0
     private val blobQueue = ArrayDeque<BlobJob>()
 
     /** Ambil isi blob dari halaman [w] ([InlineFile.blobJs]), tunggu sampai siap (diperiksa tiap 250 md, paling lama 20 detik), lalu simpan. */
-    fun saveBlob(w: WebView, url: String, name: String) {
+    fun saveBlob(w: WebView, url: String, name: String, incognito: Boolean) {
         if (blobBusy) {
-            blobQueue.addLast(BlobJob(w, url, name))
+            blobQueue.addLast(BlobJob(w, url, name, incognito))
             BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_busy), Toast.LENGTH_SHORT).show()
             return
         }
@@ -127,7 +127,7 @@ internal class InlineSaver(private val host: Host) {
                             clear()
                             val mimeOfData = InlineFile.parseDataUrl(v)?.mime
                             val better = InlineFile.nameFromAttr(BrowserTools.decodeJsString(rawName), mimeOfData, host.context.getString(R.string.br_inline_fallback_name))
-                            saveDataUrl(v, if (name.startsWith(host.context.getString(R.string.br_inline_fallback_name)) && better != null) better else name)
+                            saveDataUrl(v, if (name.startsWith(host.context.getString(R.string.br_inline_fallback_name)) && better != null) better else name, incognito)
                         }
                     }
                 }
@@ -138,11 +138,11 @@ internal class InlineSaver(private val host: Host) {
 
     /** Mulai unduhan blob berikutnya di antrean (kalau ada); yang halaman asalnya sudah ditinggalkan dibatalkan oleh [saveBlob]. */
     private fun nextBlob() {
-        blobQueue.removeFirstOrNull()?.let { saveBlob(it.web, it.url, it.name) }
+        blobQueue.removeFirstOrNull()?.let { saveBlob(it.web, it.url, it.name, it.incognito) }
     }
 
     /** Uraikan alamat `data:` lalu tulis isinya ke folder simpan lewat [saveBytes]. */
-    fun saveDataUrl(url: String, name: String) {
+    fun saveDataUrl(url: String, name: String, incognito: Boolean) {
         val d = InlineFile.parseDataUrl(url)
         if (d == null) {
             BrowserToast.makeText(host.context, host.context.getString(R.string.br_inline_data_unreadable), Toast.LENGTH_SHORT).show()
@@ -161,23 +161,23 @@ internal class InlineSaver(private val host: Host) {
             if (bytes == null) {
                 host.runOnUi { BrowserToast.makeText(host.context.applicationContext, host.context.applicationContext.getString(R.string.br_inline_content_unreadable), Toast.LENGTH_SHORT).show() }
             } else {
-                saveBytes(name, bytes)
+                saveBytes(name, bytes, incognito)
             }
         }
     }
 
     /** Tulis [bytes] ke folder simpan (ditanya sekali kalau belum ada). Nama yang sudah ada diberi " (2)", " (3)". Dipanggil dari utas mana saja. */
-    private fun saveBytes(name: String, bytes: ByteArray) {
+    private fun saveBytes(name: String, bytes: ByteArray, incognito: Boolean) {
         host.runOnUi {
             val folder = host.folder()
             if (folder == null) {
-                host.pickFolder { saveBytes(name, bytes) }
+                host.pickFolder { saveBytes(name, bytes, incognito) }
                 return@runOnUi
             }
             val app = host.context.applicationContext
             host.scope.launch {
                 // v0.36.630: .part -> tutup/cek ukuran -> rename final -> umumkan (SaveFolder.writeFinal)
-                val saved = SaveFolder.writeFinal(app, folder, name, bytes.size.toLong()) { it.write(bytes) }
+                val saved = SaveFolder.writeFinal(app, folder, name, bytes.size.toLong(), incognito) { it.write(bytes) }
                 val where = host.folderName(folder)
                 host.runOnUi {
                     BrowserToast.makeText(

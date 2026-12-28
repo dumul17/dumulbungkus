@@ -35,7 +35,7 @@ internal object SaveFolder {
      * penghapusannya diumumkan (kalau gagal dibuang, ukurannya diumumkan apa adanya). Null = gagal.
      * Jangan di utas utama.
      */
-    fun writeFinal(app: Context, folder: Uri, name: String, expectedSize: Long, write: (OutputStream) -> Unit): String? {
+    fun writeFinal(app: Context, folder: Uri, name: String, expectedSize: Long, private: Boolean, write: (OutputStream) -> Unit): String? {
         val root = try {
             DocumentFile.fromTreeUri(app, folder)
         } catch (_: Exception) {
@@ -48,11 +48,11 @@ internal object SaveFolder {
         }
         val finalName = SafFinal.freeFinalName(name, taken)
         val doc = try {
-            root.createFile("application/octet-stream", SafFinal.partName(finalName))
+            root.createFile("application/octet-stream", SafFinal.partName(finalName, private)) // v0.36.681: blob/data/halaman penyamaran .ppart
         } catch (_: Exception) {
             null
         } ?: return null
-        val partActual = doc.name ?: SafFinal.partName(finalName)
+        val partActual = doc.name ?: SafFinal.partName(finalName, private)
         var done: Uri? = null
         try {
             val out = app.contentResolver.openOutputStream(doc.uri) ?: throw IOException("berkas tidak bisa ditulis")
@@ -80,15 +80,15 @@ internal object SaveFolder {
                 } catch (_: Exception) {
                     false
                 }
-                if (deleted) SafFinal.removed(app, doc.uri, root.uri, partActual) else SafFinal.publish(app, doc.uri, root.uri, partActual, null, null)
+                if (deleted) SafFinal.removed(app, doc.uri, root.uri, partActual) else if (!private) SafFinal.publish(app, doc.uri, root.uri, partActual, null, null) // v0.36.681: sisa .ppart gagal hapus tidak diumumkan ke MediaStore
             }
             return null
         }
     }
 
     /** Salin arsip [tmp] ke [folder] sebagai `base.mhtml` (diberi nomor kalau sudah ada). [tmp] selalu dihapus; null = gagal. Jangan di utas utama. */
-    fun writeArchive(app: Context, folder: Uri, tmp: File, base: String): String? = try {
-        writeFinal(app, folder, "$base.mhtml", tmp.length()) { o -> tmp.inputStream().use { it.copyTo(o) } }
+    fun writeArchive(app: Context, folder: Uri, tmp: File, base: String, private: Boolean): String? = try {
+        writeFinal(app, folder, "$base.mhtml", tmp.length(), private) { o -> tmp.inputStream().use { it.copyTo(o) } }
     } finally {
         tmp.delete()
     }

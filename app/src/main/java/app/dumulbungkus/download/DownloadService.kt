@@ -381,7 +381,8 @@ class DownloadService : Service() {
                     }
                     // v0.36.210 (remux C langkah 4): remux dibuat di sini, bukan di sink; ledger tetap milik sink (lambda retarget dari sink).
                     val sink = FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), clash = (p.nameClash ?: NameClashSetting.chosen(this@DownloadService)).resolved(), ledger = p.ledger)
-                    val remux = FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), sink::retargetLedger) {
+                    // v0.36.681: flag penyamaran ikut remux
+                    val remux = FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), DownloadHub.planIncognito(p.ledger, p.merge?.incognito), sink::retargetLedger) {
                         IOException(getString(R.string.err_cannot_write))
                     }
                     downloader.downloadToFolder(items, sink, gate::allowed, remux::afterComplete, onProg)

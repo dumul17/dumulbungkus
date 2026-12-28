@@ -67,7 +67,7 @@ class PackageGraphBoundaryTest {
         "browser>core" to 37, // v0.36.680: HitDownloads +core.DirectLinks (attachmentInfo listener); v0.36.669: OwnedHeaders/RequestSpec/HttpClients batch refactor 6; v0.36.667: HitProbe/HitThumbs +core.BodyVerdict (batch refactor 4); v0.36.664: HitProbe/HitThumbs/MediaSniffer +core.ProbeReading (batch refactor 2); // v0.36.643: PrivateNet dari adblock; // v0.36.478: tinta navbar dari palet aktif (BrowserActivity, BrowserBar, BottomBar +ActivePalette; BrowserGlass +ThemePalette); v0.36.425: HostWatch core.Site; v0.36.450: core.TeraBoxLinks
         "browser>download" to 8, // v0.36.680: HitDownloads +download.ErrorMessages (toast galat Cek); v0.36.630: InlineSaver lewat SaveFolder.writeFinal, tepi SafFinal-nya hilang; v0.36.629: BrowserActivity +DownloadHub; v0.36.583: SaveFolder mengumumkan berkas final (SafFinal); v0.36.563 (M9): BrowserLifecycle memanggil DownloadLauncher.resumeQueued
         "browser>extract" to 6,
-        "browser>media" to 7, // v0.36.678: HitThumbs +media.PlaylistSession batch refactor 15; v0.36.646: HitDownloads tidak lagi menyaring titipan (alias SniffHeaders)
+        "browser>media" to 8, // v0.36.681 r2: Incognito +media.TsRemux (tmp remux aktif dilewati wipe); v0.36.678: HitThumbs +media.PlaylistSession batch refactor 15; v0.36.646: HitDownloads tidak lagi menyaring titipan (alias SniffHeaders)
         "browser>script" to 16,
         "browser>vault" to 18, // v0.36.405 batch 6: AutofillPrompt 4 + VaultUnlockDialog 1; v0.36.407 BrowserActivity +CaptureKind
         "browser>vaultsession" to 5, // v0.36.622: BrowserActivity +VaultClip (fokus browser membersihkan clipboard); v0.36.405: CapturePrompt + AutofillPrompt + VaultUnlockDialog; v0.36.407 BrowserLifecycle latar vault
