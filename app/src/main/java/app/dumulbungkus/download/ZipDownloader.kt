@@ -2,6 +2,7 @@ package app.dumulbungkus.download
 
 import android.util.Log
 import app.dumulbungkus.core.RequestSpec
+import app.dumulbungkus.core.CompletionProof
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.MediaKind
@@ -477,10 +478,7 @@ class ZipDownloader(
         var uncheckedStreak = 0 // v0.36.625: server error untuk semua file tidak di-retry satu-satu ratusan kali
         for (ff in failed) {
             val state = scan.entries[ff.name] ?: continue
-            if (ff.file.kind.sizeIsEstimate || state.broken || state.done <= 0L ||
-                ff.file.size <= 0L || state.done > ff.file.size ||
-                (state.truncated && state.done == ff.file.size)
-            ) continue
+            if (!CompletionProof.probeZipLayak(ff.file.kind.sizeIsEstimate, state.broken, state.done, ff.file.size, state.truncated)) continue
             probeIndex++
             onProgress(ZipProgress(0, total, labels.checkValidator.format(probeIndex, total, ff.name), 0, 0, completed, overallTotal))
             val (verdict, offline) = when {
@@ -616,9 +614,7 @@ class ZipDownloader(
                     // terbukti satu versi = byte lama tidak disalin/disambung. Disisihkan, diunduh ulang
                     // penuh di bawah, dan diselamatkan "(lama)" kalau unduh ulangnya gagal. Entry kosong
                     // tidak punya byte yang perlu dibuktikan, jalurnya seperti dulu.
-                    if (state.done > 0L && (ff.file.size <= 0L || state.done > ff.file.size ||
-                            probeVerdicts[name] != ResumeCheck.ZipProbe.PROVEN)
-                    ) {
+                    if (CompletionProof.salinZipTanpaBukti(state.done, ff.file.size, probeVerdicts[name] == ResumeCheck.ZipProbe.PROVEN)) {
                         Log.i("ZipDownloader", "entry zip lama tanpa bukti validator, unduh ulang: $name")
                         setAsideOld += name
                         if (drainEntry(zin, buf) { ensureActive() } != DRAIN_OK) break
@@ -652,10 +648,11 @@ class ZipDownloader(
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
                     val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
-                    val ok = if (!broken && !streamDead && entry.open && entry.done == ff.file.size) {
+                    val salinan = CompletionProof.salinanZip(broken, streamDead, entry.open, entry.done, ff.file.size)
+                    val ok = if (salinan == CompletionProof.SalinanZip.SAH) {
                         sink.end()
                         true
-                    } else if (broken || (streamDead && entry.done == ff.file.size)) {
+                    } else if (salinan == CompletionProof.SalinanZip.RUSAK) {
                         // v0.36.570 (NB-M3): aliran habis persis di ukuran rencana (berubah sejak lintasan
                         // pemeriksaan): CRC tidak terbukti, jangan dinyatakan utuh seperti di atas.
                         // berubah sejak lintasan pemeriksaan: jangan dinyatakan utuh, jangan disambung dari byte korup
@@ -998,13 +995,13 @@ class ZipDownloader(
 
         // v0.36.562 (M11/H4): sisa yang lebih panjang dari ukuran rencana bukan file ini; jangan diresmikan, jangan
         // diteruskan. Sisa dibiarkan apa adanya (user bisa menghapusnya), file ini gagal dengan alasan jelas.
-        if (!e.open && f.size > 0L && e.done > f.size && !f.kind.sizeIsEstimate) {
+        if (CompletionProof.sisaKepanjangan(e.open, f.size, e.done, f.kind.sizeIsEstimate)) {
             note(e, "sisa", "sisa unduhan ${e.done} byte lebih besar dari ukuran rencana ${f.size} byte")
             return false
         }
 
         // HLS: f.size hanya perkiraan, jadi "sisa sudah penuh" tidak bisa disimpulkan dari ukuran (pumpHls menilainya dari isi playlist)
-        if (!e.open && f.size > 0L && e.done == f.size && !f.kind.sizeIsEstimate && e.validator == null) {
+        if (CompletionProof.sisaPenuhDiresmikan(e.open, f.size, e.done, f.kind.sizeIsEstimate, e.validator != null)) {
             // v0.36.600: sisa penuh yang punya validator tidak diresmikan buta; ia lewat probe
             // Range di loop bawah (416/200 dinilai validatornya) sebelum dinyatakan utuh.
             // Tanpa validator tidak ada bukti yang bisa dicek, perilaku lama tetap jalan.
@@ -1095,17 +1092,21 @@ class ZipDownloader(
             // tersisa bukan keluarga validatornya): jangan lewati semua sumber selamanya. Belum
             // terbuka = ulang dari nol, .part lama disisihkan begin() jadi (lama). Sudah terbuka
             // (entry zip/byte sesi ini) tidak bisa dipotong, tetap gagal terang lewat jalur lewati.
-            if (!e.open && e.done > 0L && e.validator != null && !ResumeCheck.isWeak(e.validator) && e.validatorSource != null &&
-                sources.isNotEmpty() && sources.none { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) }
-            ) {
+            // v0.36.677: gerbang validator sumber satu pintu CompletionProof.gerbangSumber
+            val gerbang = CompletionProof.gerbangSumber(
+                done = e.done, adaValidator = e.validator != null, lemah = ResumeCheck.isWeak(e.validator),
+                adaPemilik = e.validatorSource != null, open = e.open, adaSumber = sources.isNotEmpty(),
+                pemilikDiDaftar = sources.any { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) },
+                pertamaCocok = sources.firstOrNull()?.let { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) } == true,
+            )
+            if (gerbang.resetPemilikHilang) {
                 note(e, "validator", "sumber pemilik validator ${e.validatorSource} tidak ada, ulang dari awal")
                 e.done = 0L
                 e.validator = null
                 e.validatorSource = null
                 c.sink.saveValidator(e.name, null, null)
             }
-            val chunkSourceOk = e.done == 0L || e.validator == null || ResumeCheck.isWeak(e.validator) ||
-                sources.firstOrNull()?.let { ResumeCheck.sameValidatorSource(e.validatorSource, it.tag) } == true
+            val chunkSourceOk = gerbang.paralelBoleh
             val conns = if (chunkedOk && chunkSourceOk) connectionsFor(extractor, cur, e) else 1
             if (SourcePlan.langkah(adaHls = false, koneksiParalel = conns) == SourcePlan.Langkah.PARALEL_LALU_SEKUENSIAL && sources.isNotEmpty()) {
                 val r = chunked.pumpChunked(c, cur, e, sources[0], conns) { why ->
@@ -1135,7 +1136,7 @@ class ZipDownloader(
                 // v0.36.587 (M11): masih ada byte lama bervalidator sumber lain; sumber ini tidak
                 // boleh menyambung di atasnya tanpa If-Range (mis. sesudah sumber pertama FATAL
                 // karena validator beda, e.done tidak berubah). Lewati selama byte lama masih ada.
-                if (e.done > 0L && e.validator != null && !ResumeCheck.isWeak(e.validator) && !ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) {
+                if (!CompletionProof.bolehSumber(e.done, e.validator != null, ResumeCheck.isWeak(e.validator), ResumeCheck.sameValidatorSource(e.validatorSource, src.tag))) {
                     note(e, src.tag, "dilewati: byte lama dari sumber ${e.validatorSource}")
                     continue
                 }

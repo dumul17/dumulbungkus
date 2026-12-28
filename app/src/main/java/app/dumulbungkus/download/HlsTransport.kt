@@ -4,6 +4,7 @@ import android.util.Log
 import app.dumulbungkus.core.OwnedHeaders
 import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
+import app.dumulbungkus.core.CompletionProof
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.UnitValidator
@@ -264,8 +265,10 @@ internal class HlsTransport(
                     val recorded = prefix.get()?.takeIf {
                         it.index == boundary && it.len == e.done - cumBefore && sizes[boundary] == it.len
                     }
-                    if (recorded == null) {
-                        if (!e.open && !prefilledBytes && truncatedUnverified) {
+                    // v0.36.677: akibat batas persis satu pintu CompletionProof.batasHls
+                    val batas = CompletionProof.batasHls(recorded != null, e.open, prefilledBytes, truncatedUnverified)
+                    if (batas != CompletionProof.BatasHls.VERIFIKASI) {
+                        if (batas == CompletionProof.BatasHls.JATUH_LOOP) {
                             // Fix CI 644: e.done terlihat persis di batas hanya karena sisa
                             // tak terverifikasi baru saja dipotong ke sini; .part aslinya
                             // berhenti di tengah potongan berikut. Restart di sini membuang
@@ -274,7 +277,7 @@ internal class HlsTransport(
                             // disisihkan, padahal perilaku terkunci (562/570) FATAL dan sisa
                             // utuh. Jatuh ke loop biasa: potongan berikut diunduh ulang dan
                             // dinilai lawan ukuran terbukti + byte yang tadinya tertulis.
-                        } else if (!e.open && !prefilledBytes) {
+                        } else if (batas == CompletionProof.BatasHls.ULANG_NOL) {
                             // r3: proses dimatikan paksa bisa meninggalkan .part persis di
                             // batas sementara catatan CRC masih menunjuk potongan lain.
                             // Sink belum dibuka, jadi sisa lama belum masuk tujuan sesi
@@ -392,17 +395,19 @@ internal class HlsTransport(
                     e.expected = maxOf(e.done, cum * units.size / finished)
                 }
             }
-            if (cum == 0L || e.done == 0L) {
+            // v0.36.677: gerbang akhir satu pintu CompletionProof.akhirHls, urutan persis lama
+            val akhir = CompletionProof.akhirHls(cum, e.done, dashPlanned)
+            if (akhir == CompletionProof.AkhirHls.KOSONG) {
                 // v0.36.581: playlist/segmen membalas 200 kosong tidak boleh jadi COMPLETE 0 byte
                 note(e, "hls", "playlist tidak menghasilkan byte apa pun")
                 return Pump.FATAL
             }
-            if (e.done > cum) {
+            if (akhir == CompletionProof.AkhirHls.KELEBIHAN) {
                 // .part dari sesi lalu lebih besar dari isi playlist sekarang: ini bukan file yang sama, jangan dibilang utuh
                 note(e, "hls", "sisa unduhan (${e.done} byte) lebih besar dari isi playlist ($cum byte)")
                 return Pump.FATAL
             }
-            if (dashPlanned > 0L && cum != dashPlanned) {
+            if (akhir == CompletionProof.AkhirHls.DASH_TAK_COCOK) {
                 // v0.36.642: total trek DASH tidak sama dengan total probe = terpotong atau
                 // trek berganti versi; jangan COMPLETE dan jangan tercatat utuh di ledger.
                 // r2: buang catatan ukurannya juga. Kalau disimpan, Lanjutkan di folder
@@ -561,11 +566,13 @@ internal class HlsTransport(
             e.ahead = 0L
         }
         val merged = HlsVtt.merge(parts)
-        if (merged.isEmpty()) {
+        // v0.36.677: gerbang akhir VTT satu pintu CompletionProof.akhirVtt, urutan persis lama
+        val akhirVtt = CompletionProof.akhirVtt(merged.isEmpty(), e.prefilled, e.done, e.open)
+        if (akhirVtt == CompletionProof.AkhirVtt.KOSONG) {
             note(e, "hls", "subtitle tidak menghasilkan byte apa pun")
             return Pump.FATAL
         }
-        if (e.prefilled && e.done > 0L) {
+        if (akhirVtt == CompletionProof.AkhirVtt.FATAL_PREFILLED) {
             // v0.36.580 r3: byte salinan zip lama tidak bisa dicocokkan ke hasil gabungan sekarang
             note(e, "hls", "sisa subtitle dari zip lama tidak terverifikasi, tidak diteruskan")
             return Pump.FATAL
@@ -575,7 +582,7 @@ internal class HlsTransport(
         // dengan suffix baru jadi COMPLETE campuran. Sisa belum terbuka diulang penuh (begin 0
         // menyisihkan .part lama, tidak menghapusnya); sisa yang sudah masuk sink terbuka tidak
         // bisa dipotong, jadi gagal terang dan sesi berikut mengulang penuh.
-        if (e.done > 0L && e.open) {
+        if (akhirVtt == CompletionProof.AkhirVtt.FATAL_TERBUKA) {
             note(e, "hls", "sisa subtitle sesi ini tidak terverifikasi hasil gabungan sekarang, tidak diteruskan")
             return Pump.FATAL
         }

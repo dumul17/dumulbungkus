@@ -2,6 +2,7 @@ package app.dumulbungkus.download
 
 import android.util.Log
 import app.dumulbungkus.core.BodyVerdict
+import app.dumulbungkus.core.CompletionProof
 import app.dumulbungkus.core.textCapped
 import okhttp3.Call
 import okhttp3.Request
@@ -12,6 +13,16 @@ import java.io.IOException
 // (waitUntilAllowed, sleepChecked, emit, note, ukur) fungsi bebas internal karena HLS dan chunk paralel yang belum pindah ikut memakainya.
 // Hanya PAUSE_LABEL yang internal (dipakai juga awaitNetwork di ZipDownloader); label dan tag lain private di sini.
 private const val UKUR = "BungkusUkur"
+
+/** v0.36.677: penerjemah vonis probe ke tabel akibat CompletionProof, dikunci test. */
+internal fun ResumeCheck.EndProof.keBukti(): CompletionProof.BuktiAkhir = when (this) {
+    ResumeCheck.EndProof.COMPLETE -> CompletionProof.BuktiAkhir.LENGKAP
+    ResumeCheck.EndProof.MORE -> CompletionProof.BuktiAkhir.MASIH_ADA
+    ResumeCheck.EndProof.SHRUNK -> CompletionProof.BuktiAkhir.MENYUSUT
+    ResumeCheck.EndProof.CHANGED -> CompletionProof.BuktiAkhir.BERUBAH
+    ResumeCheck.EndProof.UNPROVEN -> CompletionProof.BuktiAkhir.TAK_TERBUKTI
+    ResumeCheck.EndProof.ERROR -> CompletionProof.BuktiAkhir.GALAT
+}
 
 /**
  * Catatan ukur kecepatan (langkah ukur v0.31.2, sementara): satu baris `U <jenis> i=<ke>/<total> ... n=<nama>` per
@@ -78,9 +89,10 @@ internal class SequentialTransport(
                 // v0.36.600 r2: sisa penuh seukuran rencana + 416 tanpa total tidak membuktikan apa-apa
                 // (validator beda sudah jadi CHANGED di atas). Diresmikan seperti probe akhir, jangan
                 // FATAL selamanya: server yang sama akan menjawab sama di setiap sesi.
-                val fullPart = proof == ResumeCheck.EndProof.UNPROVEN && e.expected > 0L && e.done == e.expected
-                when (if (fullPart) ResumeCheck.EndProof.COMPLETE else proof) {
-                    ResumeCheck.EndProof.COMPLETE -> {
+                // v0.36.677: akibat 416 satu pintu CompletionProof.sesudah416 (sisa penuh
+                // seukuran rencana + tak terbukti tetap diresmikan di tabelnya).
+                when (CompletionProof.sesudah416(proof.keBukti(), e.open, e.expected, e.done)) {
+                    CompletionProof.Aksi416.SELESAI -> {
                         if (!e.open) {
                             try {
                                 c.sink.begin(e.name, e.done)
@@ -94,15 +106,17 @@ internal class SequentialTransport(
                         e.expected = e.done
                         result = Pump.COMPLETE
                     }
-                    ResumeCheck.EndProof.MORE -> {
+                    CompletionProof.Aksi416.PUTUS -> {
                         val total = ResumeCheck.endProofTotal(416, r.header("Content-Range"), -1L)
                         if (total > 0L && e.expected == 0L) e.expected = total
                         note(e, tag, "server masih punya isi sesudah byte ${e.done} dari $total byte")
                         result = Pump.INTERRUPTED
                     }
-                    ResumeCheck.EndProof.SHRUNK -> {
-                        note(e, tag, "file di server menyusut di bawah " + if (e.expected > 0L) "ukuran rencana (${e.expected} byte)" else "byte yang sudah ada (${e.done} byte)")
+                    CompletionProof.Aksi416.ULANG_NOL_BUANG_VALIDATOR, CompletionProof.Aksi416.FATAL -> {
                         // sisa belum terbuka bisa diulang dari awal; byte yang sudah masuk sink tidak bisa dipotong
+                        note(e, tag, if (proof == ResumeCheck.EndProof.SHRUNK) {
+                            "file di server menyusut di bawah " + if (e.expected > 0L) "ukuran rencana (${e.expected} byte)" else "byte yang sudah ada (${e.done} byte)"
+                        } else "lanjutan ditolak: validator file berubah")
                         if (!e.open) {
                             e.done = 0L
                             e.validator = null
@@ -111,17 +125,7 @@ internal class SequentialTransport(
                             result = Pump.BAD
                         } else result = Pump.FATAL
                     }
-                    ResumeCheck.EndProof.CHANGED -> {
-                        note(e, tag, "lanjutan ditolak: validator file berubah")
-                        if (!e.open) {
-                            e.done = 0L
-                            e.validator = null
-                            e.validatorSource = null
-                            c.sink.saveValidator(e.name, null, null)
-                            result = Pump.BAD
-                        } else result = Pump.FATAL
-                    }
-                    else -> {
+                    CompletionProof.Aksi416.FATAL_TAK_TERBUKTI -> {
                         note(e, tag, "akhir file tidak terbukti: server menjawab 416 tanpa ukuran file")
                         result = Pump.FATAL
                     }
@@ -163,7 +167,10 @@ internal class SequentialTransport(
                 if (problem != null) {
                     ukur(c, e, "bad", "code=${r.code} want=${e.done} why=$problem")
                     note(e, tag, "lanjutan ditolak: $problem")
-                    if (!e.open) {
+                    // v0.36.677: akibat masalah validator satu pintu CompletionProof.masalahResume
+                    if (CompletionProof.masalahResume(CompletionProof.JenisMasalah.VALIDATOR, e.open) ==
+                        CompletionProof.AksiMasalah.ULANG_NOL_BUANG_VALIDATOR
+                    ) {
                         e.done = 0L
                         e.validator = null
                         e.validatorSource = null
@@ -181,6 +188,10 @@ internal class SequentialTransport(
                 if (fresh != null) {
                     ukur(c, e, "bad", "code=${r.code} cr=${r.header("Content-Range")} why=$fresh")
                     note(e, tag, "balasan 206 tidak diminta ditolak: $fresh")
+                    // v0.36.677: 206 segar = BURUK tanpa reset, satu pintu masalahResume
+                    if (CompletionProof.masalahResume(CompletionProof.JenisMasalah.SEGAR, e.open) ==
+                        CompletionProof.AksiMasalah.FATAL
+                    ) result = Pump.FATAL
                     return@use
                 }
             }
@@ -195,7 +206,11 @@ internal class SequentialTransport(
                 if (problem != null) {
                     ukur(c, e, "bad", "code=${r.code} cr=${r.header("Content-Range")} want=${e.done} why=$problem")
                     note(e, tag, "lanjutan ditolak: $problem")
-                    if (!e.open) e.done = 0L
+                    // v0.36.677: masalah rentang sink tertutup nolkan byte saja, validator
+                    // dipertahankan; sink terbuka tetap BURUK (result awal), bukan FATAL.
+                    if (CompletionProof.masalahResume(CompletionProof.JenisMasalah.RENTANG, e.open) ==
+                        CompletionProof.AksiMasalah.ULANG_NOL_SAJA
+                    ) e.done = 0L
                     return@use
                 }
             }
@@ -336,13 +351,13 @@ internal class SequentialTransport(
             // chunked yang dikirim server lebih awal tidak terbedakan dari file yang memang segitu,
             // jadi akhir file dibuktikan lewat probe Range dari byte terakhir (lihat [probeEnd]);
             // tidak terbukti = gagal terang, byte yang sudah tertulis tetap di .part/entry.
-            result = when {
-                e.expected > 0L && e.done == e.expected -> Pump.COMPLETE
-                e.expected > 0L -> {
+            result = when (CompletionProof.eofPlain(e.expected, e.done)) {
+                CompletionProof.AksiEof.SELESAI -> Pump.COMPLETE
+                CompletionProof.AksiEof.PUTUS -> {
                     note(e, tag, "data berhenti di ${e.done} dari ${e.expected} byte")
                     Pump.INTERRUPTED
                 }
-                else -> probeEnd(c, call, e, tag, explainHtml)
+                CompletionProof.AksiEof.PROBE_AKHIR -> probeEnd(c, call, e, tag, explainHtml)
             }
         }
         return result
@@ -386,26 +401,26 @@ internal class SequentialTransport(
                 val page = r.isSuccessful && BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = explainHtml != null) == BodyVerdict.Halaman
                 val proof = if (page) ResumeCheck.EndProof.UNPROVEN else ResumeCheck.endProof(r.code, cr, cl, e.done, saved, r.header("ETag"), r.header("Last-Modified"), e.expected)
                 ukur(c, e, "probe", "code=${r.code} cr=$cr cl=$cl done=${e.done} proof=$proof")
-                return when (proof) {
-                    ResumeCheck.EndProof.COMPLETE, ResumeCheck.EndProof.UNPROVEN -> {
+                return when (CompletionProof.sesudahProbe(proof.keBukti())) {
+                    CompletionProof.AksiProbe.SELESAI -> {
                         e.expected = e.done
                         Pump.COMPLETE
                     }
-                    ResumeCheck.EndProof.MORE -> {
+                    CompletionProof.AksiProbe.PUTUS_ADOPSI_TOTAL -> {
                         val total = ResumeCheck.endProofTotal(r.code, cr, cl)
                         if (total > 0L) e.expected = total
                         note(e, tag, "server masih punya isi sesudah byte ${e.done}" + if (total > 0L) " dari $total byte" else "")
                         Pump.INTERRUPTED
                     }
-                    ResumeCheck.EndProof.SHRUNK -> {
+                    CompletionProof.AksiProbe.FATAL_MENYUSUT -> {
                         note(e, tag, "file di server menyusut di bawah " + if (e.expected > 0L) "ukuran rencana (${e.expected} byte)" else "byte yang sudah ada (${e.done} byte)")
                         Pump.FATAL
                     }
-                    ResumeCheck.EndProof.CHANGED -> {
+                    CompletionProof.AksiProbe.FATAL_BERUBAH -> {
                         note(e, tag, "lanjutan ditolak: validator file berubah")
                         Pump.FATAL
                     }
-                    ResumeCheck.EndProof.ERROR -> {
+                    CompletionProof.AksiProbe.PUTUS_GALAT -> {
                         note(e, tag, "akhir file belum terbukti: probe dijawab HTTP ${r.code}")
                         Pump.INTERRUPTED
                     }

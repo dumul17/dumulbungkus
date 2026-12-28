@@ -3,6 +3,7 @@ package app.dumulbungkus.download
 import android.util.Log
 import app.dumulbungkus.core.RequestSpec
 import app.dumulbungkus.core.BodyVerdict
+import app.dumulbungkus.core.CompletionProof
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.RemoteFile
@@ -189,7 +190,7 @@ internal class ChunkedTransport(
         return when (hasil) {
             is OrderedParallelFetcher.Hasil.Awal -> hasil.nilai
             OrderedParallelFetcher.Hasil.Semua ->
-                if (e.done >= size) Pump.COMPLETE else gagalParalel(e, size, failure, failureEx, onFail)
+                if (CompletionProof.paralelSelesai(e.done, size)) Pump.COMPLETE else gagalParalel(e, size, failure, failureEx, onFail)
             is OrderedParallelFetcher.Hasil.Gagal -> gagalParalel(e, size, failure, failureEx, onFail)
         }
     }
