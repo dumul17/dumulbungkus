@@ -258,7 +258,7 @@ object SpeedTest {
         halt: AtomicBoolean,
         proto: AtomicReference<String>,
     ) {
-        val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$a-$b").build()
+        val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$a-$b", browserDownload = src.browserDownload).build()
         val call = http.newCall(req)
         ctl.calls.add(call)
         try {

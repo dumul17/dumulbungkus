@@ -1,0 +1,1 @@
+Unduhan link langsung kini mengirim header bentuk browser (Accept dan Sec-Fetch) seperti unduhan dari halaman asal, supaya server yang menolak request tak mirip browser tidak lagi membalas halaman galat. Cookie tetap dibuang saat redirect beda situs. Tes kecepatan memakai bentuk yang sama.

@@ -28,6 +28,13 @@ class DownloadSource(
      * di A dan tidak membocorkannya di B. Null = pemiliknya [url] sendiri.
      */
     val headerOwner: String? = null,
+    /**
+     * v0.36.687: sumber file link langsung dari browser; request unduhannya memakai bentuk
+     * navigasi unduhan browser ([RequestSpec.browserDownload]). Sumber API/CDN extractor
+     * lain (Drive/TeraBox/Pixeldrain) dan playlist/segmen sengaja tidak, bentuknya bukan
+     * navigasi dan Accept HTML bisa mengubah balasan endpoint mereka.
+     */
+    val browserDownload: Boolean = false,
 ) {
     /** Batch refactor 6: [headers]+pemilik sebagai satu nilai; pemilik null = [url] sendiri. */
     val owned: OwnedHeaders get() = OwnedHeaders(headers, headerOwner ?: url)

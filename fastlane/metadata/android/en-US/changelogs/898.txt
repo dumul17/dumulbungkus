@@ -1,0 +1,1 @@
+Direct-link downloads now send browser-shaped headers (Accept and Sec-Fetch) like a download from the origin page, so servers that reject non-browser requests no longer answer with an error page. Cookies are still dropped on cross-site redirects. The speed test uses the same shape.

@@ -218,6 +218,7 @@ internal class ChunkedTransport(
             val req = RequestSpec(
                 src.url, UA, src.headers, range = "bytes=$a-$b",
                 ifRange = if (ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) chunkEtag.get() ?: chunkDate.get() else null,
+                browserDownload = src.browserDownload,
             ).build()
             val call = wire.client.newCall(req)
             wire.activeCalls.add(call)

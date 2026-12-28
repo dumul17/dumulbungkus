@@ -1,5 +1,6 @@
 package app.dumulbungkus.core
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -12,6 +13,13 @@ import java.util.concurrent.TimeUnit
  * (PlayProxy vs jalur unduh/probe), dipertahankan per pemanggil, tidak disamakan.
  * [owned] di sini sudah disaring pemanggil per tujuan bila perlu ([OwnedHeaders.forUrl]);
  * spec tidak menyaring ulang supaya header hasil saringan tidak kehilangan pemiliknya diam-diam.
+ *
+ * v0.36.687: [browserDownload] menambah bentuk request unduhan navigasi browser
+ * (Accept navigasi + Sec-Fetch-Dest/Mode/Site/User) hanya bila [owned] belum membawanya;
+ * header titipan tidak ditimpa. Sec-Fetch-Site dihitung dari Referer titipan terhadap
+ * tujuan (tanpa Referer = none), bukan diklaim same-origin. Accept-Encoding tidak
+ * diubah di sini: identity tetap urusan [Identity]/pemanggil karena Range/resume
+ * menyangkut byte file asli, bukan byte terkompres.
  */
 class RequestSpec(
     val url: String,
@@ -21,6 +29,7 @@ class RequestSpec(
     val range: String? = null,
     val ifRange: String? = null,
     val head: Boolean = false,
+    val browserDownload: Boolean = false,
 ) {
     enum class Identity { NONE, BEFORE_OWNED, AFTER_OWNED }
 
@@ -30,10 +39,38 @@ class RequestSpec(
         userAgent?.let { b.header("User-Agent", it) }
         if (identity == Identity.BEFORE_OWNED) b.header("Accept-Encoding", "identity")
         for ((n, v) in owned) b.header(n, v)
+        if (browserDownload) browserDownloadHeaders(b)
         if (identity == Identity.AFTER_OWNED) b.header("Accept-Encoding", "identity")
         range?.let { b.header("Range", it) }
         ifRange?.let { b.header("If-Range", it) }
         return b.build()
+    }
+
+    private fun browserDownloadHeaders(b: Request.Builder) {
+        if (owned.keys.none { it.equals("Accept", ignoreCase = true) }) {
+            b.header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+        }
+        if (owned.keys.any { it.startsWith("Sec-Fetch-", ignoreCase = true) }) return
+        val referer = owned.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
+        b.header("Sec-Fetch-Dest", "document")
+        b.header("Sec-Fetch-Mode", "navigate")
+        b.header("Sec-Fetch-Site", secFetchSite(referer, url))
+        b.header("Sec-Fetch-User", "?1")
+    }
+
+    companion object {
+        /**
+         * Nilai Sec-Fetch-Site jujur dari Referer terhadap tujuan; tanpa Referer sah = none.
+         * Same-origin menuntut skema + host + port sama; skema beda (termasuk http -> https)
+         * adalah cross-site menurut spek Fetch, bukan same-site.
+         */
+        fun secFetchSite(referer: String?, target: String): String {
+            val ref = referer?.toHttpUrlOrNull() ?: return "none"
+            val dst = target.toHttpUrlOrNull() ?: return "none"
+            if (ref.host == dst.host && ref.isHttps == dst.isHttps && ref.port == dst.port) return "same-origin"
+            if (ref.isHttps != dst.isHttps) return "cross-site"
+            return if (RedirectGuard.sameSite(ref.host, dst.host)) "same-site" else "cross-site"
+        }
     }
 }
 

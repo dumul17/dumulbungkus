@@ -124,7 +124,7 @@ class DirectExtractor(
         // v0.36.7: playlist HLS yang jelas (penanda #hls atau ujung .m3u8) langsung dibaca, tanpa Cek ukuran
         if (HlsMark.isMarked(url) || isPlaylistPath(u)) return@withContext fetchHls(u, null, scope)
 
-        val p = probe(u, headersTo(u.toString(), u.toString()), scope)
+        val p = probe(u, headersTo(u.toString(), u.toString()), scope, browserDownload = true)
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
         val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
@@ -183,7 +183,7 @@ class DirectExtractor(
         val headers = headersTo(file.dlink, file.dlink) + mapOf("Accept-Encoding" to "identity")
         // file yang memang .html tidak ditolak sebagai "halaman web"
         val html = file.name.endsWith(".html", ignoreCase = true) || file.name.endsWith(".htm", ignoreCase = true)
-        return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml))
+        return listOf(DownloadSource("langsung", file.dlink, headers, if (html) null else DirectSource::explainHtml, browserDownload = true))
     }
 
     // ---------- DASH Facebook (v0.36.25) ----------
@@ -491,11 +491,11 @@ class DirectExtractor(
     }
 
     /** Satu permintaan `Range: bytes=0-0`. Server yang menolak Range (416) diulang tanpa Range; isinya tidak pernah dibaca. */
-    private fun probe(u: HttpUrl, extra: Map<String, String>, scope: ExtractScope): Probe {
+    private fun probe(u: HttpUrl, extra: Map<String, String>, scope: ExtractScope, browserDownload: Boolean = false): Probe {
         var lastIo: IOException? = null
         for (attempt in 0 until 2) {
             try {
-                return probeOnce(u, extra, withRange = true, scope) ?: probeOnce(u, extra, withRange = false, scope)
+                return probeOnce(u, extra, withRange = true, scope, browserDownload) ?: probeOnce(u, extra, withRange = false, scope, browserDownload)
                     ?: throw FriendlyException(R.string.err_size_refused)
             } catch (e: FriendlyException) {
                 throw e
@@ -512,8 +512,8 @@ class DirectExtractor(
     }
 
     /** Null = 416 saat memakai Range (ulangi tanpa Range). Galat HTTP lain dilempar sebagai [FriendlyException]. */
-    private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean, scope: ExtractScope): Probe? {
-        val req = RequestSpec(u.toString(), UA, extra, identity = RequestSpec.Identity.AFTER_OWNED, range = if (withRange) "bytes=0-0" else null).build()
+    private fun probeOnce(u: HttpUrl, extra: Map<String, String>, withRange: Boolean, scope: ExtractScope, browserDownload: Boolean = false): Probe? {
+        val req = RequestSpec(u.toString(), UA, extra, identity = RequestSpec.Identity.AFTER_OWNED, range = if (withRange) "bytes=0-0" else null, browserDownload = browserDownload).build()
         scope.withCall(client.newCall(req)) { r ->
             val code = r.code
             if (code == 416 && withRange) return null

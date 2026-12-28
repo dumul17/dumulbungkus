@@ -811,7 +811,7 @@ class ZipDownloader(
                 !it.hls && !it.dash && ResumeCheck.sameValidatorSource(state.validatorSource, it.tag)
             } ?: return ResumeCheck.ZipProbe.CHANGED to false
             check()
-            val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$probeAt-$probeAt", ifRange = ResumeCheck.ifRangeValidator(saved)).build()
+            val req = RequestSpec(src.url, UA, src.headers, range = "bytes=$probeAt-$probeAt", ifRange = ResumeCheck.ifRangeValidator(saved), browserDownload = src.browserDownload).build()
             val call = wire.client.newCall(req)
             activeCalls.add(call) // Jeda/Batal ikut memutus probe
             val verdict = try {
@@ -1289,6 +1289,7 @@ class ZipDownloader(
             range = if (e.done > 0) "bytes=${e.done}-" else null,
             ifRange = if (e.done > 0) ResumeCheck.ifRangeValidator(e.validator)
                 ?.takeIf { ResumeCheck.sameValidatorSource(e.validatorSource, src.tag) } else null,
+            browserDownload = src.browserDownload,
         ).build()
 
     /** HEAD tanpa auto-redirect -> ambil header Location (mis. link CDN bertanda tangan). Gagal = null. */
