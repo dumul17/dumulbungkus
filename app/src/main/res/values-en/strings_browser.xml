@@ -305,6 +305,9 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_browser_night_mode">Night mode</string>
     <string name="br_search_engine_title">Search engine</string>
     <string name="br_clear_data_title">Clear data</string>
+    <string name="br_clear_data_title_private">Clear data (incognito)</string>
+    <string name="br_clear_history_normal">Normal history</string>
+    <string name="br_clear_recent_normal">Recently closed normal tabs</string>
     <string name="br_customize_menu_title">Customize menu</string>
     <string name="br_customize_bar_title">Customize bottom bar</string>
     <string name="br_menu_find_in_page">Find in page</string>

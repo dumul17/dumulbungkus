@@ -1,0 +1,1 @@
+Frame origins, the long-press link panel, and Clear data from incognito now keep the origin tab's mode: not readable by normal tabs, no profile switch after changing tabs, and normal history is no longer cleared by default.

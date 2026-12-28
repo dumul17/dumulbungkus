@@ -8,6 +8,7 @@ import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.browser.ads.AdServiceWorker
+import app.dumulbungkus.browser.page.FrameRef
 import app.dumulbungkus.browser.sniff.HitThumbs
 import app.dumulbungkus.browser.tools.NetLog
 import app.dumulbungkus.media.TsRemux
@@ -132,6 +133,7 @@ object Incognito {
         }
         tmpViews.clear()
         SniffHeaders.clearMemory()
+        FrameRef.clearIncognito() // v0.36.682: asal frame penyamaran tidak selamat melewati wipe
         HitThumbs.clearIncognito() // v0.36.658: thumbnail temuan penyamaran hanya hidup selama sesi
         NetLog.clear()
         // v0.36.656 (M6): sisa berkas diagnosa penyamaran di cache ikut dibuang; berkas diagnosa tab biasa tidak disentuh

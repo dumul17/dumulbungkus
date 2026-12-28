@@ -9,6 +9,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.tab.BrowserStore
 import app.dumulbungkus.browser.tab.SniffHit
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DirectLinks
@@ -41,7 +42,7 @@ internal class HitDownloads(
     interface Page {
         val web: WebView
         val pageUrl: String
-        val incognito: Boolean
+        val context: TabContext
         fun nextSeq(): Int
         fun takeAutoStart(): Boolean
         fun headersFor(url: String, referer: String): Map<String, String>
@@ -57,7 +58,7 @@ internal class HitDownloads(
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
 
     /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [dismiss]). */
-    private val downloadPrompt = DownloadPrompt(activity, pageUrl = { page.pageUrl }, download = { u, d, m, l -> start(u, d, m, l) })
+    private val downloadPrompt = DownloadPrompt(activity, download = { u, d, m, l, ctx, asal -> start(u, d, m, l, ctx, asal) })
 
     /** v0.36.602: dialog pilihan file `.torrent` yang sedang tampil (satu sekali waktu, seperti [downloadPrompt]). */
     private var torrentDialog: androidx.appcompat.app.AlertDialog? = null
@@ -79,10 +80,15 @@ internal class HitDownloads(
      * antrean; file lain (APK, ZIP, PDF, dll.) ditanya dulu, kecuali situs halamannya sudah diberi "Jangan tanya lagi".
      * Alamat non-http(s) (blob:, data:, content:, dll.) ditolak: tidak bisa diunduh dari luar halamannya.
      */
-    fun link(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
+    fun link(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L, frozen: TabContext? = null, frozenPageUrl: String? = null) {
+        // v0.36.682 r2: konteks (mode+gen) dan alamat halaman asal dibekukan di pintu masuk,
+        // sebelum cek torrent/dialog apa pun; DownloadListener tidak membawa konteks, jadi
+        // tangkapan di sini yang jadi asal, bukan tab aktif saat dialog dijawab.
+        val ctx = frozen ?: page.context
+        val asalUrl = frozenPageUrl ?: page.pageUrl
         val scheme = Uri.parse(url).scheme?.lowercase().orEmpty()
         if (scheme == "blob" || scheme == "data") {
-            downloadInline(url, scheme, disposition, mime, length) // v0.36.131: tombol Export di halaman (berkas dibuat di browser)
+            downloadInline(url, scheme, disposition, mime, length, ctx, asalUrl) // v0.36.131: tombol Export di halaman (berkas dibuat di browser)
             return
         }
         if (scheme != "http" && scheme != "https") {
@@ -92,18 +98,18 @@ internal class HitDownloads(
         // v0.36.602: file .torrent selalu ditanya dulu, walau situs tepercaya/media: DownloadListener tidak membawa
         // bukti ketukan, jadi skrip tidak boleh melempar user ke app torrent (atau mengunduh diam-diam) sendiri.
         if (MediaSniffer.isTorrentDownload(url, mime, disposition)) {
-            showTorrentChoice(url, disposition, mime, length)
+            showTorrentChoice(url, disposition, mime, length, ctx, asalUrl)
             return
         }
-        val incog = page.incognito
-        val site = Site.of(hostOf(page.pageUrl))
+        val incog = ctx.incognito
+        val site = Site.of(hostOf(asalUrl)) // situs tepercaya dinilai dari halaman asal beku, bukan tab aktif
         val direct = MediaSniffer.isMediaDownload(url, mime, disposition) || (!incog && Prefs.dlTrusted(activity, site))
         // v0.36.102: batas unduhan tanpa tanya per halaman; lewat itu (skrip yang menembakkan unduhan terus-menerus) ditanya juga
         if (direct && page.takeAutoStart()) {
-            start(url, disposition, mime, length)
+            start(url, disposition, mime, length, ctx, asalUrl)
             return
         }
-        downloadPrompt.show(url, disposition, mime, length, site, incog)
+        downloadPrompt.show(url, disposition, mime, length, site, ctx, asalUrl)
     }
 
     /**
@@ -111,10 +117,10 @@ internal class HitDownloads(
      * diantrekan: isinya dibaca dari halaman (blob, maksimal [InlineFile.BLOB_MAX_BYTES]) atau dari alamatnya (data), lalu langsung
      * ditulis ke folder simpan. Aturan tanya-dulu dan batas unduhan otomatis per halaman sama dengan unduhan biasa.
      */
-    private fun downloadInline(url: String, scheme: String, disposition: String?, mime: String?, length: Long) {
+    private fun downloadInline(url: String, scheme: String, disposition: String?, mime: String?, length: Long, ctx: TabContext, asalUrl: String) {
         val name = InlineFile.nameFor(disposition, mime, activity.getString(R.string.br_inline_fallback_name))
-        val incog = page.incognito
-        val site = Site.of(hostOf(page.pageUrl))
+        val incog = ctx.incognito
+        val site = Site.of(hostOf(asalUrl))
         // v0.36.153 (audit #17): blob hanya hidup di halaman asalnya, jadi WebView-nya dicatat sekarang (dialog tanya bisa lama dijawab,
         // tab bisa pindah di antaranya)
         val origin = page.web
@@ -123,7 +129,7 @@ internal class HitDownloads(
             go()
             return
         }
-        downloadPrompt.show(url, disposition, mime, length, site, incog, nameOverride = name, start = go)
+        downloadPrompt.show(url, disposition, mime, length, site, ctx, asalUrl, nameOverride = name, start = go)
     }
 
     /**
@@ -131,11 +137,11 @@ internal class HitDownloads(
      * biasa. Tidak ada app torrent = toast lalu filenya diunduh, supaya klik user tidak hilang begitu saja.
      * Bungkus sendiri tidak mengunduh isi torrent-nya (bukan mesin torrent).
      */
-    private fun showTorrentChoice(url: String, disposition: String?, mime: String?, length: Long) {
+    private fun showTorrentChoice(url: String, disposition: String?, mime: String?, length: Long, ctx: TabContext, asalUrl: String) {
         if (activity.isFinishing || activity.isDestroyed || torrentDialog?.isShowing == true) return
         // v0.36.626: skrip bisa menembakkan unduhan .torrent berulang; dialog dibatasi per host
         // (3 per menit, lalu diam 5 menit) supaya tidak jadi spam dialog sesudah user menutupnya.
-        val gateHost = hostOf(page.pageUrl).ifEmpty { hostOf(url) }
+        val gateHost = hostOf(asalUrl).ifEmpty { hostOf(url) }
         if (!torrentGate.allow(gateHost, System.currentTimeMillis())) {
             BrowserToast.makeText(activity, activity.getString(R.string.br_torrent_muted), Toast.LENGTH_SHORT).show()
             return
@@ -149,10 +155,10 @@ internal class HitDownloads(
                 chosen = true; torrentGate.chosen(gateHost)
                 if (!AppLink.openTorrentFile(activity, url)) {
                     BrowserToast.makeText(activity, activity.getString(R.string.br_browser_torrent_missing), Toast.LENGTH_SHORT).show()
-                    start(url, disposition, mime, length)
+                    start(url, disposition, mime, length, ctx, asalUrl)
                 }
             }
-            .setNegativeButton(R.string.br_browser_download) { _, _ -> chosen = true; torrentGate.chosen(gateHost); start(url, disposition, mime, length) }
+            .setNegativeButton(R.string.br_browser_download) { _, _ -> chosen = true; torrentGate.chosen(gateHost); start(url, disposition, mime, length, ctx, asalUrl) }
             .setNeutralButton(R.string.br_browser_cancel, null)
             .create()
         dialog.setOnDismissListener {
@@ -163,23 +169,28 @@ internal class HitDownloads(
         dialog.show()
     }
 
-    fun start(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L) {
+    fun start(url: String, disposition: String? = null, mime: String? = null, length: Long = -1L, frozen: TabContext? = null, frozenPageUrl: String? = null) {
+        val ctx = frozen ?: page.context
+        val asalUrl = frozenPageUrl ?: page.pageUrl
         val key = MediaSniffer.keyOf(url)
         val kind = if (MediaSniffer.classify(url) == SniffKind.HLS) SniffKind.HLS else SniffKind.VIDEO
-        val h = hits[key] ?: SniffHit(url, kind, page.pageUrl, key, page.nextSeq())
+        val h = hits[key] ?: SniffHit(url, kind, asalUrl, key, page.nextSeq()) // referer = halaman asal beku
         // v0.36.680: attachment terbukti dari DownloadListener tidak di-probe ulang (probe bisa ditolak
         // padahal unduhan aslinya sah); info listener diteruskan apa adanya ke antrean
-        enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length))
+        enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length), ctx, asalUrl)
     }
 
     /**
      * Masukkan temuan ke antrean unduhan app (folder simpan, satu per satu di latar). Browser tetap terbuka: progres dan
      * Jeda/Batal lewat notifikasi dan tab Antrean. Cek link (satu permintaan Range) dilakukan di latar untuk nama dan ukuran asli.
      */
-    fun enqueue(list: List<SniffHit>, attachment: ShareInfo? = null) {
+    fun enqueue(list: List<SniffHit>, attachment: ShareInfo? = null, frozen: TabContext? = null, frozenPageUrl: String? = null) {
+        // konteks ditangkap sebelum pemilih folder: jawaban pemilih yang lama tidak membaca tab aktif
+        val ctx = frozen ?: page.context
+        val asalUrl = frozenPageUrl ?: page.pageUrl
         val folder = SaveFolder.current(activity)
         if (folder == null) {
-            page.pickFolder { enqueue(list, attachment) }
+            page.pickFolder { enqueue(list, attachment, ctx, asalUrl) }
             return
         }
         val todo = list.filter { !it.queued }
@@ -188,12 +199,18 @@ internal class HitDownloads(
             return
         }
         val app = activity.applicationContext
-        val incog = page.incognito // tab penyamaran: header (cookie) hanya di memori, dan unduhan tidak dicatat di Sesi
+        val incog = ctx.incognito // tab penyamaran: header (cookie) hanya di memori, dan unduhan tidak dicatat di Sesi
         // header diambil sekarang (utas utama): cookie paling baru, dan tersimpan untuk Cek, unduh, dan Lanjutkan
         // v0.36.25: temuan Facebook: alamat yang diantrekan memuat alamat suaranya ([DashMark]); dipasangkan sekarang (utas utama)
         val fbLinks = HashMap<String, String>()
         for (h in todo) {
-            SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer), memoryOnly = incog)
+            // v0.36.682 r2: header hanya diambil bila sesi asal masih sesi aktif (mode sama dan,
+            // untuk penyamaran, gen sama seperti Grab; sesi B tidak meminjam cookie-nya ke unduhan
+            // sesi A). Beda sesi = put TIDAK dipanggil sama sekali: put map kosong artinya hapus
+            // titipan lama + aliasnya, unduhan antre/jeda ber-URL sama bisa kehilangan cookie.
+            val kini = page.context
+            val sesiSama = if (incog) kini.incognito && kini.gen == ctx.gen else !kini.incognito
+            if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }), memoryOnly = incog)
             h.queued = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {

@@ -305,6 +305,9 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_browser_night_mode">Mode malam</string>
     <string name="br_search_engine_title">Mesin pencari</string>
     <string name="br_clear_data_title">Hapus data</string>
+    <string name="br_clear_data_title_private">Hapus data (penyamaran)</string>
+    <string name="br_clear_history_normal">Riwayat biasa</string>
+    <string name="br_clear_recent_normal">Tab biasa yang baru saja ditutup</string>
     <string name="br_customize_menu_title">Sesuaikan menu</string>
     <string name="br_customize_bar_title">Sesuaikan bar bawah</string>
     <string name="br_menu_find_in_page">Cari di halaman</string>

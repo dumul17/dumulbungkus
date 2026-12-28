@@ -50,14 +50,19 @@ internal class PageModes(
         BrowserToast.makeText(activity, if (on) activity.getString(R.string.br_night_on_toast) else activity.getString(R.string.br_browser_day_mode), Toast.LENGTH_SHORT).show()
     }
 
-    fun showClearData() = BrowserDialogs.clearData(activity) { clearData(it) }
+    fun showClearData() {
+        // v0.36.682: WebView + konteks dibekukan saat dialog dibuka; pindah tab selagi dialog
+        // tampil tidak memindahkan penghapusan ke profil tab lain.
+        val w = web()
+        val inc = context().incognito
+        BrowserDialogs.clearData(activity, inc) { clearData(it, w, inc) }
+    }
 
-    /** [c] searah dengan daftar di [BrowserDialogs.clearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab aktif (penyamaran punya profil sendiri). */
+    /** [c] searah dengan daftar di [BrowserDialogs.clearData]. Cache, penyimpanan web, dan cookie mengikuti profil tab asal dialog (penyamaran punya profil sendiri). */
     @Suppress("DEPRECATION")
-    private fun clearData(c: BooleanArray) {
-        val inc = context().incognito // v0.36.668: profil mengikuti konteks tab saat dialog dijawab
-        if (c[0]) web().clearCache(true)
-        if (c[1]) web().clearFormData()
+    private fun clearData(c: BooleanArray, w: WebView, inc: Boolean) {
+        if (c[0]) w.clearCache(true)
+        if (c[1]) w.clearFormData()
         if (c[2]) BrowserStore.clear(activity)
         if (c[3]) BrowserStore.closed.clear()
         if (c[4]) Incognito.webStorage(inc).deleteAllData()

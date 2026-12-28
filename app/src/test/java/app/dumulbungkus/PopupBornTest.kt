@@ -85,7 +85,7 @@ class PopupBornTest {
         assertTrue(act.contains("override fun openTab(url: String, openerKey: Int, incognito: Boolean, gen: Int) = openPopupTab(url, openerKey, incognito, gen)"))
         assertTrue(act.contains("tabOps.newTab(url, fromLink = true, incognito = incognito, popup = true)"))
         // menu tahan-lama dan tombol Buka popup yang ditahan (keputusan eksplisit user) tidak bertanda
-        assertTrue(act.contains("openTab = { tabOps.newTab(it, fromLink = true) }"))
+        assertTrue(act.contains("openTab = { url, incog -> tabOps.newTab(url, fromLink = true, incognito = incog) }"))
         assertTrue(act.contains("override fun openBlocked(url: String, incognito: Boolean) = tabOps.newTab(url, fromLink = true, incognito = incognito)"))
         assertTrue(act.contains("tabOps.newTab(u, fromLink = true, incognito = lastBlockedPopupIncognito)"))
     }

@@ -1,7 +1,6 @@
 package app.dumulbungkus.browser.page
 
 import android.content.Context
-import android.util.Log
 import android.webkit.WebView
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.core.UrlHost
@@ -34,9 +33,17 @@ object FrameRef {
     /** v0.36.59: batas panjang alamat yang dilaporkan frame. Alamat video bertoken bisa lebih dari 2000 karakter (2,6 KB terlihat). */
     private const val MAX_URL = 8000
 
-    private val map = object : LinkedHashMap<String, String>(64, 0.75f, true) {
+    // v0.36.682: peta asal frame dipisah per mode. Kunci URL saja membuat laporan tab penyamaran
+    // terbaca tab biasa (dan sebaliknya): Referer/Origin sesi privat ikut permintaan mode lain.
+    private fun petaBaru() = object : LinkedHashMap<String, String>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > MAX
     }
+    private val mapBiasa = petaBaru()
+    private val mapPenyamaran = petaBaru()
+    private fun peta(incognito: Boolean) = if (incognito) mapPenyamaran else mapBiasa
+
+    /** Sesi penyamaran berakhir: laporan asal frame privat dibuang, peta biasa tidak disentuh. */
+    fun clearIncognito() = synchronized(mapPenyamaran) { mapPenyamaran.clear() }
 
     // hanya playlist dan file media utuh; segmen (.ts/.m4s) tidak dilaporkan supaya pesan tidak membanjir
     private const val JS = """
@@ -184,15 +191,15 @@ object FrameRef {
     }
 
     /** Pasang pendengar pesan dan skrip awal-dokumen di [w]. Aman dipanggil sekali per WebView; diam kalau WebView tidak mendukung. */
-    fun install(w: WebView) {
+    fun install(w: WebView, incognito: Boolean = false) {
         applyAv1(w)
         if (!ScriptRegistry.bridgeSupported() || !ScriptRegistry.supported()) return
         try {
             ScriptRegistry.installBridge(w, BRIDGE) { view, message, sourceOrigin, isMainFrame, _ ->
                 val data = message.data
                 when {
-                    data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString(), isMainFrame)
-                    else -> note(data, sourceOrigin.toString())
+                    data != null && data.startsWith("m|") -> media(view, data, sourceOrigin.toString(), isMainFrame, incognito)
+                    else -> note(data, sourceOrigin.toString(), incognito)
                 }
             }
             if (!ScriptRegistry.hasBridge(w, NAME)) return // gagal pasang jembatan: jangan pasang skripnya tanpa jembatan
@@ -208,34 +215,38 @@ object FrameRef {
     @Volatile
     var onMedia: ((WebView, String, Char, String, Boolean) -> Unit)? = null // v0.36.118: Boolean terakhir = laporan dari frame utama
 
-    private fun media(view: WebView, data: String, origin: String, isMainFrame: Boolean) {
+    private fun media(view: WebView, data: String, origin: String, isMainFrame: Boolean, incognito: Boolean) {
         // bentuk: m|<jenis>|<alamat>
         if (data.length < 5 || data.length > MAX_URL || data[3] != '|' || !origin.startsWith("http", ignoreCase = true)) return
         val kind = data[2]
         if (kind != 'v' && kind != 'a' && kind != 'h') return
         val url = data.substring(4)
         if (!url.startsWith("http", ignoreCase = true)) return
-        note(url, origin) // Referer/Origin untuk permintaan ulang (ukuran, gambar mini, unduhan)
+        note(url, origin, incognito) // Referer/Origin untuk permintaan ulang (ukuran, gambar mini, unduhan)
         onMedia?.invoke(view, url, kind, origin.trimEnd('/'), isMainFrame)
     }
 
-    private fun note(url: String?, origin: String) {
+    private fun note(url: String?, origin: String, incognito: Boolean) {
         if (url == null || url.length > MAX_URL || !origin.startsWith("http", ignoreCase = true)) return
-        synchronized(map) { map[SniffHeaders.keyOf(url)] = origin.trimEnd('/') }
+        val m = peta(incognito)
+        synchronized(m) { m[SniffHeaders.keyOf(url)] = origin.trimEnd('/') }
     }
 
     /** Origin frame yang meminta [url] (mis. "https://luplaylu.com"), atau null kalau tidak pernah dilaporkan. */
-    fun originOf(url: String): String? = synchronized(map) { map[SniffHeaders.keyOf(url)] }
+    fun originOf(url: String, incognito: Boolean = false): String? {
+        val m = peta(incognito)
+        return synchronized(m) { m[SniffHeaders.keyOf(url)] }
+    }
 
     /** Header Referer/Origin untuk [url] bila frame peminta diketahui dan beda situs dengan halaman utama [pageUrl]; kalau tidak, kosong. */
-    fun headersFor(url: String, pageUrl: String): Map<String, String> {
-        val fo = originOf(url) ?: return emptyMap()
+    fun headersFor(url: String, pageUrl: String, incognito: Boolean = false): Map<String, String> {
+        val fo = originOf(url, incognito) ?: return emptyMap()
         val po = UrlHost.webOrigin(pageUrl)
         if (fo == po) return emptyMap() // satu origin dengan halaman utama: Referer halaman penuh yang lama sudah benar
         val out = LinkedHashMap<String, String>()
         out["Referer"] = "$fo/"
         if (UrlHost.webOrigin(url) != fo) out["Origin"] = fo // minta lintas origin (CORS): browser mengirim Origin
-        Log.d("FrameRef", "$url -> Referer=${out["Referer"]} Origin=${out["Origin"]}")
+        // v0.36.682: tidak ada logcat di sini; URL penuh + Referer/Origin sesi privat tidak boleh bocor ke log
         return out
     }
 }

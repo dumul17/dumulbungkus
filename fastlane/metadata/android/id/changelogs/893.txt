@@ -1,0 +1,1 @@
+Asal frame, panel tahan-link, dan Hapus data dari penyamaran kini memakai mode tab asal: tidak terbaca tab biasa, tidak berpindah profil sesudah pindah tab, dan riwayat biasa tidak ikut terhapus bawaan.

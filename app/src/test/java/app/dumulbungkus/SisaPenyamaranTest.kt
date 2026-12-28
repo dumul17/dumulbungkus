@@ -159,7 +159,8 @@ class SisaPenyamaranTest {
     // terpisah dan dibuang saat wipe; thumbnail Grab penyamaran tidak masuk cache Coil
     @Test fun thumbnailPenyamaranTidakMemakaiProfilBiasaAtauCachePermanen() {
         val dialog = AkarSumber.berkas("browser/sniff/HitListDialog.kt").readText()
-        assertTrue(dialog.contains("val incognito = context().incognito"))
+        assertTrue(dialog.contains("val ctx = context()"))
+        assertTrue(dialog.contains("val incognito = ctx.incognito"))
         assertTrue(dialog.contains("if (!incognito) WebGet.attach"))
         assertTrue(dialog.contains("HitThumbs.load(probeClient, h.key, h.url, headers, h.kind == SniffKind.HLS, incognito)"))
         val thumbs = AkarSumber.berkas("browser/sniff/HitThumbs.kt").readText()
@@ -380,6 +381,53 @@ class SisaPenyamaranTest {
         assertTrue(inc.contains("&& it.name !in aktif"))
         assertTrue(page.contains("Incognito.tandaiTmpHalaman(tmp.name)"))
         assertTrue(page.split("Incognito.lepasTmpHalaman(tmp.name)").size - 1 == 2)
+    }
+
+
+    // v0.36.682: FrameRef per mode + LinkPanel/Hapus data konteks beku (Medium 4+5+6 sweep v678)
+    @Test fun konteksPenyamaranDibekukan682() {
+        fun posisi(teks: String, penanda: String): Int {
+            val i = teks.indexOf(penanda)
+            assertTrue("hilang: $penanda", i >= 0)
+            return i
+        }
+        val frame = AkarSumber.berkas("browser/page/FrameRef.kt").readText()
+        assertTrue(frame.contains("private val mapPenyamaran = petaBaru()"))
+        assertTrue(frame.contains("fun clearIncognito()"))
+        assertTrue(frame.contains("fun headersFor(url: String, pageUrl: String, incognito: Boolean = false)"))
+        assertFalse("URL tidak masuk logcat", frame.contains("Log.d"))
+        val inc = AkarSumber.berkas("browser/tab/Incognito.kt").readText()
+        assertTrue(inc.contains("FrameRef.clearIncognito()"))
+        val factory = AkarSumber.berkas("browser/page/WebFactory.kt").readText()
+        assertTrue(factory.contains("FrameRef.install(this, incognito)"))
+        val panel = AkarSumber.berkas("browser/shell/LinkPanel.kt").readText()
+        // konteks ditangkap sebelum hitTest/async teks link, aksi memakai ctx beku
+        assertTrue(posisi(panel, "val ctx = context()") < posisi(panel, "requestFocusNodeHref"))
+        assertTrue(panel.contains("{ grab(share, ctx) }"))
+        assertTrue(panel.contains("{ openTab(url, ctx.incognito) }"))
+        assertTrue(panel.contains("{ download(url, ctx, asalUrl) }"))
+        assertTrue(posisi(panel, "val asalUrl = pageUrl()") < posisi(panel, "requestFocusNodeHref"))
+        val hit = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
+        // r2: konteks utuh (mode+gen) + alamat asal dibekukan di pintu link, sebelum cek torrent
+        assertTrue(posisi(hit, "val ctx = frozen ?: page.context") < posisi(hit, "MediaSniffer.isTorrentDownload"))
+        assertTrue(hit.contains("showTorrentChoice(url, disposition, mime, length, ctx, asalUrl)"))
+        assertTrue(hit.contains("val site = Site.of(hostOf(asalUrl))"))
+        // r2: put hanya bila sesi sama (gen ikut); beda sesi tidak memanggil put sama sekali,
+        // karena put map kosong menghapus titipan lama + aliasnya
+        assertTrue(hit.contains("val sesiSama = if (incog) kini.incognito && kini.gen == ctx.gen else !kini.incognito"))
+        assertTrue(hit.contains("if (sesiSama) SniffHeaders.put"))
+        assertFalse("put kosong menghapus titipan", hit.contains("else emptyMap()"))
+        val prompt = AkarSumber.berkas("browser/sniff/DownloadPrompt.kt").readText()
+        assertTrue(prompt.contains("val pageHost = PageHost.of(asalUrl)"))
+        assertTrue(prompt.contains("download(url, disposition, mime, length, ctx, asalUrl)"))
+        val daftar = AkarSumber.berkas("browser/sniff/HitListDialog.kt").readText()
+        assertTrue(daftar.contains("enqueue(direct, ctx)"))
+        val dialog = AkarSumber.berkas("browser/shell/BrowserDialogs.kt").readText()
+        assertTrue(dialog.contains("booleanArrayOf(true, true, !incognito, !incognito, false, false)"))
+        assertTrue(dialog.contains("R.string.br_clear_history_normal"))
+        val modes = AkarSumber.berkas("browser/page/PageModes.kt").readText()
+        assertTrue(posisi(modes, "val inc = context().incognito") < posisi(modes, "BrowserDialogs.clearData(activity, inc)"))
+        assertFalse(modes.contains("context().incognito // v0.36.668"))
     }
 
     // v0.36.661: nama lama assertEquals2 menipu (isinya cek minimal dua kali, bukan sama dengan dua)

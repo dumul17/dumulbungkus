@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.page.AppLinkGate
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.browser.tools.TapTarget
 import app.dumulbungkus.core.LinkClean
@@ -23,10 +24,12 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 internal class LinkPanel(
     private val activity: AppCompatActivity,
     private val web: () -> WebView,
-    private val grab: (SourceRouter.Match) -> Unit,
-    private val openTab: (String) -> Unit,
+    private val context: () -> TabContext,
+    private val pageUrl: () -> String,
+    private val grab: (SourceRouter.Match, TabContext) -> Unit,
+    private val openTab: (String, Boolean) -> Unit,
     private val openIncognito: (String) -> Unit,
-    private val download: (String) -> Unit,
+    private val download: (String, TabContext, String) -> Unit,
 ) {
     /**
      * Tahan lama di halaman: link atau gambar. v0.36.79: panel bergaya Brave (judul + alamat, lalu daftar aksi): buka di tab baru,
@@ -34,6 +37,10 @@ internal class LinkPanel(
      * "Ambil file" kalau link-nya TeraBox/Drive ([SourceRouter]). Mengembalikan true kalau yang ditahan memang link atau gambar.
      */
     fun longPress(): Boolean {
+        // v0.36.682: konteks tab asal dibekukan saat tahan lama. Teks link ditunggu async (maks
+        // 500 ms) dan panel bisa dijawab sesudah pindah tab; aksi tidak boleh membaca mode tab aktif.
+        val ctx = context()
+        val asalUrl = pageUrl() // alamat halaman asal ikut dibekukan: referer/situs tepercaya bukan milik tab tujuan
         val r = web().hitTestResult
         // v0.36.602: tahan lama tautan magnet: panel pelempar torrent (buka di app torrent/salin/bagikan),
         // bukan panel http biasa yang akan menawarkan tab/unduh untuk alamat yang tidak bisa dimuat.
@@ -50,7 +57,7 @@ internal class LinkPanel(
         val isLink = TapTarget.isAnchor(r.type)
         if (!isImage && !isLink) return false
         if (!isLink) {
-            showLinkPanel(url, true, "")
+            showLinkPanel(url, true, "", ctx, asalUrl)
             return true
         }
         // teks link ("Salin teks link" dan judul panel) ditanyakan ke WebView; kalau jawabannya tidak datang, panel tetap tampil
@@ -59,7 +66,7 @@ internal class LinkPanel(
         val h = android.os.Handler(main) { m ->
             if (!shown) {
                 shown = true
-                showLinkPanel(url, false, m.data?.getString("title").orEmpty())
+                showLinkPanel(url, false, m.data?.getString("title").orEmpty(), ctx, asalUrl)
             }
             true
         }
@@ -68,7 +75,7 @@ internal class LinkPanel(
             {
                 if (!shown) {
                     shown = true
-                    showLinkPanel(url, false, "")
+                    showLinkPanel(url, false, "", ctx, asalUrl)
                 }
             },
             500,
@@ -76,7 +83,7 @@ internal class LinkPanel(
         return true
     }
 
-    private fun showLinkPanel(url: String, isImage: Boolean, linkText: String) {
+    private fun showLinkPanel(url: String, isImage: Boolean, linkText: String, ctx: TabContext, asalUrl: String) {
         if (activity.isFinishing) return
         val dp = activity.resources.displayMetrics.density
         val share = if (isImage) null else SourceRouter.match(url)
@@ -86,14 +93,14 @@ internal class LinkPanel(
             labels.add(label)
             acts.add(act)
         }
-        if (share != null) add(activity.getString(R.string.br_link_grab_file, if (share.source.id == "direct") activity.getString(R.string.br_direct_link_label) else share.source.label)) { grab(share) }
-        add(if (isImage) activity.getString(R.string.br_link_open_image_new_tab) else activity.getString(R.string.br_link_open_new_tab)) { openTab(url) }
+        if (share != null) add(activity.getString(R.string.br_link_grab_file, if (share.source.id == "direct") activity.getString(R.string.br_direct_link_label) else share.source.label)) { grab(share, ctx) }
+        add(if (isImage) activity.getString(R.string.br_link_open_image_new_tab) else activity.getString(R.string.br_link_open_new_tab)) { openTab(url, ctx.incognito) }
         add(activity.getString(R.string.br_link_open_private_tab)) { openIncognito(url) }
         add(if (isImage) activity.getString(R.string.br_link_copy_image_address) else activity.getString(R.string.br_link_copy_url)) { copyText(url) }
         val clean = LinkClean.clean(url)
         if (clean != url) add(activity.getString(R.string.br_link_copy_clean)) { copyText(clean) }
         if (!isImage && linkText.isNotBlank()) add(activity.getString(R.string.br_link_copy_text)) { copyText(linkText.trim()) }
-        add(if (isImage) activity.getString(R.string.br_link_download_image) else activity.getString(R.string.br_link_download_link)) { download(url) }
+        add(if (isImage) activity.getString(R.string.br_link_download_image) else activity.getString(R.string.br_link_download_link)) { download(url, ctx, asalUrl) }
         add(if (isImage) activity.getString(R.string.br_link_share_image) else activity.getString(R.string.br_link_share_link)) { shareText(url) }
         val ink = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurface, Color.WHITE)
         val dim = MaterialColors.getColor(activity, com.google.android.material.R.attr.colorOnSurfaceVariant, Color.GRAY)

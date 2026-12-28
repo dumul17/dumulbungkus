@@ -70,7 +70,7 @@ internal class WebFactory(private val app: () -> Context, private val host: Host
         applyNight(this, BrowserStore.nightMode(app()))
         AdBlock.installFrames(this) // v0.36.48: pemburu spanduk di semua frame (termasuk iframe lintas situs)
         Privacy.install(this) // v0.36.82: sinyal opt-out + derau sidik jari di awal dokumen semua frame
-        FrameRef.install(this) // v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
+        FrameRef.install(this, incognito) // v0.36.682: mode WebView dibekukan ke laporan asal frame; v0.36.48: asal frame untuk Referer/Origin media di iframe lintas situs
         // v0.36.141: video halaman tontonan YouTube dibunyikan otomatis (tanpa ketuk "Ketuk untuk bunyikan").
         // v0.36.143 (audit #1): ketukan sintetis hanya lewat saat activity sedang tampil dan Beranda tidak menutupi WebView.
         // v0.36.144: izinnya dipasang activity yang tampil lewat [tapOk] (bukan ditangkap di sini), supaya WebView titipan tetap bekerja.

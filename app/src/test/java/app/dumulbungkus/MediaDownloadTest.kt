@@ -66,9 +66,9 @@ class MediaDownloadTest {
             return i
         }
         // tiga pintu start membawa disposition/mime/length: langsung, torrent (2x), dialog tanya
-        assertEquals(3, Regex("""start\(url, disposition, mime, length\)""").findAll(dl).count())
-        posisi(dl, "download = { u, d, m, l -> start(u, d, m, l) }")
-        posisi(dl, "enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length))")
+        assertEquals(3, Regex("""start\(url, disposition, mime, length, ctx, asalUrl\)""").findAll(dl).count())
+        posisi(dl, "download = { u, d, m, l, ctx, asal -> start(u, d, m, l, ctx, asal) }")
+        posisi(dl, "enqueue(listOf(h), DirectLinks.attachmentInfo(url, disposition, mime, length), ctx, asalUrl)")
         // attachment hanya menggantikan Cek untuk satu file biasa; HLS/DASH tetap fetch
         posisi(dl, "attachment != null && todo.size == 1 && (h.kind == SniffKind.VIDEO || h.kind == SniffKind.AUDIO)")
         posisi(dl, "extractor.fetch(link)")
@@ -76,6 +76,6 @@ class MediaDownloadTest {
         posisi(dl, "ErrorMessages.from(app, e).message")
         assertFalse(dl.contains("e.message ?:"))
         val prompt = AkarSumber.berkas("browser/sniff/DownloadPrompt.kt").readText()
-        posisi(prompt, "download(url, disposition, mime, length)")
+        posisi(prompt, "download(url, disposition, mime, length, ctx, asalUrl)")
     }
 }

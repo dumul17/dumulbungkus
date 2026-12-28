@@ -31,7 +31,7 @@ internal class HitListDialog(
     private val web: () -> WebView,
     private val headersFor: (url: String, referer: String) -> Map<String, String>,
     private val context: () -> TabContext,
-    private val enqueue: (List<SniffHit>) -> Unit,
+    private val enqueue: (List<SniffHit>, TabContext) -> Unit,
 ) {
     private val hits = BrowserStore.hits
 
@@ -44,7 +44,8 @@ internal class HitListDialog(
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()
             return
         }
-        val incognito = context().incognito // v0.36.658/668: konteks ditangkap saat daftar dibuka, bukan dibaca ulang saat thumbnail selesai
+        val ctx = context() // v0.36.658/668: konteks ditangkap saat daftar dibuka; v0.36.682 r2 ikut ke enqueue (mode+gen), bukan dibaca ulang saat tombol diketuk
+        val incognito = ctx.incognito
         val adapter = HitListAdapter(
             activity,
             list,
@@ -101,7 +102,7 @@ internal class HitListDialog(
                     activity.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
                     BrowserToast.makeText(activity, activity.getString(R.string.br_hit_stream_copied, streams.first().kind.label), Toast.LENGTH_LONG).show()
                 }
-                if (direct.isNotEmpty()) enqueue(direct)
+                if (direct.isNotEmpty()) enqueue(direct, ctx)
             }
             // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
             dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {

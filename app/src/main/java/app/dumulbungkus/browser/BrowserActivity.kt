@@ -395,7 +395,7 @@ class BrowserActivity : AppCompatActivity() {
     private val downloads: HitDownloads = HitDownloads(this, bg, object : HitDownloads.Page {
         override val web: WebView get() = this@BrowserActivity.web
         override val pageUrl: String get() = this@BrowserActivity.pageUrl
-        override val incognito: Boolean get() = curTab().incognito
+        override val context: TabContext get() = tabContext()
         override fun nextSeq(): Int = collector.nextSeq()
         override fun takeAutoStart(): Boolean = collector.takeAutoStart()
         override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
@@ -497,10 +497,12 @@ class BrowserActivity : AppCompatActivity() {
     private val linkPanel = LinkPanel(
         this,
         web = { web },
-        grab = { grabBanner.open(it) },
-        openTab = { tabOps.newTab(it, fromLink = true) },
+        context = { tabContext() },
+        pageUrl = { pageUrl },
+        grab = { m, ctx -> grabBanner.open(m, ctx) },
+        openTab = { url, incog -> tabOps.newTab(url, fromLink = true, incognito = incog) },
         openIncognito = { incognitoTabs.open(it) },
-        download = { downloads.link(it) },
+        download = { url, ctx, asal -> downloads.link(url, frozen = ctx, frozenPageUrl = asal) },
     )
 
     /** v0.36.520 (bajak tab asal): satu penjaga dipakai bersama [PopupWindows] (mencatat popup TAB) dan [NavGuard] (menahan bajakan tab pembuka). */
@@ -661,7 +663,7 @@ class BrowserActivity : AppCompatActivity() {
         web = { web },
         headersFor = { url, referer -> headersFor(url, referer) },
         context = { tabContext() },
-        enqueue = { downloads.enqueue(it) },
+        enqueue = { hits, ctx -> downloads.enqueue(hits, frozen = ctx) },
     )
 
     /** v0.36.277: menu browser + daftar tombol menu/bar (dipindah ke [BrowserMenu]); aksi dan keadaan tetap di sini lewat Host. */
@@ -1779,7 +1781,7 @@ class BrowserActivity : AppCompatActivity() {
         web.settings.userAgentString,
         referer,
         pageUrl,
-        FrameRef.headersFor(url, pageUrl), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
+        FrameRef.headersFor(url, pageUrl, curTab().incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
         Incognito.cookies(curTab().incognito).getCookie(url),
     )
 

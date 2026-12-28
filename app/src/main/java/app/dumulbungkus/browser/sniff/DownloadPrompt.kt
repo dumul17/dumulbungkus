@@ -4,6 +4,7 @@ import android.app.Activity
 import android.widget.LinearLayout
 import androidx.appcompat.app.AlertDialog
 import app.dumulbungkus.R
+import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.storage.Prefs
@@ -16,9 +17,9 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
  */
 internal class DownloadPrompt(
     private val activity: Activity,
-    private val pageUrl: () -> String,
     // v0.36.680: info DownloadListener (disposition/mime/ukuran) ikut diteruskan, bukan dibuang di dialog
-    private val download: (String, String?, String?, Long) -> Unit,
+    // v0.36.682 r2: konteks beku (mode+gen) dan alamat halaman asal ikut callback; dialog tidak membaca tab aktif
+    private val download: (String, String?, String?, Long, TabContext, String) -> Unit,
 ) {
     private var current: AlertDialog? = null
 
@@ -33,14 +34,15 @@ internal class DownloadPrompt(
         mime: String?,
         length: Long,
         site: String,
-        incog: Boolean,
+        ctx: TabContext,
+        asalUrl: String,
         nameOverride: String? = null, // v0.36.131: unduhan blob:/data: (alamatnya tidak bernama)
         start: (() -> Unit)? = null,
     ) {
         if (activity.isFinishing || activity.isDestroyed || current?.isShowing == true) return
         val dp = activity.resources.displayMetrics.density
         val name = nameOverride ?: MediaSniffer.dispositionName(disposition) ?: MediaSniffer.displayName(url)
-        val pageHost = PageHost.of(pageUrl())
+        val pageHost = PageHost.of(asalUrl) // halaman asal beku, bukan tab aktif saat dialog tampil
         val fileHost = PageHost.of(url).ifEmpty { if (nameOverride != null) pageHost else "" }
         val type = mime?.substringBefore(';')?.trim().orEmpty().takeIf { it.isNotEmpty() && it != "application/octet-stream" }
             ?: name.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 8 }?.uppercase()
@@ -52,7 +54,7 @@ internal class DownloadPrompt(
             if (length > 0) append(activity.getString(R.string.br_dl_prompt_size, formatSize(length)))
         }
         // tab penyamaran: tidak ada "Jangan tanya lagi", karena daftarnya disimpan permanen dan akan membocorkan situs yang dibuka
-        val remember = if (!incog && site.isNotEmpty()) {
+        val remember = if (!ctx.incognito && site.isNotEmpty()) {
             android.widget.CheckBox(activity).apply { text = activity.getString(R.string.br_dl_prompt_dont_ask, site) }
         } else {
             null
@@ -62,7 +64,7 @@ internal class DownloadPrompt(
             .setMessage(msg)
             .setPositiveButton(activity.getString(R.string.br_browser_download)) { _, _ ->
                 if (remember?.isChecked == true) Prefs.trustDownloads(activity, site)
-                if (start != null) start() else download(url, disposition, mime, length)
+                if (start != null) start() else download(url, disposition, mime, length, ctx, asalUrl)
             }
             .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)
         if (remember != null) {

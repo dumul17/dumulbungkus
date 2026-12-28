@@ -37,11 +37,20 @@ internal object BrowserDialogs {
      * tidak tercentang bawaan: keduanya milik WebView yang dipakai bersama login TeraBox/Drive di app ini, jadi menghapusnya bisa
      * ikut mengeluarkan login itu. Urutan centang dipakai pemanggil, jangan diubah sendirian.
      */
-    fun clearData(context: Context, onOk: (BooleanArray) -> Unit) {
-        val labels = arrayOf(context.getString(R.string.br_clear_cache), context.getString(R.string.br_clear_form_data), context.getString(R.string.br_browser_history), context.getString(R.string.br_clear_recent_tabs), context.getString(R.string.br_clear_web_storage), context.getString(R.string.br_clear_cookie))
-        val checked = booleanArrayOf(true, true, true, true, false, false)
+    fun clearData(context: Context, incognito: Boolean = false, onOk: (BooleanArray) -> Unit) {
+        // v0.36.682: dari penyamaran, riwayat/tab tertutup itu milik profil BIASA (penyamaran tidak
+        // mencatatnya): labelnya menyebut profil biasa dan bawaannya mati, bukan ikut terhapus diam-diam.
+        val labels = arrayOf(
+            context.getString(R.string.br_clear_cache),
+            context.getString(R.string.br_clear_form_data),
+            context.getString(if (incognito) R.string.br_clear_history_normal else R.string.br_browser_history),
+            context.getString(if (incognito) R.string.br_clear_recent_normal else R.string.br_clear_recent_tabs),
+            context.getString(R.string.br_clear_web_storage),
+            context.getString(R.string.br_clear_cookie),
+        )
+        val checked = booleanArrayOf(true, true, !incognito, !incognito, false, false)
         MaterialAlertDialogBuilder(context)
-            .setTitle(context.getString(R.string.br_clear_data_title))
+            .setTitle(context.getString(if (incognito) R.string.br_clear_data_title_private else R.string.br_clear_data_title))
             .setMultiChoiceItems(labels, checked) { _, i, on -> checked[i] = on }
             .setNegativeButton(context.getString(R.string.br_browser_cancel), null)
             .setPositiveButton(context.getString(R.string.br_clear_data_ok)) { _, _ ->
