@@ -1,5 +1,6 @@
 package app.dumulbungkus.download
 
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Sources
@@ -20,19 +21,8 @@ object ZipNames {
         if (reserveReport) hashSetOf(ZipDirectory.REPORT_NAME) else hashSetOf<String>()
 
     /** [name] kalau belum terpakai, kalau sudah: `base (2).ext`, `base (3).ext`, dst. Nama yang dikembalikan ikut dicatat di [used]. */
-    fun unique(name: String, used: MutableSet<String>, key: (String) -> String = { it }): String {
-        if (used.add(key(name))) return name
-        val dot = name.lastIndexOf('.')
-        val slash = name.lastIndexOf('/')
-        val base = if (dot > slash) name.substring(0, dot) else name
-        val ext = if (dot > slash) name.substring(dot) else ""
-        var i = 2
-        while (true) {
-            val candidate = "$base ($i)$ext"
-            if (used.add(key(candidate))) return candidate
-            i++
-        }
-    }
+    fun unique(name: String, used: MutableSet<String>, key: (String) -> String = { it }): String =
+        FreeName.bebas(FreeName.kandidat(name, konteks = FreeName.Konteks.PATH_ZIP)) { !used.add(key(it)) }!!
 
     /**
      * v0.36.184 (Fase 2a): pindah dari `ui.DownloadFlow` supaya [MainViewModel] tidak perlu mengimpor layar.

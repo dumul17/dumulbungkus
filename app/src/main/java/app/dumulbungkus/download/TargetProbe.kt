@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
 import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import java.io.FileInputStream
@@ -86,12 +87,10 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */
-    internal fun uniqueZipName(dir: DocumentFile, name: String): String {
-        val base = name.removeSuffix(".zip")
-        var i = 1
-        while (dir.findFile("$base ($i).zip") != null) i++
-        return "$base ($i).zip"
-    }
+    internal fun uniqueZipName(dir: DocumentFile, name: String): String =
+        FreeName.bebas(
+            FreeName.kandidatStem(name.removeSuffix(".zip"), "zip", mulai = 1, termasukAsli = false),
+        ) { dir.findFile(it) != null }!!
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
     internal fun usableFolderName(tree: Uri): String? = usableDir(ctx, tree)?.let { it.name.orEmpty() }

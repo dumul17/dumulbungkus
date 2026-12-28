@@ -35,6 +35,8 @@ class AnnounceBoundaryTest {
         // storage tidak boleh mengimpor SafFinal (arah modul); discardIfEmpty melapor Boolean
         // dan pemanggil di app yang mengumumkan removed
         "storage/SafPerms.kt" to "pemanggil app mengumumkan dari hasil Boolean",
+        // v0.36.673 (batch refactor 10): pintu publishPart/pendingPart/renamePart itu sendiri
+        "download/SafFinal.kt" to "pintu publishPart itu sendiri, mengumumkan di dalam",
     )
 
     private fun kode(berkas: AkarSumber.Berkas): String =
@@ -50,7 +52,8 @@ class AnnounceBoundaryTest {
             val isi = kode(berkas)
             if (!memutasiSaf(isi)) continue
             mutasiDitemukan.add(berkas.jalur)
-            val lewatPintu = "SafFinal.publish(" in isi || "SafFinal.removed(" in isi || "SafFinal.Pending(" in isi
+            val lewatPintu = "SafFinal.publish(" in isi || "SafFinal.removed(" in isi || "SafFinal.Pending(" in isi ||
+                "SafFinal.publishPart(" in isi || "SafFinal.pendingPart(" in isi
             if (!lewatPintu && berkas.jalur !in pengecualian) pelanggar.add(berkas.jalur)
         }
         assertEquals(
@@ -97,6 +100,6 @@ class AnnounceBoundaryTest {
         val tembakLama = ops.indexOf("gone.forEach { it.fire(ctx) }", rename)
         val umumBaru = ops.indexOf("announceTree(ctx, tree, u, parentUri(tree, e), newName, e.mime)", rename)
         assertTrue(tembakLama > rename && umumBaru > tembakLama)
-        assertTrue("SafFinal.publish(ctx, u, parentUri(tree, e), actualEntryName(ctx, u, newName), entryMime(e), e.name)" in ops)
+        assertTrue("SafFinal.publish(ctx, u, parentUri(tree, e), SafFinal.actualName(ctx, u, newName), entryMime(e), e.name)" in ops)
     }
 }

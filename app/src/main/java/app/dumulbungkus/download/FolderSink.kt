@@ -6,6 +6,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.Sources
 import java.io.BufferedOutputStream
@@ -200,16 +201,11 @@ class FolderSink(
     }
 
     /** Nama `nama (2).ext`, `nama (3).ext`, ... yang belum dipakai (juga oleh `.part`). */
-    private fun freeNumbered(dir: DocumentFile, fileName: String): String {
-        var n = 2
-        while (n < 1000) {
-            val candidate = NameClash.numbered(fileName, n)
-            if (dir.findFile(candidate) == null &&
-                PartNames.reservedNames(candidate).all { dir.findFile(it) == null }) return candidate
-            n++
-        }
-        throw failure()
-    }
+    private fun freeNumbered(dir: DocumentFile, fileName: String): String =
+        FreeName.bebas(FreeName.kandidat(fileName, termasukAsli = false), maksCek = 998) { candidate ->
+            dir.findFile(candidate) != null ||
+                PartNames.reservedNames(candidate).any { dir.findFile(it) != null }
+        } ?: throw failure()
 
     private fun idKey(name: String) = "$treeUri|$name"
 
@@ -311,20 +307,14 @@ class FolderSink(
     }
 
     /** Nama `.part` cadangan yang masih bebas: `05.mp4` jadi `05 (lama).mp4.part`, lalu `05 (lama 2).mp4.part`, dst. */
-    private fun asideName(dir: DocumentFile, fileName: String): String {
-        val dot = fileName.lastIndexOf('.')
-        val base = if (dot > 0) fileName.substring(0, dot) else fileName
-        val ext = if (dot > 0) fileName.substring(dot) else ""
-        var n = 1
-        while (n < 1000) {
-            val tagText = if (n == 1) "lama" else "lama $n"
-            val candidate = "$base ($tagText)$ext"
-            if (dir.findFile(candidate) == null &&
-                PartNames.reservedNames(candidate).all { dir.findFile(it) == null }) return candidate
-            n++
-        }
-        throw failure()
-    }
+    private fun asideName(dir: DocumentFile, fileName: String): String =
+        FreeName.bebas(
+            FreeName.kandidat(fileName, mulai = 1, termasukAsli = false, label = FreeName::labelLama),
+            maksCek = 999,
+        ) { candidate ->
+            dir.findFile(candidate) != null ||
+                PartNames.reservedNames(candidate).any { dir.findFile(it) != null }
+        } ?: throw failure()
 
     /** `.part` lama yang tidak boleh disambung: kosong = dibuang, ada isinya = diganti nama (tidak pernah dihapus). */
     private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
@@ -517,16 +507,15 @@ class FolderSink(
                 Log.i(TAG, "file lama disisihkan: $curName -> $newName")
             }
         }
-        if (!f.renameTo(target)) {
+        // v0.36.575 (M13): nama aktual sesudah rename yang dilaporkan dan dicatat. Penyedia yang
+        // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
+        val actual = SafFinal.renamePart(f, target) ?: run {
             val asideNameBefore = aside?.name
             if (aside?.renameTo(finalName) == true) {
                 SafFinal.publish(ctx, aside.uri, dir.uri, finalName, null, asideNameBefore)
             }
             throw failure()
         }
-        // v0.36.575 (M13): nama aktual sesudah rename yang dilaporkan dan dicatat. Penyedia yang
-        // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
-        val actual = f.name?.takeIf { it.isNotEmpty() } ?: target
         if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
         if (clash == NameClash.OVERWRITE && aside != null) {
             val asideName = aside.name

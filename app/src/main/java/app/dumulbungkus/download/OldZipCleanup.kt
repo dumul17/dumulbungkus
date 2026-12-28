@@ -86,15 +86,16 @@ internal class OldZipCleanup(
         Sessions.remove(ctx, old.toString())
         SafFinal.removed(ctx, old) // v0.36.583: zip lama hilang diumumkan
         val tempName = withContext(Dispatchers.IO) { probe.displayNameOf(fresh) }
+        // v0.36.582+583: nama final + sementara diumumkan; nama aktual tidak
+        // dibaca ulang di jalur ini, yang diumumkan nama yang diminta
         val renamed = withContext(Dispatchers.IO) {
             try {
-                DocumentsContract.renameDocument(resolver, fresh, finalName)
+                SafFinal.publishPart(ctx, fresh, null, finalName, "application/zip", tempName) { finalName }?.first
             } catch (_: Exception) {
                 null
             }
         }
         if (renamed != null) {
-            SafFinal.publish(ctx, renamed, null, finalName, "application/zip", tempName) // v0.36.582+583: nama final + sementara diumumkan
             // catatan zip gabungan pindah ke Uri dan nama barunya supaya Lanjutkan tetap mengenalinya
             val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
             if (rec != null) {

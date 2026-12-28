@@ -1,5 +1,7 @@
 package app.dumulbungkus.download
 
+import app.dumulbungkus.core.FreeName
+
 /**
  * v0.36.124: apa yang dilakukan mode folder kalau file yang baru selesai diunduh bernama sama dengan file yang sudah ada
  * (isinya beda). Satu pilihan global di Opsi. File yang namanya DAN ukurannya sama tetap dianggap sudah utuh dan dilewati
@@ -47,12 +49,7 @@ enum class NameClash(val key: String) {
             existingIsFile && !estimated && existingSize > 0L && newSize > 0L && existingSize != newSize
 
         /** `05.mp4` dan 2 jadi `05 (2).mp4`. Titik di awal nama (`.bashrc`) bukan pemisah ekstensi. */
-        fun numbered(name: String, n: Int): String {
-            val dot = name.lastIndexOf('.')
-            val base = if (dot > 0) name.substring(0, dot) else name
-            val ext = if (dot > 0) name.substring(dot) else ""
-            return "$base ($n)$ext"
-        }
+        fun numbered(name: String, n: Int): String = FreeName.numbered(name, n)
 
         /** [candidate] berbentuk `nama (N).ext` untuk [name] (N = angka berapa pun)? */
         fun isVariantOf(candidate: String, name: String): Boolean {

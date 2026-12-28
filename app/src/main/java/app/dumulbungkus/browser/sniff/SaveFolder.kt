@@ -64,14 +64,14 @@ internal object SaveFolder {
                 null
             }
             if (!SafFinal.writtenSizeOk(expectedSize, actualSize)) throw IOException("ukuran berkas tidak cocok")
-            done = DocumentsContract.renameDocument(app.contentResolver, doc.uri, finalName)
-                ?: throw IOException("ganti nama .part gagal")
-            val actual = try {
-                DocumentFile.fromSingleUri(app, done)?.name
-            } catch (_: Exception) {
-                null
-            } ?: finalName
-            SafFinal.publish(app, done, root.uri, actual, null, partActual)
+            val (doneUri, actual) = SafFinal.publishPart(app, doc.uri, root.uri, finalName, null, partActual) {
+                try {
+                    DocumentFile.fromSingleUri(app, it)?.name
+                } catch (_: Exception) {
+                    null
+                }
+            } ?: throw IOException("ganti nama .part gagal")
+            done = doneUri
             return actual
         } catch (_: Exception) {
             if (done == null) {

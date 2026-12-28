@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.DashMark
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.media.DashFile
 import java.io.IOException
 import app.dumulbungkus.media.RemuxLog
@@ -96,22 +97,15 @@ internal class FolderRemux(
      * v0.36.584: rename `.part` yang sudah ditutup dan lolos periksa ke [finalName]; null = gagal. Ditulis langsung ke
      * nama final, ukuran di filesystem bisa tertahan 0 (terbukti di HP Android 13) sampai berkas diganti nama.
      */
-    private fun publish(d: DocumentFile, finalName: String): String? =
-        if (d.renameTo(finalName)) d.name?.takeIf { it.isNotEmpty() } ?: finalName else null
+    private fun publish(d: DocumentFile, finalName: String): String? = SafFinal.renamePart(d, finalName)
 
     /** v0.36.457: ukuran [d] yang tidak percaya satu bacaan: `DocumentFile.length()` atau yang terbesar dari [TsRemux.bestSize]. */
     private fun sizeOf(d: DocumentFile): Long = maxOf(d.length(), TsRemux.bestSize(ctx, d.uri))
 
     /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
-    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
-        var n = "$base.$ext"
-        var i = 2
-        while (dir.findFile(n) != null && i < 100) {
-            n = "$base ($i).$ext"
-            i++
-        }
-        return n
-    }
+    private fun freeName(dir: DocumentFile, base: String, ext: String): String =
+        FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 98) { dir.findFile(it) != null }
+            ?: FreeName.stemNumbered(base, ext, 99)
 
     /**
      * v0.36.25: file `.dash` (MP4 video lalu MP4 suara dari Facebook, berurutan) digabung jadi `nama.mp4` ([TsRemux.muxDash]); `.dash`

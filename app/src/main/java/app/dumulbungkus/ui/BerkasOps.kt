@@ -37,13 +37,6 @@ private fun parentUri(tree: Uri, e: Entry): Uri? =
 
 private fun entryMime(e: Entry): String? = e.mime.takeIf { !e.isDir && it.isNotEmpty() }
 
-/** Nama aktual dari penyedia (bisa beda dari yang diminta karena alias/sanitasi), fallback nama diminta. */
-private fun actualEntryName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
-    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null
-    }
-}.getOrNull() ?: fallback
-
 /** Hapus permanen satu file atau folder (folder beserta isinya, oleh penyedia). Jalankan di IO. */
 internal fun deleteEntry(ctx: Context, tree: Uri, e: Entry): OpResult = try {
     val uri = docUri(tree, e)
@@ -76,7 +69,7 @@ internal fun renameEntry(ctx: Context, tree: Uri, e: Entry, newName: String): Pa
             gone.forEach { it.fire(ctx) }
             announceTree(ctx, tree, u, parentUri(tree, e), newName, e.mime)
         } else {
-            SafFinal.publish(ctx, u, parentUri(tree, e), actualEntryName(ctx, u, newName), entryMime(e), e.name)
+            SafFinal.publish(ctx, u, parentUri(tree, e), SafFinal.actualName(ctx, u, newName), entryMime(e), e.name)
         }
         OpResult.OK to runCatching { DocumentsContract.getDocumentId(u) }.getOrNull()
     }
@@ -133,7 +126,7 @@ internal fun createEntry(ctx: Context, tree: Uri, parentId: String, name: String
     val created = DocumentsContract.createDocument(ctx.contentResolver, parent, mime, name)
     if (created != null) {
         // v0.36.666 (O1): buat manual diumumkan sesudah dokumen benar-benar ada
-        SafFinal.publish(ctx, created, parent, actualEntryName(ctx, created, name), if (folder) null else mime, null)
+        SafFinal.publish(ctx, created, parent, SafFinal.actualName(ctx, created, name), if (folder) null else mime, null)
         OpResult.OK
     } else OpResult.FAILED
 } catch (ex: SecurityException) {

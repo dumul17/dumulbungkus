@@ -1,0 +1,1 @@
+Internal cleanup: partial-file publishing and free-name lookup through one door. Behavior unchanged.

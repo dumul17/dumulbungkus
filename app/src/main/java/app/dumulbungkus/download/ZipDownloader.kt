@@ -11,6 +11,7 @@ import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
 import app.dumulbungkus.core.HeadProbe
 import app.dumulbungkus.core.FailureKind
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.ProbeReading
 import app.dumulbungkus.core.SourcePlan
 import kotlinx.coroutines.CancellationException
@@ -749,24 +750,21 @@ class ZipDownloader(
     }
 
     /** v0.36.623: nama salinan lama pertama `a/v.ts` -> `a/v (lama).ts` (tanpa memeriksa bentrok). */
-    private fun lamaName(rawName: String): String {
-        val name = ZipNames.safeEntryPath(rawName) // v0.36.601: salinan lama tidak meneruskan zip-slip
-        val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
-        return name.substring(0, dot) + " (lama)" + name.substring(dot)
-    }
+    private fun lamaName(rawName: String): String =
+        // v0.36.601: salinan lama tidak meneruskan zip-slip
+        FreeName.numbered(ZipNames.safeEntryPath(rawName), 1, FreeName.Konteks.PATH_LIST, FreeName::labelLama)
 
     /** v0.36.580 r4: `a/v.ts` jadi `a/v (lama).ts`, lalu `(lama 2)`, dst; nama yang sudah dipakai dilewati. */
-    private fun oldCopyName(rawName: String, used: MutableSet<String>): String {
-        val name = ZipNames.safeEntryPath(rawName)
-        val dot = name.lastIndexOf('.').takeIf { it > name.lastIndexOf('/') + 1 } ?: name.length
-        var n = 1
-        while (true) {
-            val tag = if (n == 1) " (lama)" else " (lama $n)"
-            val candidate = name.substring(0, dot) + tag + name.substring(dot)
-            if (used.add(candidate)) return candidate
-            n++
-        }
-    }
+    private fun oldCopyName(rawName: String, used: MutableSet<String>): String =
+        FreeName.bebas(
+            FreeName.kandidat(
+                ZipNames.safeEntryPath(rawName),
+                mulai = 1,
+                konteks = FreeName.Konteks.PATH_LIST,
+                termasukAsli = false,
+                label = FreeName::labelLama,
+            ),
+        ) { !used.add(it) }!!
 
     /**
      * v0.36.623 (M-C) r2: buktikan validator entry zip lama masih satu versi dengan server, SEBELUM

@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.download.SafFinal
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -68,22 +69,14 @@ internal class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val n
 /** v0.36.585: nama bebas di folder tujuan; bentrok jadi "nama (1).ext", "nama (2).ext", dst (tanpa ekstensi: di ekor). */
 internal fun freePasteName(name: String, usedLower: Set<String>): String {
     if (name.lowercase() !in usedLower) return name
-    val dot = name.lastIndexOf('.')
-    val base = if (dot > 0) name.substring(0, dot) else name
-    val ext = if (dot > 0) name.substring(dot) else ""
-    var i = 1
-    while ("$base ($i)$ext".lowercase() in usedLower && i < 1000) i++
-    return "$base ($i)$ext"
+    return FreeName.bebas(
+        FreeName.kandidat(name, mulai = 1, termasukAsli = false),
+        maksCek = 999,
+    ) { it.lowercase() in usedLower } ?: FreeName.numbered(name, 1000)
 }
 
 // v0.36.666 (O1): pengumuman ditunda memakai SafFinal.Pending satu pintu, mime ikut dibawa
 // (dulu mime salin/pindah dibuang di announceTree/PendingAnnounce lama).
-
-private fun actualPasteName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
-    ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-        if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null
-    }
-}.getOrNull() ?: fallback
 
 private fun usedNames(ctx: Context, destParent: Uri): Set<String> {
     val used = HashSet<String>()
@@ -98,7 +91,7 @@ private fun usedNames(ctx: Context, destParent: Uri): Set<String> {
 
 /** Umumkan hasil bawaan penyedia; folder ikut isinya satu-satu supaya file media di dalamnya terindeks. */
 internal fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String) {
-    SafFinal.publish(ctx, uri, parent, actualPasteName(ctx, uri, name), mime.takeIf { it != DocumentsContract.Document.MIME_TYPE_DIR }, null)
+    SafFinal.publish(ctx, uri, parent, SafFinal.actualName(ctx, uri, name), mime.takeIf { it != DocumentsContract.Document.MIME_TYPE_DIR }, null)
     if (mime != DocumentsContract.Document.MIME_TYPE_DIR) return
     val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return
     for (k in listDir(ctx, tree, id).orEmpty()) {
@@ -153,7 +146,7 @@ private fun copyManual(
             if (!ok) runCatching { DocumentsContract.deleteDocument(r, dir) } // juga kalau izin ditolak di tengah jalan
         }
         if (!ok) return null
-        pending.add(SafFinal.Pending(dir, destParent, actualPasteName(ctx, dir, dirName)))
+        pending.add(SafFinal.Pending(dir, destParent, SafFinal.actualName(ctx, dir, dirName)))
         pending.addAll(mine)
         return dir
     }
@@ -169,11 +162,8 @@ private fun copyManual(
             output?.close()
         } else {
             input.use { i -> output.use { o -> i.copyTo(o, 256 * 1024) } }
-            val partActual = actualPasteName(ctx, dst, SafFinal.partName(finalName))
-            done = DocumentsContract.renameDocument(r, dst, finalName)
-            if (done != null) {
-                pending.add(SafFinal.Pending(done, destParent, actualPasteName(ctx, done, finalName), mime, oldName = partActual))
-            }
+            val partActual = SafFinal.actualName(ctx, dst, SafFinal.partName(finalName))
+            done = SafFinal.pendingPart(ctx, dst, destParent, finalName, mime, partActual, pending)
         }
     } catch (e: SecurityException) {
         throw e

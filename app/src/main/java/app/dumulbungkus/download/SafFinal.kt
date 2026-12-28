@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
 import android.util.Log
+import androidx.documentfile.provider.DocumentFile
+import app.dumulbungkus.core.FreeName
 
 /**
  * v0.36.582: umumkan berkas SAF yang baru final (sesudah stream ditutup dan rename selesai).
@@ -34,15 +36,9 @@ internal object SafFinal {
         // v0.36.662: nama final berbentuk sisa unduhan disaring dulu (satu
         // pintu PartNames), sama seperti rencana folder ZipNames.
         val name = PartNames.safeFinalLeaf(name)
-        if (name !in taken && PartNames.reservedNames(name).none { it in taken }) return name
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        var i = 2
-        while (true) {
-            val candidate = "$base (${i++})$ext"
-            if (candidate !in taken && PartNames.reservedNames(candidate).none { it in taken }) return candidate
-        }
+        return FreeName.bebas(FreeName.kandidat(name)) {
+            it in taken || PartNames.reservedNames(it).any { r -> r in taken }
+        }!!
     }
 
     /** Rencana pengumuman murni: path scan (null = tidak aman/tidak bisa diturunkan) dan mime final. */
@@ -143,6 +139,58 @@ internal object SafFinal {
             if (removed) removed(ctx, uri, parent, name, mime)
             else publish(ctx, uri, parent, name, mime, oldName)
     }
+
+    /** Nama aktual dari penyedia (bisa beda dari yang diminta karena alias/sanitasi), fallback nama diminta. */
+    fun actualName(ctx: Context, uri: Uri, fallback: String): String = runCatching {
+        ctx.contentResolver.query(uri, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotEmpty() } else null
+        }
+    }.getOrNull() ?: fallback
+
+    /**
+     * v0.36.673 (batch refactor 10, O2): terbitkan `.part` yang sudah ditutup
+     * dan lolos periksa pemanggil: rename ke [finalName], baca nama aktual
+     * penyedia, umumkan dengan [partActual] sebagai nama lama. Null = rename
+     * ditolak penyedia (`.part` utuh, pemanggil yang memutuskan buang/simpan);
+     * pengecualian rename diteruskan apa adanya seperti salinan lama.
+     */
+    fun publishPart(
+        ctx: Context,
+        partUri: Uri,
+        parentUri: Uri?,
+        finalName: String,
+        mime: String?,
+        partActual: String?,
+        bacaAktual: (Uri) -> String? = { actualName(ctx, it, finalName) },
+    ): Pair<Uri, String>? {
+        val done = DocumentsContract.renameDocument(ctx.contentResolver, partUri, finalName) ?: return null
+        val actual = bacaAktual(done) ?: finalName
+        publish(ctx, done, parentUri, actual, mime, partActual)
+        return done to actual
+    }
+
+    /** Seperti [publishPart] tapi pengumumannya ditunda ke [pending] (salin/pindah Berkas). */
+    fun pendingPart(
+        ctx: Context,
+        partUri: Uri,
+        parentUri: Uri?,
+        finalName: String,
+        mime: String?,
+        partActual: String?,
+        pending: MutableList<Pending>,
+    ): Uri? {
+        val done = DocumentsContract.renameDocument(ctx.contentResolver, partUri, finalName) ?: return null
+        pending.add(Pending(done, parentUri, actualName(ctx, done, finalName), mime, oldName = partActual))
+        return done
+    }
+
+    /**
+     * Rename `.part` DocumentFile ke [finalName] saja, tanpa mengumumkan:
+     * pemanggil yang mengumumkan sesudah urusannya sendiri beres (hapus sumber
+     * remux, catat ledger, rollback bentrok FolderSink). Null = rename gagal.
+     */
+    fun renamePart(doc: DocumentFile, finalName: String): String? =
+        if (doc.renameTo(finalName)) doc.name?.takeIf { it.isNotEmpty() } ?: finalName else null
 
     private fun announce(
         ctx: Context,

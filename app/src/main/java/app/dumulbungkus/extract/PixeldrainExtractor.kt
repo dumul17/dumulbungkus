@@ -4,6 +4,7 @@ import app.dumulbungkus.R
 
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.FailureKind
+import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import kotlinx.coroutines.Dispatchers
@@ -193,18 +194,7 @@ class PixeldrainExtractor : Extractor {
     }
 
     /** Nama unik di dalam satu daftar: kembar diberi " (2)", " (3)" sebelum ekstensi. */
-    private fun unique(used: MutableSet<String>, path: String): String {
-        if (used.add(path)) return path
-        val slash = path.lastIndexOf('/')
-        val dot = path.lastIndexOf('.')
-        val base = if (dot > slash + 1) path.substring(0, dot) else path
-        val ext = if (dot > slash + 1) path.substring(dot) else ""
-        var i = 2
-        while (true) {
-            val candidate = "$base ($i)$ext"
-            if (used.add(candidate)) return candidate
-            i++
-        }
-    }
+    private fun unique(used: MutableSet<String>, path: String): String =
+        FreeName.bebas(FreeName.kandidat(path, konteks = FreeName.Konteks.PATH_LIST)) { !used.add(it) }!!
 
 }

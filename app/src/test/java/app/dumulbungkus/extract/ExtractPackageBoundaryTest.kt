@@ -17,9 +17,10 @@ import org.junit.Test
  * v0.36.664 (batch refactor 2): Direct/Drive memakai `core.ProbeReading` satu penafsir probe.
  * v0.36.669 (batch refactor 6): Direct/DisguisedHls/Drive/TeraBox memakai OwnedHeaders/RequestSpec/HttpClients.
  * v0.36.672 (batch refactor 9): Direct/Pixeldrain/Drive/TeraBox memakai core.FailureKind (taksonomi gagal + tangga jeda).
+ * v0.36.673 (batch refactor 10): Drive/Pixeldrain memakai core.FreeName (nama unik daftar satu pintu).
  */
 class ExtractPackageBoundaryTest {
-    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.FailureKind", "core.HeadProbe", "core.HlsMark", "core.HttpClients", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.OwnedHeaders", "core.PixeldrainLinks", "core.PixeldrainSource", "core.ProbeReading", "core.RedirectGuard", "core.RemoteFile", "core.RequestSpec", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
+    private val bolehDariLuar = setOf("R", "core.ActivePalette", "core.BODY_PARSE_MAX", "core.BodyVerdict", "core.DashMark", "core.DirectLaneSet", "core.DirectLaneSource", "core.DirectLinks", "core.DirectSource", "core.DownloadSource", "core.DriveLinks", "core.DriveRef", "core.DriveSource", "core.ExtractScope", "core.FailureKind", "core.FreeName", "core.HeadProbe", "core.HlsMark", "core.HttpClients", "core.HlsPlaylist", "core.LinkSource", "core.MediaKind", "core.OwnedHeaders", "core.PixeldrainLinks", "core.PixeldrainSource", "core.ProbeReading", "core.RedirectGuard", "core.RemoteFile", "core.RequestSpec", "core.ShareInfo", "core.Sources", "core.TeraBoxLinks", "core.TeraBoxSource", "core.UrlFast", "core.UrlHost", "core.textCapped", "media.HlsChoice", "media.HlsIo", "media.HlsMedia", "media.HlsParser", "media.HlsVariant", "storage.Prefs", "storage.SniffHeaders", "storage.TemaStore")
 
     private fun files() = AkarSumber.kt("extract").toList()
 
