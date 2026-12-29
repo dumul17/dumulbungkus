@@ -127,7 +127,9 @@ class DirectExtractor(
         val p = probe(u, headersTo(u.toString(), u.toString()), scope, browserDownload = true)
 
         val type = p.type.substringBefore(';').trim().lowercase(Locale.ROOT)
-        val attachment = p.disposition?.contains("attachment", ignoreCase = true) == true
+        // v0.36.725 (M2 sweep v720): jenis disposition harus persis attachment;
+        // kata attachment di filename tidak membatalkan deteksi playlist/HTML
+        val attachment = p.disposition?.substringBefore(';')?.trim().equals("attachment", ignoreCase = true)
         if (!attachment && BodyVerdict.classify(0, p.type, konteks = BodyVerdict.Konteks.CEK_PERSIS) == BodyVerdict.Halaman) {
             throw FriendlyException(R.string.err_html_direct)
         }

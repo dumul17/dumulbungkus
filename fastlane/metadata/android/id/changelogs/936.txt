@@ -1,0 +1,1 @@
+Deteksi attachment link langsung kini menuntut jenis persis, bukan kata di nama file.

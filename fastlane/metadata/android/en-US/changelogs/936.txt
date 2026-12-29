@@ -1,0 +1,1 @@
+Direct-link attachment detection now requires the exact type, not a word in the filename.
