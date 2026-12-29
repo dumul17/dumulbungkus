@@ -5,6 +5,7 @@ import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.R
 import app.dumulbungkus.browser.shell.BrowserToast
+import app.dumulbungkus.core.CatatanDebug
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.Privacy
@@ -96,6 +97,7 @@ internal class PageEvents(
      */
     fun renderGone(view: WebView?): Boolean {
         if (view !== host.web) return true
+        CatatanDebug.catat(CatatanDebug.Kategori.APP, "render_mati")
         view?.post {
             if (view !== host.web || host.isFinishing) return@post
             val t = host.curTab()

@@ -6,6 +6,7 @@ import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import app.dumulbungkus.browser.tab.BrowserStore
+import app.dumulbungkus.core.CatatanDebug
 
 /**
  * v0.36.678 (batch refactor 15): mode WebView latar dinyatakan eksplisit, harganya dicatat apa adanya.
@@ -116,6 +117,7 @@ internal class HeldWebs(private val appContext: () -> Context) {
         onStarted: ((WebView?, String?) -> Unit)? = null,
     ): WebViewClient = object : WebViewClient() {
         override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+            CatatanDebug.catat(CatatanDebug.Kategori.APP, "render_mati_latar")
             onGone(view)
             return true
         }

@@ -78,6 +78,7 @@ import app.dumulbungkus.download.DownloadFlow
 import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.core.ActivityTargets
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.core.LinkFinder
 import app.dumulbungkus.extract.LoginActivity
 import app.dumulbungkus.ui.MainViewModel
@@ -406,6 +407,7 @@ class ComposeHostActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) CatatanDebug.catat(CatatanDebug.Kategori.APP, "app_dibuka")
         Prefs.clearLegacyGoogleToken(this) // v0.36.647: token OAuth lama tidak dipakai lagi
         flow.sweepEmptyZips() // v0.35.17: zip 0B sisa proses yang mati (sekali per proses)
         app.dumulbungkus.ui.BubbleService.restoreIfOn(this) // v0.35.111: pulihkan gelembung kalau saklarnya menyala

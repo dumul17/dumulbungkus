@@ -1,0 +1,1 @@
+App launches and WebView render process deaths now appear in the debug log.
