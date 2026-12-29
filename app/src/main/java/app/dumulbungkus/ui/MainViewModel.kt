@@ -8,7 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.dumulbungkus.R
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.UrlHost
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.Bandwidth
@@ -33,6 +35,8 @@ import app.dumulbungkus.download.ZipNames
 import app.dumulbungkus.core.DriveLinks
 import app.dumulbungkus.core.ExtractScope
 import app.dumulbungkus.extract.Extractor
+import app.dumulbungkus.extract.FriendlyException
+import app.dumulbungkus.extract.NoFilesException
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.extract.HeadlessFailed
 import app.dumulbungkus.extract.HeadlessFetch
@@ -589,6 +593,27 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (!incognito && url.isNotEmpty()) runCatching { History.add(getApplication<Application>(), url, info) }
     }
 
+    /** v0.36.700: hasil Cek masuk log debug; host dipangkas CatatanDebug, URL tidak pernah ikut. */
+    private fun catatExtract(url: String, jenis: String, jumlahFile: Long = -1, incognito: Boolean = false) {
+        val link = LinkFinder.find(url) ?: url.trim()
+        val penuh = if (link.startsWith("http", ignoreCase = true)) link else "https://$link"
+        // mode samaran tidak mencatat domain; host hanya dari origin web yang sah, bukan potongan teks bebas
+        val host = if (incognito) "" else
+            UrlHost.webOrigin(penuh)?.substringAfter("://")?.takeIf { '.' in it }.orEmpty()
+        CatatanDebug.catat(CatatanDebug.Kategori.EXTRACT, jenis, host, ukuran = jumlahFile)
+    }
+
+    private fun jenisGalatExtract(e: Exception): String = when (e) {
+        is VerifyException -> "Verify"
+        is NoFilesException -> "NoFiles"
+        is NoSessionException -> "NoSession"
+        is FriendlyException -> "Friendly"
+        is java.net.SocketTimeoutException -> "Timeout"
+        is java.net.UnknownHostException -> "UnknownHost"
+        is java.io.IOException -> "IO"
+        else -> "lain"
+    }
+
     fun check(url: String, fromGrab: Boolean = false, inheritIncognito: Boolean = true) {
         if (_check.value.loading) return
         // v0.36.653 r2: menekan Cek lagi untuk link yang sama tidak membatalkan penyamaran Grab;
@@ -606,12 +631,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // link yang tidak dikenali tetap dicoba lewat sumber bawaan, supaya pesan galatnya sama seperti dulu
                 val sources = extractorsFor(incognito)
                 val info = (sources.forUrl(url.trim()) ?: sources.fallback).fetch(url)
+                catatExtract(url, if (info.warnings.isEmpty()) "ok" else "sebagian", info.files.size.toLong(), incognito)
                 setInfo(info)
                 remember(url, info, incognito)
                 CheckUi(info = info, incognito = incognito)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                catatExtract(url, jenisGalatExtract(e), incognito = incognito)
                 if (e is VerifyException && !incognito) headlessCheck(url, e) else {
                     val f = ErrorMessages.from(getApplication<Application>(), e)
                     CheckUi(error = f.message, detail = f.detail, incognito = incognito)
@@ -634,12 +661,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val link = LinkFinder.find(url) ?: url.trim()
         return try {
             val info = HeadlessFetch.fetch(app, if (link.startsWith("http", ignoreCase = true)) link else "https://$link")
+            catatExtract(url, "ok_web", info.files.size.toLong())
             setInfo(info)
             remember(url, info)
             CheckUi(info = info)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            catatExtract(url, "gagal_web")
             if (e is HeadlessFailed && e.noSession) {
                 return CheckUi(
                     error = app.getString(R.string.err_nosession),

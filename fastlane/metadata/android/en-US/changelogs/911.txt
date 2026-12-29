@@ -1,0 +1,1 @@
+Link check results now appear in the debug log: ok, partial, or the error kind.
