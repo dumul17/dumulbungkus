@@ -90,7 +90,7 @@ class PackageGraphBoundaryTest {
         "ui>storage" to 38, // v0.36.674: PickerExport satu pintu SafPerms, tiga kartu ekspor lepas impor SafPerms batch refactor 11; v0.36.629: BerkasScreen, BackupCard, TemaCard, VaultTransfer +SafPerms; // v0.36.476: TemaAktif (TemaStore) + GlassToast (TemaStore); v0.36.475: 35
         "ui>vault" to 18, // v0.36.622: VaultClip pindah ui -> vaultsession
         "ui>vaultsession" to 5, // v0.36.622: VaultScreen/VaultActivity/ComposeHostActivity +VaultClip
-        "vault>core" to 1,
+        "vault>core" to 2, // v0.36.703: Vault +core.CatatanDebug (log VAULT)
         "vault>storage" to 3,
         "vaultsession>vault" to 5 // v0.36.622: VaultClip +ClipGuard
     )

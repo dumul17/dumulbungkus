@@ -1,0 +1,1 @@
+Hasil buka kunci vault dan pemulihan dari cadangan kini tercatat di log debug.

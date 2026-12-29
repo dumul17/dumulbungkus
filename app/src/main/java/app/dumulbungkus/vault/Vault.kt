@@ -1,5 +1,6 @@
 package app.dumulbungkus.vault
 
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.storage.Envelope
 import java.io.IOException
 import java.security.GeneralSecurityException
@@ -102,8 +103,14 @@ class Vault(
         tmpUnreadable = tmpRead is VaultStore.ReadResult.Unreadable
         // `.tmp` berpenanda tak terbaca sendirian tetap vault yang mungkin ada (exists() true),
         // bukan Missing: jatuh ke Corrupt di bawah, jangan undang user membuat vault baru.
-        if (mainRead is VaultStore.ReadResult.Missing && bakRead is VaultStore.ReadResult.Missing && !tmpTrusted && !tmpUnreadable) return UnlockResult.Missing
-        if (master.isEmpty()) return UnlockResult.WrongPassword
+        if (mainRead is VaultStore.ReadResult.Missing && bakRead is VaultStore.ReadResult.Missing && !tmpTrusted && !tmpUnreadable) {
+            CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "tidak_ada")
+            return UnlockResult.Missing
+        }
+        if (master.isEmpty()) {
+            CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "sandi_salah")
+            return UnlockResult.WrongPassword
+        }
         var r: VaultFile.OpenResult? = if (tmpTrusted) VaultFile.open(tmp!!, master) else main?.let { VaultFile.open(it, master) }
         // v0.36.632: penanda cermin belum tuntas = `.bak` hanya dipercaya kalau hash-nya cocok
         // dengan berkas tersegel yang seharusnya dicerminkan; selain itu `.bak` keadaan lama
@@ -125,6 +132,7 @@ class Vault(
                     VaultCodec.decode(r.plain)
                 } catch (e: VaultFormatException) {
                     r.vaultKey.fill(0)
+                    CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "rusak")
                     return UnlockResult.Corrupt
                 } finally {
                     r.plain.fill(0)
@@ -174,11 +182,21 @@ class Vault(
                         // penanda tetap: `.bak` lama tetap tidak dipercaya, dicoba lagi unlock berikut
                     }
                 }
+                CatatanDebug.catat(CatatanDebug.Kategori.VAULT, if (fromBak) "pulih_cadangan" else "terbuka", ukuran = entries.size.toLong())
                 UnlockResult.Unlocked
             }
-            VaultFile.OpenResult.WrongPassword -> UnlockResult.WrongPassword
-            VaultFile.OpenResult.Unsupported -> UnlockResult.Unsupported
-            else -> UnlockResult.Corrupt
+            VaultFile.OpenResult.WrongPassword -> {
+                CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "sandi_salah")
+                UnlockResult.WrongPassword
+            }
+            VaultFile.OpenResult.Unsupported -> {
+                CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "tidak_didukung")
+                UnlockResult.Unsupported
+            }
+            else -> {
+                CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "rusak")
+                UnlockResult.Corrupt
+            }
         }
     }
 
