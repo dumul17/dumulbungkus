@@ -31,7 +31,11 @@ class SniffHit(val url: String, val kind: SniffKind, val referer: String, val ke
     var size = -1L
     var probed = false
     var hidden = false
-    var queued = false // sudah dimasukkan ke antrean unduhan dari browser ini
+    var preparing = false // Unduh sudah diketuk, Cek/pilih kualitas masih jalan (belum masuk antrean)
+    var queuedLink: String? = null // link yang diserahkan ke antrean
+
+    /** v0.36.737: tanda "di antrean" dihitung dari isi antrean sekarang, jadi item yang dihapus tidak tertinggal. */
+    fun inQueue(links: Set<String>): Boolean = preparing || queuedLink in links
     var title = "" // v0.36.25: nama untuk daftar dan nama file (hanya temuan FBDASH; yang lain memakai ujung alamatnya)
 }
 

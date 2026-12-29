@@ -32,6 +32,7 @@ internal class HitListDialog(
     private val headersFor: (url: String, referer: String, halaman: String) -> Map<String, String>,
     private val context: () -> TabContext,
     private val enqueue: (List<SniffHit>, TabContext) -> Unit,
+    private val inQueue: (SniffHit) -> Boolean,
 ) {
     private val hits = BrowserStore.hits
 
@@ -58,7 +59,7 @@ internal class HitListDialog(
             val cost = if (HitThumbs.SHOW_COST && t != null && t.bytes > 0L) activity.getString(R.string.br_hit_thumb_cost, formatSize(t.bytes)) else ""
             val why = if (HitThumbs.SHOW_COST && t != null && t.bitmap == null && t.why.isNotEmpty()) activity.getString(R.string.br_hit_no_thumb, t.why) else ""
             val note = when {
-                h.queued -> activity.getString(R.string.br_hit_queued_note)
+                inQueue(h) -> activity.getString(R.string.br_hit_queued_note)
                 !h.kind.direct -> activity.getString(R.string.br_hit_not_downloadable)
                 else -> ""
             }
@@ -106,7 +107,7 @@ internal class HitListDialog(
             }
             // "Semua": centang semua yang bisa diunduh dan belum di antrean (bisa dibalik); dialog tidak ditutup
             dialog.getButton(android.content.DialogInterface.BUTTON_NEUTRAL).setOnClickListener {
-                val eligible = list.indices.filter { list[it].kind.direct && list[it].kind != SniffKind.HLS && !list[it].queued } // HLS satu per satu: tiap playlist master punya dialog kualitas sendiri
+                val eligible = list.indices.filter { list[it].kind.direct && list[it].kind != SniffKind.HLS && !inQueue(list[it]) } // HLS satu per satu: tiap playlist master punya dialog kualitas sendiri
                 val allOn = eligible.isNotEmpty() && eligible.all { checked[it] }
                 for (i in eligible) {
                     checked[i] = !allOn

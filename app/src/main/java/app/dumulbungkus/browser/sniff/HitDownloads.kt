@@ -16,6 +16,7 @@ import app.dumulbungkus.core.DirectLinks
 import app.dumulbungkus.core.HlsMark
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Site
+import app.dumulbungkus.download.DownloadHub
 import app.dumulbungkus.download.DownloadLauncher
 import app.dumulbungkus.download.ErrorMessages
 import app.dumulbungkus.extract.DirectExtractor
@@ -193,7 +194,7 @@ internal class HitDownloads(
             page.pickFolder { enqueue(list, attachment, ctx, asalUrl) }
             return
         }
-        val todo = list.filter { !it.queued }
+        val todo = list.filter { !inQueue(it) }
         if (todo.isEmpty()) {
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_already_queued), Toast.LENGTH_SHORT).show()
             return
@@ -214,7 +215,7 @@ internal class HitDownloads(
             // saat tombol Unduh diketuk
             val halaman = h.halaman.ifEmpty { asalUrl }
             if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { halaman }, halaman), memoryOnly = incog)
-            h.queued = true
+            h.preparing = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {
                 val audio = HitNames.audioFor(fbTracks, h)
@@ -240,7 +241,7 @@ internal class HitDownloads(
                         val picked = chooseHls(app, h, extractor, incog)
                         if (picked == null) {
                             withContext(Dispatchers.Main) {
-                                h.queued = false // user membatalkan: boleh dicoba lagi
+                                h.preparing = false // user membatalkan: boleh dicoba lagi
                                 refreshIfAlive()
                             }
                             continue
@@ -253,10 +254,14 @@ internal class HitDownloads(
                     } else {
                         extractor.fetch(link)
                     }
-                    withContext(Dispatchers.Main) { queueOne(app, folder, link, info, keep, wifi, incog) }
+                    withContext(Dispatchers.Main) {
+                        queueOne(app, folder, link, info, keep, wifi, incog)
+                        h.queuedLink = link
+                        h.preparing = false
+                    }
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
-                        h.queued = false // boleh dicoba lagi
+                        h.preparing = false // boleh dicoba lagi
                         refreshIfAlive()
                         BrowserToast.makeText(app, app.getString(R.string.br_hit_check_fail, HitNames.name(h), ErrorMessages.from(app, e).message), Toast.LENGTH_LONG).show()
                     }
@@ -301,6 +306,9 @@ internal class HitDownloads(
             dialog.show()
         }
     }
+
+    /** Temuan ini sedang disiapkan, menunggu, atau berjalan di antrean. Utas utama. */
+    fun inQueue(h: SniffHit): Boolean = h.inQueue(DownloadHub.inFlight().mapTo(HashSet()) { it.link })
 
     private fun refreshIfAlive() {
         if (!activity.isFinishing && !activity.isDestroyed) page.refresh()

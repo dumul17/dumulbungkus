@@ -662,6 +662,7 @@ class BrowserActivity : AppCompatActivity() {
         headersFor = { url, referer, halaman -> headersFor(url, referer, halaman) },
         context = { tabContext() },
         enqueue = { hits, ctx -> downloads.enqueue(hits, frozen = ctx) },
+        inQueue = { downloads.inQueue(it) },
     )
 
     /** v0.36.277: menu browser + daftar tombol menu/bar (dipindah ke [BrowserMenu]); aksi dan keadaan tetap di sini lewat Host. */
