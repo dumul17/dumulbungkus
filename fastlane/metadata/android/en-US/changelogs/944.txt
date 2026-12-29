@@ -1,0 +1,1 @@
+Cancelling a folder download only deletes .part files proven to belong to that file.

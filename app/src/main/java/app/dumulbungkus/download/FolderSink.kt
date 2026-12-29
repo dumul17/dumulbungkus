@@ -595,10 +595,13 @@ class FolderSink(
             // v0.36.654: batal-hapus penyamaran hanya menghapus .part yang identitas memorinya
             // memang link ini; .part profil biasa bernama sama tidak ikut terhapus.
             if (!ledger && identityGet(name)?.link != linkKey) continue
-            // v0.36.724 (M1 sweep v720): batal-hapus normal juga tidak menghapus .part
-            // yang identitas tercatatnya milik link lain (sisa sesi sebelumnya)
-            val tercatat = if (ledger) identityGet(name)?.link else null
-            if (tercatat != null && tercatat != linkKey) continue
+            // v0.36.724+733 (M1/R1): batal-hapus normal hanya menghapus .part yang
+            // identitas utuhnya (link+path+ukuran) terbukti file ini; tanpa catatan
+            // atau file lain link sama tidak ikut terhapus
+            if (ledger) {
+                val now = tags[name]
+                if (now == null || PartIdentity.verdict(identityGet(name), now) != PartIdentity.Verdict.SAME) continue
+            }
             // v0.36.662: batal-hapus normal tidak menghapus stok warisan ambigu
             // yang belum terbukti milik jalur normal (bisa sisa privat lama).
             if (legacyQuarantined(name)) continue

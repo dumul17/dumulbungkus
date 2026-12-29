@@ -126,7 +126,10 @@ class RetryOriginTest {
         val extractor = src("Extractor.kt")
         assertTrue("cookieProvider = { if (privateHeaders) \"\" else CookieStore.load(ctx) }" in extractor)
         // M2: batal-hapus membawa ledger rencana, jadi sink penyamaran tidak menghapus catatan persisten.
-        assertTrue("FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger).deletePartials(names)" in src("DownloadService.kt"))
+        val s = src("DownloadService.kt")
+        assertTrue("val sink = FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger)" in s)
+        assertTrue("sink.tag(i.name, i.file.path, i.file.size" in s)
+        assertTrue("sink.deletePartials(names)" in s)
     }
 
     @Test

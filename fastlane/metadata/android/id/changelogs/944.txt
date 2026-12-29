@@ -1,0 +1,1 @@
+Batal-hapus folder hanya menghapus .part yang terbukti milik file itu sendiri.

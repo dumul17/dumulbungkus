@@ -691,8 +691,11 @@ class DownloadService : Service() {
         if (p.toFolder) {
             withContext(NonCancellable + Dispatchers.IO) {
                 try {
-                    val names = (p.items ?: lane.downloader.plan(p.info, p.keepFolders, reserveReport = false)).map { it.name }
-                    FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger).deletePartials(names) // v0.36.654: batal-hapus penyamaran tidak menyentuh identitas persisten
+                    val rencana = p.items ?: lane.downloader.plan(p.info, p.keepFolders, reserveReport = false)
+                    val names = rencana.map { it.name }
+                    val sink = FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), ledger = p.ledger)
+                    for (i in rencana) sink.tag(i.name, i.file.path, i.file.size, FolderLedger.resumeEstimated(i.file), FolderLedger.variant(i.file), FolderLedger.trackable(i.file))
+                    sink.deletePartials(names) // v0.36.654: batal-hapus penyamaran tidak menyentuh identitas persisten
                 } catch (e: Exception) {
                     Log.w(TAG, "hapus sisa .part gagal", e)
                 }
