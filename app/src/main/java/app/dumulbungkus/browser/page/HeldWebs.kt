@@ -33,6 +33,8 @@ internal enum class HeldMode { DITAHAN, PARKIR }
 internal class HeldWebs(private val appContext: () -> Context) {
     class Held(val tab: BrowserStore.Tab, val web: WebView) {
         @Volatile var dead = false // proses render-nya mati saat ditahan: jangan dipakai lagi
+        /** v0.36.740: halaman utama terakhir yang lolos vonis; dasar host halaman kini untuk hop berikutnya. */
+        var urlLolos: String? = null
     }
 
     private val held = ArrayList<Held>()
@@ -70,6 +72,7 @@ internal class HeldWebs(private val appContext: () -> Context) {
     ) {
         held.firstOrNull { it.tab === t }?.let { drop(it) }
         val h = Held(t, w)
+        h.urlLolos = w.url
         w.webViewClient = safeClient(HeldMode.DITAHAN, { h.dead = true }, onNav, onStarted) // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
         unhook(w)
         MediaHold.pause(w) // sebelum onPause: tab pembuka yang ditahan tidak boleh terus berbunyi

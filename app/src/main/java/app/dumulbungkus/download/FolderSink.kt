@@ -34,6 +34,7 @@ class FolderSink(
     private val root: DocumentFile = DocumentFile.fromTreeUri(ctx, treeUri)
         ?: throw IOException(ctx.getString(R.string.err_cannot_write))
     private val dirs = HashMap<String, DocumentFile>()
+    private val nama by lazy { NamaPenyimpanan(treeUri.authority) }
     private var out: OutputStream? = null
     private var part: DocumentFile? = null // file .part yang sedang/terakhir ditulis
     private var partDir: DocumentFile? = null
@@ -81,29 +82,32 @@ class FolderSink(
                         // Penyedia membuat alias (mis. "folder (1)" karena nama dipakai
                         // berkas): jangan tulis ke sana, hasil akan yatim dari resume/
                         // ledger yang mencari nama rencana. Buang folder kosong alias.
+                        val kembar = nama.kembaranFolder(parent.listFiles().filter { it.uri != created.uri }.associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
                         Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
                         if (runCatching { created.delete() }.getOrDefault(false)) {
                             SafFinal.removed(ctx, created.uri, parent.uri, actual)
                         }
-                        throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
+                        // alias = penyedia menganggap nama itu sudah dipakai; folder beda hurufnya yang dipakai
+                        kembar ?: throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
+                    } else {
+                        // v0.36.666 (O1): folder baru diumumkan sesudah benar-benar dibuat
+                        SafFinal.publish(ctx, created.uri, parent.uri, created.name ?: seg, null, null)
+                        created
                     }
-                    // v0.36.666 (O1): folder baru diumumkan sesudah benar-benar dibuat
-                    SafFinal.publish(ctx, created.uri, parent.uri, created.name ?: seg, null, null)
-                    created
                 }
             }
         }
         return dir
     }
 
-    /** Lihat [ZipNames.findDir]; daftar penuh hanya dibaca kalau nama persisnya tidak ketemu. */
+    /** Lihat [NamaPenyimpanan.cariFolder]; daftar penuh hanya dibaca kalau nama persisnya tidak ketemu. */
     private fun childDir(parent: DocumentFile, seg: String): DocumentFile? =
         parent.findFile(seg)?.takeIf { it.isDirectory }
-            ?: ZipNames.findDir(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
+            ?: nama.cariFolder(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
 
-    /** Berkas [name] di [dir] menurut [PartNames.cariBerkas]: beda huruf dianggap sama hanya di penyimpanan bersama. */
+    /** Berkas [name] di [dir] menurut [NamaPenyimpanan.cari]. */
     private fun child(dir: DocumentFile, name: String): DocumentFile? =
-        PartNames.cariBerkas(dir.listFiles().asList(), name, treeUri.authority) { it.name }
+        nama.cari(dir.listFiles().asList(), name) { it.name }
 
     private fun usedLower(dir: DocumentFile): Set<String> =
         dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
@@ -430,14 +434,17 @@ class FolderSink(
                 setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
             } else {
                 // v0.36.738: sisa bernama sama beda huruf disisihkan juga, identitasnya ikut pindah
-                // sengaja longgar di semua penyedia: kembaran hanya disisihkan, sebelum createFile + truncate
-                val kembar = PartNames.cariNama(dir.listFiles().asList(), partName) { it.name }?.takeIf { it.isFile }
+                // hanya di penyimpanan bersama kembaran ini berkas yang sama; di penyedia peka-huruf milik orang lain
+                val kembar = child(dir, partName)?.takeIf { it.isFile }
                 val daun = kembar?.name?.dropLast(suffix.length)
                 if (kembar != null && daun != null) {
                     setAside(dir, kembar, daun, name.substring(0, name.lastIndexOf('/') + 1) + daun)
                 }
             }
-            dir.createFile("application/octet-stream", partName) ?: throw failure()
+            val baru = dir.createFile("application/octet-stream", partName) ?: throw failure()
+            // berkas "baru" yang sudah berisi = penyedia mengembalikan milik orang: jangan dipotong
+            if (baru.length() > 0L) throw failure()
+            baru
         }
         tags[name]?.let { identityPut(name, it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
 

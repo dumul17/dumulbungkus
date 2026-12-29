@@ -1,0 +1,1 @@
+Folders and partial downloads differing in letter case are no longer mixed up on case-sensitive storage. Background tab popunder protection now judges from the current page.

@@ -1,0 +1,1 @@
+Folder dan sisa unduhan yang beda huruf tidak lagi tercampur di penyimpanan peka-huruf. Pelindung popunder di tab latar kini menilai dari halaman yang sedang terbuka.

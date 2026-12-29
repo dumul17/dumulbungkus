@@ -1,6 +1,6 @@
 package app.dumulbungkus
 
-import app.dumulbungkus.download.PartNames
+import app.dumulbungkus.download.NamaPenyimpanan
 import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.download.ZipTargets
 import org.junit.Assert.assertEquals
@@ -11,13 +11,15 @@ import org.junit.Test
 
 /** v0.36.738: nama yang beda huruf saja adalah berkas yang sama di penyimpanan bersama. */
 class NamaTanpaBedaHurufTest {
-    private fun cari(isi: List<String>, nama: String) = PartNames.cariNama(isi, nama) { it }
+    private val bersama = NamaPenyimpanan("com.android.externalstorage.documents")
+    private val peka = NamaPenyimpanan("com.termux.documents")
+    private fun cari(n: NamaPenyimpanan, isi: List<String>, nama: String) = n.cari(isi, nama) { it }
 
     @Test fun persisDuluBaruBedaHurufYangTunggal() {
-        assertEquals("video.mp4", cari(listOf("Video.mp4", "video.mp4"), "video.mp4"))
-        assertEquals("Video.mp4.part", cari(listOf("Video.mp4.part"), "video.mp4.part"))
-        assertNull(cari(listOf("Video.mp4", "VIDEO.mp4"), "video.mp4")) // penyedia peka huruf: jangan menebak
-        assertNull(cari(listOf("lain.mp4"), "video.mp4"))
+        assertEquals("video.mp4", cari(bersama, listOf("Video.mp4", "video.mp4"), "video.mp4"))
+        assertEquals("Video.mp4.part", cari(bersama, listOf("Video.mp4.part"), "video.mp4.part"))
+        assertNull(cari(bersama, listOf("Video.mp4", "VIDEO.mp4"), "video.mp4"))
+        assertNull(cari(bersama, listOf("lain.mp4"), "video.mp4"))
     }
 
     @Test fun namaFinalSimpanMenghormatiBedaHuruf() {
@@ -25,12 +27,15 @@ class NamaTanpaBedaHurufTest {
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("VIDEO.MP4.PART")))
     }
 
-    @Test fun longgarHanyaDiPenyimpananBersama() {
-        fun berkas(nama: String, authority: String?) = PartNames.cariBerkas(listOf("Video.mp4"), nama, authority) { it }
-        assertEquals("Video.mp4", berkas("video.mp4", "com.android.externalstorage.documents"))
-        assertNull(berkas("video.mp4", "com.termux.documents"))
-        assertNull(berkas("video.mp4", null))
-        assertEquals("Video.mp4", berkas("Video.mp4", "com.termux.documents"))
+    @Test fun penyediaPekaHurufHarusPersis() {
+        assertNull(cari(peka, listOf("Video.mp4"), "video.mp4"))
+        assertNull(cari(peka, listOf("Video.mp4.part"), "video.mp4.part"))
+        assertNull(cari(NamaPenyimpanan(null), listOf("Video.mp4"), "video.mp4"))
+        assertEquals("Video.mp4", cari(peka, listOf("Video.mp4"), "Video.mp4"))
+        val folder = mapOf("Film" to true)
+        assertNull(peka.cariFolder(folder, "film") { it })
+        assertEquals(true, bersama.cariFolder(folder, "film") { it })
+        assertEquals(true, peka.kembaranFolder(folder, "film") { it })
     }
 
     @Test fun kandidatZipTanpaBedaHurufPersisDulu() {
@@ -42,14 +47,24 @@ class NamaTanpaBedaHurufTest {
         )
     }
 
-    /** Pencari berkas orang harus lewat gerbang authority; satu-satunya cariNama langsung = penyisihan .part kembar. */
-    @Test fun pencarianBerkasLewatGerbangAuthority() {
-        val sink = AkarSumber.berkas("download/FolderSink.kt").readText()
-        val probe = AkarSumber.berkas("download/TargetProbe.kt").readText()
-        assertEquals(1, sink.split("PartNames.cariNama(").size - 1)
-        assertTrue("PartNames.cariBerkas(" in sink)
-        assertFalse("PartNames.cariNama(" in probe)
-        assertTrue("PartNames.cariBerkas(" in probe)
+    /**
+     * Pagar seluruh `download/`: tiap pencocokan longgar atau pencarian nama dihitung per berkas. Angka berubah = ada
+     * aturan nama baru di luar [NamaPenyimpanan]: pakai kelas itu, atau kalau memang sah, ubah angkanya dengan sadar.
+     */
+    @Test fun tidakAdaAturanNamaBaruDiLuarPemiliknya() {
+        val pola = Regex("""ignoreCase\s*=\s*true|IGNORE_CASE|equalsIgnoreCase|findFile\(|lowercase\(\)""")
+        val nyata = AkarSumber.kt("download").associate { f ->
+            val kode = f.readLines().filterNot { val t = it.trim(); t.startsWith("*") || t.startsWith("//") || t.startsWith("/*") }
+            f.name to kode.sumOf { pola.findAll(it).count() }
+        }.filterValues { it > 0 }
+        assertEquals(IZIN.toSortedMap(), nyata.toSortedMap())
+    }
+
+    /** Tab ditahan: GET dan POST memakai satu pintu host halaman kini. */
+    @Test fun tabDitahanSatuPintuHost() {
+        val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
+        assertEquals(2, a.split("val pageHostLatar = heldPageHost(openerTab)").size - 1)
+        assertTrue("heldWebs.of(it) }?.urlLolos = url" in a)
     }
 
     /** Zip baru di folder tersimpan selalu lewat nama bebas; nama mentah hanya saat tidak ada kandidat sama sekali. */
@@ -68,5 +83,27 @@ class NamaTanpaBedaHurufTest {
         assertFalse("findFile(it) != null" in AkarSumber.berkas("download/TargetProbe.kt").readText())
         assertFalse("findFile(name) == null" in AkarSumber.berkas("download/AutoZipFlow.kt").readText())
         assertTrue("safPath(n).lowercase()" in AkarSumber.berkas("download/ZipNames.kt").readText())
+    }
+
+    private companion object {
+        val IZIN = mapOf(
+            "BeginGate.kt" to 1,
+            "ErrorMessages.kt" to 1,
+            "FolderLedger.kt" to 3,
+            "FolderRemux.kt" to 6,
+            "FolderSink.kt" to 10,
+            "HlsTransport.kt" to 1,
+            "Integrity.kt" to 3,
+            "NamaPenyimpanan.kt" to 2,
+            "PartNames.kt" to 10,
+            "QueueDedup.kt" to 6,
+            "ResumeCheck.kt" to 2,
+            "SafFinal.kt" to 4,
+            "SequentialTransport.kt" to 1,
+            "TargetProbe.kt" to 3,
+            "ZipDownloader.kt" to 3,
+            "ZipNames.kt" to 4,
+            "ZipTargets.kt" to 2,
+        )
     }
 }

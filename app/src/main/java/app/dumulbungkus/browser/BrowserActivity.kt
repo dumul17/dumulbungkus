@@ -1334,6 +1334,13 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     /**
+     * v0.36.740: host halaman kini tab ditahan, satu pintu untuk GET ([heldNav]) dan POST ([heldStarted]). Bukan
+     * `tab.url` (dibekukan saat ditahan) dan bukan `WebView.url` (di onPageStarted sudah berisi tujuan).
+     */
+    private fun heldPageHost(t: BrowserStore.Tab?): String =
+        AdBlock.hostOf(t?.let { heldWebs.of(it)?.urlLolos ?: it.url }.orEmpty())
+
+    /**
      * v0.36.527 (bajak tab latar): navigasi halaman utama http(s) di tab pembuka yang sedang ditahan hidup ([HeldWebs]).
      * Klien tab ditahan dulu polos, jadi sesudah tab tujuan popup lahir dan tab asal dibekukan, lompatan bajakannya
      * (lapangan 2026-12-22 sesudah 526: getape satu situs tercatat ok, lalu mendarat di 711gp.net/index?up=exopopunder
@@ -1363,7 +1370,7 @@ class BrowserActivity : AppCompatActivity() {
         // ditutup dan jejaknya tidak pindah ke tab tujuan.
         // v0.36.670 (batch refactor 7): urutan latar satu pintu NavVerdict BAJAK_DULU;
         // gestur latar diabaikan vonis (528), hanya masuk catatan.
-        val pageHostLatar = AdBlock.hostOf(v.url ?: openerTab?.url.orEmpty())
+        val pageHostLatar = heldPageHost(openerTab)
         val hasil = NavVerdict.decide(
             NavVerdict.Urutan.BAJAK_DULU,
             bajak = {
@@ -1440,7 +1447,7 @@ class BrowserActivity : AppCompatActivity() {
         val openerTab = BrowserStore.tabs.firstOrNull { heldWebs.of(it)?.web === v }
         val openerIncognito = openerTab?.incognito ?: true
         // v0.36.670 (batch refactor 7): urutan POST latar satu pintu NavVerdict BAJAK_DULU
-        val pageHostLatar = AdBlock.hostOf(openerTab?.url.orEmpty())
+        val pageHostLatar = heldPageHost(openerTab)
         val hasil = NavVerdict.decide(
             NavVerdict.Urutan.BAJAK_DULU,
             bajak = {
@@ -1472,6 +1479,7 @@ class BrowserActivity : AppCompatActivity() {
             },
         )
         if (hasil == NavVerdict.Hasil.LOLOS) {
+            openerTab?.let { heldWebs.of(it) }?.urlLolos = url
             if (diawasi && !sudahDinilai) AdBlock.noteNav(url, false, false, false, "ok", incognito = openerIncognito) // v0.36.528: hop POST latar lolos tercatat sekali
             return
         }

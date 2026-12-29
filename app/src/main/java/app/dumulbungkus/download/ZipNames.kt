@@ -132,20 +132,8 @@ object ZipNames {
         else seg.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001F\\u007F]"), "_").ifEmpty { "_" }
 
     /**
-     * v0.36.586 (M13): subfolder [seg] di [kids]: nama persis dulu, lalu tanpa membedakan huruf besar-kecil.
-     * Penyimpanan internal menganggap `film` dan `Film` folder yang sama, jadi membuat yang baru menghasilkan `Film (1)`.
-     * Fallback hanya kalau calonnya tunggal: penyedia yang membedakan huruf bisa punya `Musik` dan `musik`
-     * sekaligus, dan memilih yang pertama membuat penulis dan probe bisa menunjuk folder berbeda.
-     */
-    fun <V> findDir(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? {
-        kids[seg]?.takeIf(isDir)?.let { return it }
-        val matches = kids.entries.filter { it.key.equals(seg, ignoreCase = true) && isDir(it.value) }
-        return matches.singleOrNull()?.value
-    }
-
-    /**
      * v0.36.591: nama berkas yang menghalangi pembuatan subfolder [seg], atau null. Hanya dipanggil
-     * sesudah [findDir] gagal, jadi folder beda huruf yang sah tetap dipakai dan tidak dilaporkan
+     * sesudah [NamaPenyimpanan.cariFolder] gagal, jadi folder beda huruf yang sah tetap dipakai dan tidak dilaporkan
      * terhalang oleh berkas bernama sama. Satu berkas: nama aktualnya yang disebut. Beberapa berkas
      * beda huruf: nama rencana [seg], jangan menebak berkas mana yang dilihat penyedia.
      */

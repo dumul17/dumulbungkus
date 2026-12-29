@@ -80,16 +80,18 @@ class ZipNamesTest {
         assertEquals("Album_1/a_b.mp4", ZipNames.safPath("Album:1/a?b.mp4"))
     }
 
+    private val bersama = app.dumulbungkus.download.NamaPenyimpanan("com.android.externalstorage.documents")
+
     @Test fun findDirPersisDuluLaluTanpaBedaHuruf() {
         // v0.36.586 (M13): nilai berakhiran -dir = folder; nilai dibedakan supaya urutan terbukti
         val kids = mapOf(
             "film" to "film-dir", "Musik" to "Musik-dir", "musik" to "musik-dir", "Foto" to "Foto-file",
         )
-        assertEquals("film-dir", ZipNames.findDir(kids, "Film") { it.endsWith("-dir") })
-        assertEquals("musik-dir", ZipNames.findDir(kids, "musik") { it.endsWith("-dir") })
+        assertEquals("film-dir", bersama.cariFolder(kids, "Film") { it.endsWith("-dir") })
+        assertEquals("musik-dir", bersama.cariFolder(kids, "musik") { it.endsWith("-dir") })
         // dua folder beda huruf dan tidak ada yang persis: ambigu, jangan menebak dari urutan map
-        assertEquals(null, ZipNames.findDir(kids, "MUSIK") { it.endsWith("-dir") })
-        assertEquals(null, ZipNames.findDir(kids, "foto") { it.endsWith("-dir") })
+        assertEquals(null, bersama.cariFolder(kids, "MUSIK") { it.endsWith("-dir") })
+        assertEquals(null, bersama.cariFolder(kids, "foto") { it.endsWith("-dir") })
         assertEquals("folder.", ZipNames.safSegment("folder."))
     }
 
@@ -107,7 +109,7 @@ class ZipNamesTest {
         // berkas persis + folder beda huruf tunggal: folder sah itu yang dipakai (findDir
         // jalan duluan di FolderSink), berkasnya tidak dilaporkan sebagai penghalang
         val campur = mapOf("pict" to "pict-file", "Pict" to "Pict-dir")
-        assertEquals("Pict-dir", ZipNames.findDir(campur, "pict") { it.endsWith("-dir") })
+        assertEquals("Pict-dir", bersama.cariFolder(campur, "pict") { it.endsWith("-dir") })
     }
 
     @Test fun folderTargetsDashSelaluMengunciMp4DanPecahan() {

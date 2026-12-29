@@ -36,27 +36,6 @@ internal object PartNames {
     fun dipakai(leaf: String, usedLower: Set<String>): Boolean =
         leaf.lowercase() in usedLower || reservedNames(leaf).any { it.lowercase() in usedLower }
 
-    /**
-     * v0.36.738: satu pencari nama: persis dulu, lalu tanpa membedakan huruf besar-kecil (penyimpanan
-     * bersama Android menganggapnya berkas yang sama). Cadangan hanya kalau calonnya tunggal, seperti [ZipNames.findDir].
-     */
-    fun <T> cariNama(items: List<T>, name: String, namaDari: (T) -> String?): T? {
-        val bernama = items.map { it to namaDari(it) }
-        bernama.firstOrNull { it.second == name }?.let { return it.first }
-        return bernama.filter { it.second.equals(name, ignoreCase = true) }.singleOrNull()?.first
-    }
-
-    /** Satu-satunya penyedia yang pasti tidak membedakan huruf besar-kecil. */
-    private const val PENYIMPANAN_BERSAMA = "com.android.externalstorage.documents"
-
-    /**
-     * v0.36.739: pintu untuk mencari berkas MILIK ORANG (dinyatakan sudah ada, diganti nama, dibuang). Longgar beda
-     * huruf hanya di penyimpanan bersama; penyedia lain bisa menyimpan `Video.mp4` dan `video.mp4` sebagai dua berkas,
-     * jadi di sana harus persis. [authority] wajib supaya pemanggil baru tidak bisa melupakannya.
-     */
-    fun <T> cariBerkas(items: List<T>, name: String, authority: String?, namaDari: (T) -> String?): T? =
-        if (authority == PENYIMPANAN_BERSAMA) cariNama(items, name, namaDari) else items.firstOrNull { namaDari(it) == name }
-
     fun isPart(name: String): Boolean =
         name.endsWith(PART, ignoreCase = true) || name.endsWith(PRIVATE_PART, ignoreCase = true)
 

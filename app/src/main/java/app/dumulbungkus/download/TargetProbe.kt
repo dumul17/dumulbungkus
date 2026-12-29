@@ -278,6 +278,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
     private val rootId: String =
         if (DocumentsContract.isDocumentUri(ctx, tree)) DocumentsContract.getDocumentId(tree) else DocumentsContract.getTreeDocumentId(tree)
     private val cache = HashMap<String, Map<String, Kid>?>()
+    private val nama = NamaPenyimpanan(tree.authority)
 
     /** Jumlah query isi folder yang dikirim (untuk log). */
     var queries = 0
@@ -290,7 +291,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         var dirId = rootId
         for (seg in parts.dropLast(1)) {
             val kids = children(dirId) ?: return null
-            val d = ZipNames.findDir(kids, seg) { it.isDir }
+            val d = nama.cariFolder(kids, seg) { it.isDir }
             if (d == null) return false
             dirId = d.docId
         }
@@ -305,7 +306,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         var dirId = rootId
         for (seg in parts.dropLast(1)) {
             val kids = children(dirId) ?: return null
-            val d = ZipNames.findDir(kids, seg) { it.isDir }
+            val d = nama.cariFolder(kids, seg) { it.isDir }
             if (d == null) return emptyMap<String, Kid>() to parts.last()
             dirId = d.docId
         }
@@ -337,7 +338,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
     }
 
     private fun cari(kids: Map<String, Kid>, name: String): Kid? =
-        kids[name] ?: PartNames.cariBerkas(kids.entries.toList(), name, tree.authority) { it.key }?.value
+        nama.cari(kids.entries.toList(), name) { it.key }?.value
 
     private fun children(docId: String): Map<String, Kid>? {
         if (cache.containsKey(docId)) return cache[docId]
