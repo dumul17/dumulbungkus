@@ -31,7 +31,7 @@ class OutwardCopyTest {
         // asal hanya dihapus sesudah copyManual terbukti sukses
         val move = clip.substringAfter("private fun moveByCopy(")
         assertTrue(
-            posisi(move, "val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest, pending) ?: return false") <
+            posisi(move, "val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest, pending) ?: return Pindah.GAGAL") <
                 posisi(move, "removed = DocumentsContract.deleteDocument(ctx.contentResolver, src)"),
         )
     }

@@ -137,6 +137,7 @@
     <string name="berkas_paste_some_kept">%1$d succeeded, %2$d failed; the failed items remain on the clipboard, tap Paste to try again</string>
     <string name="berkas_copied_many">%1$d copied</string>
     <string name="berkas_moved_many">%1$d moved</string>
+    <string name="berkas_paste_sisa_asal">Folder copied, but the original could not be deleted. Check the old folder.</string>
     <string name="berkas_back">Back</string>
     <string name="berkas_parents">Jump to parent folder</string>
     <string name="berkas_search_open">Search</string>

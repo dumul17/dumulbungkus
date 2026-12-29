@@ -1,0 +1,1 @@
+Potong folder yang asalnya gagal dihapus tidak lagi membuat salinan dobel saat diulang.
