@@ -71,6 +71,12 @@ class VaultCsvTest {
         assertEquals(3, r.skipped)
     }
 
+    @Test fun barisTerakhirTanpaPenutupDilewati() {
+        val r = parse("name,url,username,password\nA,https://a.com,u,p1\nB,https://b.com,u,p2")!!
+        assertEquals(1, r.entries.size)
+        assertEquals(1, r.skipped)
+    }
+
     @Test fun bukanCsvPasswordNull() {
         assertNull(parse("foo,bar\n1,2\n"))
         assertNull(parse(""))

@@ -52,8 +52,11 @@ object VaultCsv {
         val terlihat = HashSet<List<String?>>()
         for ((indeks, row) in rows.withIndex()) {
             // v0.36.698: kutip tak tertutup di akhir berkas = baris terakhir terpotong;
-            // kata sandinya bisa salah tanpa kelihatan, jadi baris itu dilewati terhitung
-            if (terpotong && indeks == rows.lastIndex) {
+            // kata sandinya bisa salah tanpa kelihatan, jadi baris itu dilewati terhitung.
+            // v0.36.719: tanpa baris baru penutup pun sama, potongan di tengah kata sandi
+            // tanpa kutip tidak bisa dibedakan dari berkas sah; ekspor sah selalu menutup baris
+            val tertutup = text.endsWith('\n') || text.endsWith('\r')
+            if ((terpotong || !tertutup) && indeks == rows.lastIndex) {
                 if (row.any { it.isNotBlank() }) skipped++
                 continue
             }

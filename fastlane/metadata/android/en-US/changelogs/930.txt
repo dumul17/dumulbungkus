@@ -1,0 +1,1 @@
+A final CSV row without a closing newline is skipped; it may be cut mid-password.

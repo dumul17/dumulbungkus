@@ -1,0 +1,1 @@
+Baris CSV terakhir tanpa penutup baris dilewati, bisa jadi terpotong di tengah sandi.

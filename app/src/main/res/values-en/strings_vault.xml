@@ -131,6 +131,6 @@
     <string name="vault_diff_notes">notes</string>
     <string name="vault_xfer_imported">Import complete: %1$d new, %2$d replaced, %3$d kept both, %4$d of yours kept, %5$d identical.</string>
     <string name="vault_csv_warn">The CSV file contains all passwords in plain text. Delete that CSV file after the import finishes.</string>
-    <string name="vault_preview_skipped">Broken/empty/duplicate rows skipped: %1$d</string>
+    <string name="vault_preview_skipped">Broken/empty/duplicate/truncated rows skipped: %1$d</string>
     <string name="vault_xfer_imported_none">Import complete, nothing changed.</string>
 </resources>
