@@ -138,7 +138,7 @@ internal class SniffCollector(
         val gen = disguiseGen
         // header (cookie) diambil di sini, utas utama
         val hd = HashMap<String, Map<String, String>>()
-        for (c in groups.first + groups.second) hd[c.url] = page.headersFor(c.url, c.referer, c.halaman)
+        for (c in groups.first + groups.second) hd[c.url] = page.headersFor(c.url, c.referer)
         try {
             probePool.execute {
                 DisguisedHls.checkAll(
