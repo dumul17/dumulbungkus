@@ -183,6 +183,27 @@ class Vault(
                         // penanda tetap: `.bak` lama tetap tidak dipercaya, dicoba lagi unlock berikut
                     }
                 }
+                // v0.36.710: vault lama pindah KDF sesudah dibuka di perangkat ini (SHA1 ke SHA256,
+                // atau iterasi sealgoritma yang kurang). Gagal = sesi tetap terbuka, berkas lama sah,
+                // dicoba lagi buka kunci berikut. Hanya dari utama sehat, bukan pemulihan cadangan.
+                val h = r.header
+                val pindahAlgo = h.kdf == Envelope.KDF_SHA1 && kdf == Envelope.KDF_SHA256
+                val iterKurang = h.kdf == kdf && h.iterations < iterations
+                if (!fromBak && !tmpTrusted && (pindahAlgo || iterKurang)) {
+                    val plain = VaultCodec.encode(entries)
+                    try {
+                        val sealed = VaultFile.wrap(r.vaultKey, master, kdf, iterations, plain, random)
+                        finishPromotion() // .tmp berpenanda tak terbaca: tulis apa pun ditolak, jangan timpa state terbaru
+                        writeMainMarked(sealed.file)
+                        header = sealed.header
+                        mirrorToBackup(sealed.file)
+                        CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "kdf_naik", ukuran = iterations.toLong())
+                    } catch (_: Exception) {
+                        // berkas lama tetap sah; jangan gagalkan buka kunci karenanya
+                    } finally {
+                        plain.fill(0)
+                    }
+                }
                 CatatanDebug.catat(CatatanDebug.Kategori.VAULT, if (fromBak) "pulih_cadangan" else "terbuka", ukuran = entries.size.toLong())
                 UnlockResult.Unlocked
             }

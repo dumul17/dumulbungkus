@@ -36,6 +36,38 @@ class VaultTest {
 
     private fun saved(r: Vault.EditResult) = (r as Vault.EditResult.Saved).entry
 
+    @Test fun vaultSha1PindahKeSha256SesudahDibuka() {
+        val lama = Vault(VaultStore(dir), Envelope.KDF_SHA1, VaultFile.MIN_ITERATIONS, now = { dinding }, autoLock = AutoLock({ jam }, 5))
+        lama.create(master)
+        saved(tambah(lama, judul = "Satu"))
+        lama.lock()
+        assertEquals(2, File(dir, "vault.dvlt").readBytes()[5].toInt()) // KDF_ID_SHA1
+        val baru = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, baru.unlock(master))
+        assertEquals(listOf("Satu"), baru.entries()!!.map { it.title })
+        assertEquals(1, File(dir, "vault.dvlt").readBytes()[5].toInt()) // KDF_ID_SHA256 di disk
+    }
+
+    @Test fun pindahKdfTidakMenimpaTmpTidakTerbaca() {
+        val lama = Vault(VaultStore(dir), Envelope.KDF_SHA1, VaultFile.MIN_ITERATIONS, now = { dinding }, autoLock = AutoLock({ jam }, 5))
+        lama.create(master)
+        saved(tambah(lama, judul = "Satu"))
+        val utamaSebelum = File(dir, "vault.dvlt").readBytes()
+        val bakSebelum = File(dir, "vault.dvlt.bak").readBytes()
+        saved(tambah(lama, judul = "Dua"))
+        val sesudah = File(dir, "vault.dvlt").readBytes()
+        lama.lock()
+        pasangCrashTmp(utamaSebelum, bakSebelum, sesudah, sesudah)
+        val store = object : VaultStore(dir) {
+            override fun readTmpResult(): VaultStore.ReadResult = VaultStore.ReadResult.Unreadable
+        }
+        val baru = bikin(store)
+        assertEquals(Vault.UnlockResult.Unlocked, baru.unlock(master))
+        assertTrue(sesudah.contentEquals(File(dir, "vault.dvlt.tmp").readBytes()))
+        assertTrue(File(dir, "vault.dvlt.bak-pending").isFile)
+        assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
+    }
+
     @Test fun salinanRusakTerbaruTidakIkutDibuang() {
         val store = VaultStore(dir)
         for (i in 1..5) store.preserveDamagedMain(ByteArray(40) { i.toByte() })

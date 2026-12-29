@@ -1,0 +1,1 @@
+Old vaults now move to the SHA-256 KDF after unlocking on this device.

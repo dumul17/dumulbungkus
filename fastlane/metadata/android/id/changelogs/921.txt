@@ -1,0 +1,1 @@
+Vault lama kini pindah ke KDF SHA-256 sesudah dibuka di perangkat ini.
