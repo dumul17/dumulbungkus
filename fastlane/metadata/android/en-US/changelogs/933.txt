@@ -1,0 +1,1 @@
+Merge cleanup can no longer delete the source zip when it equals the destination.

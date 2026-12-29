@@ -714,6 +714,10 @@ class DownloadService : Service() {
     /** Hapus zip yang belum selesai (dijalankan walau coroutine sudah dibatalkan). Mode folder: tidak ada yang dihapus di sini. */
     private suspend fun discard(p: PendingDownload) {
         if (p.toFolder) return // folder pilihan user jangan pernah dihapus; sisa unduhan (.part) sengaja disimpan
+        // v0.36.722 (H1 sweep v720): tujuan merge yang sama dengan zip sumber jangan pernah dihapus,
+        // guard sebelum buka tujuan tidak cukup karena cleanup galat/batal ikut memanggil discard
+        val m = p.merge
+        if (m != null && TargetProbe(this).sameDocument(m.source, p.uri)) return
         withContext(NonCancellable + Dispatchers.IO) {
             val deleted = try {
                 DocumentsContract.deleteDocument(contentResolver, p.uri)

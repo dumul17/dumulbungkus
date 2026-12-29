@@ -1,0 +1,1 @@
+Cleanup merge tidak lagi bisa menghapus zip sumber yang sama dengan tujuan.
