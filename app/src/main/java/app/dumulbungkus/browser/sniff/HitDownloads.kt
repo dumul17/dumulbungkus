@@ -45,7 +45,7 @@ internal class HitDownloads(
         val context: TabContext
         fun nextSeq(): Int
         fun takeAutoStart(): Boolean
-        fun headersFor(url: String, referer: String): Map<String, String>
+        fun headersFor(url: String, referer: String, halaman: String = referer): Map<String, String>
         fun pickFolder(then: () -> Unit)
         fun refresh()
     }
@@ -210,7 +210,7 @@ internal class HitDownloads(
             // titipan lama + aliasnya, unduhan antre/jeda ber-URL sama bisa kehilangan cookie.
             val kini = page.context
             val sesiSama = if (incog) kini.incognito && kini.gen == ctx.gen else !kini.incognito
-            if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }), memoryOnly = incog)
+            if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }, asalUrl), memoryOnly = incog)
             h.queued = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {

@@ -441,7 +441,7 @@ class SisaPenyamaranTest {
             return i
         }
         val act = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
-        val headers = act.substring(posisi(act, "private fun headersFor(url: String, referer: String)"))
+        val headers = act.substring(posisi(act, "private fun headersFor(url: String, referer: String"))
         assertTrue(headers.contains("val cm = Incognito.cookies(incognito)"))
         assertTrue(headers.contains("RequestHeaders.cookieAsalBoleh(url, it, AdBlock::sameSite)"))
         assertTrue(headers.contains("RequestHeaders.cookieGabungan(listOf(cm.getCookie(url)) + asal.map { cm.getCookie(it) })"))
@@ -452,7 +452,7 @@ class SisaPenyamaranTest {
         assertFalse(inc.contains("getProfile(nama())?.cookieManager"))
         assertFalse(inc.contains("getProfile(nama())?.webStorage"))
         val hit = AkarSumber.berkas("browser/sniff/HitDownloads.kt").readText()
-        assertTrue(hit.contains("if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }), memoryOnly = incog)"))
+        assertTrue(hit.contains("if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }, asalUrl), memoryOnly = incog)"))
         assertTrue(hit.contains("snapshotFor = { SniffHeaders.snapshot(app, it, memoryOnly = incog) }"))
         val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
         assertTrue(svc.contains("private val privateExtractors = Extractors(this, privateHeaders = true)"))

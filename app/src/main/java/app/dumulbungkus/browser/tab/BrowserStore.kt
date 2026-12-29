@@ -27,7 +27,7 @@ import org.json.JSONObject
  *   ([restoreTabs]) kalau memori kosong, jadi tab tidak hilang walau Android mematikan app atau browser ditutup lewat X.
  */
 /** [size]: -1 belum diukur, 0 tidak diketahui. [probed]: pengukuran selesai (berhasil atau tidak). [hidden]: terlalu kecil / bukan media. */
-class SniffHit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int) {
+class SniffHit(val url: String, val kind: SniffKind, val referer: String, val key: String, val seq: Int, val halaman: String = referer) {
     var size = -1L
     var probed = false
     var hidden = false

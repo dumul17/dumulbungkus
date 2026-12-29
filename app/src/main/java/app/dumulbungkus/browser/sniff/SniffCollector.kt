@@ -32,7 +32,7 @@ internal class SniffCollector(
         val web: WebView
         val pageUrl: String
         val sniffOn: Boolean
-        fun headersFor(url: String, referer: String): Map<String, String>
+        fun headersFor(url: String, referer: String, halaman: String = referer): Map<String, String>
         fun refresh()
         fun stopPickAd()
     }
@@ -52,7 +52,7 @@ internal class SniffCollector(
     fun resume() {
         hitSeq = hits.values.maxOfOrNull { it.seq } ?: 0
         // pengukuran yang terputus saat diminimalkan diulang
-        for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, page.headersFor(h.url, h.referer))
+        for (h in hits.values) if (h.kind.direct && !h.probed) probe(h, page.headersFor(h.url, h.referer, h.halaman))
     }
 
     /**
@@ -138,7 +138,7 @@ internal class SniffCollector(
         val gen = disguiseGen
         // header (cookie) diambil di sini, utas utama
         val hd = HashMap<String, Map<String, String>>()
-        for (c in groups.first + groups.second) hd[c.url] = page.headersFor(c.url, c.referer)
+        for (c in groups.first + groups.second) hd[c.url] = page.headersFor(c.url, c.referer, c.halaman)
         try {
             probePool.execute {
                 DisguisedHls.checkAll(
@@ -168,7 +168,7 @@ internal class SniffCollector(
         if (!page.sniffOn) return
         val key = MediaSniffer.keyOf(url)
         if (hits.containsKey(key)) return
-        val h = SniffHit(url, kind, referer, key, nextSeq())
+        val h = SniffHit(url, kind, referer, key, nextSeq(), halaman = page.pageUrl)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         hits[key] = h
         // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
@@ -186,7 +186,7 @@ internal class SniffCollector(
         }
         if (kind.direct && kind != SniffKind.HLS) {
             // header diambil di sini (utas utama), pengukurannya di latar
-            probe(h, page.headersFor(url, referer))
+            probe(h, page.headersFor(url, referer, h.halaman))
         } else {
             h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
         }

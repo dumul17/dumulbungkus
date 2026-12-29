@@ -29,7 +29,7 @@ internal class HitListDialog(
     private val probePool: ExecutorService,
     private val probeClient: OkHttpClient,
     private val web: () -> WebView,
-    private val headersFor: (url: String, referer: String) -> Map<String, String>,
+    private val headersFor: (url: String, referer: String, halaman: String) -> Map<String, String>,
     private val context: () -> TabContext,
     private val enqueue: (List<SniffHit>, TabContext) -> Unit,
 ) {
@@ -136,7 +136,7 @@ internal class HitListDialog(
         for (h in list) {
             if (h.kind != SniffKind.VIDEO && h.kind != SniffKind.FBDASH && h.kind != SniffKind.HLS) continue
             if (HitThumbs.peek(h.key, incognito) != null) continue
-            val headers = headersFor(h.url, h.referer) // utas utama: cookie paling baru
+            val headers = headersFor(h.url, h.referer, h.halaman) // utas utama: cookie paling baru
             try {
                 probePool.execute {
                     if (gen != thumbGen || activity.isFinishing || activity.isDestroyed) return@execute

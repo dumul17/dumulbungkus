@@ -399,7 +399,7 @@ class BrowserActivity : AppCompatActivity() {
         override val context: TabContext get() = tabContext()
         override fun nextSeq(): Int = collector.nextSeq()
         override fun takeAutoStart(): Boolean = collector.takeAutoStart()
-        override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
+        override fun headersFor(url: String, referer: String, halaman: String) = this@BrowserActivity.headersFor(url, referer, halaman)
         override fun pickFolder(then: () -> Unit) = choosePickFolder(then)
         override fun refresh() = this@BrowserActivity.refresh()
     })
@@ -538,7 +538,7 @@ class BrowserActivity : AppCompatActivity() {
         override val web: WebView get() = this@BrowserActivity.web
         override val pageUrl: String get() = this@BrowserActivity.pageUrl
         override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
-        override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
+        override fun headersFor(url: String, referer: String, halaman: String) = this@BrowserActivity.headersFor(url, referer, halaman)
         override fun refresh() = this@BrowserActivity.refresh()
         override fun stopPickAd() = adPicker.stop()
     })
@@ -659,7 +659,7 @@ class BrowserActivity : AppCompatActivity() {
     private val hitList: HitListDialog = HitListDialog(
         this, probePool, probeClient,
         web = { web },
-        headersFor = { url, referer -> headersFor(url, referer) },
+        headersFor = { url, referer, halaman -> headersFor(url, referer, halaman) },
         context = { tabContext() },
         enqueue = { hits, ctx -> downloads.enqueue(hits, frozen = ctx) },
     )
@@ -1776,19 +1776,22 @@ class BrowserActivity : AppCompatActivity() {
 
     // ---------- antrean langsung dari browser (v0.36.4) ----------
 
-    private fun headersFor(url: String, referer: String): Map<String, String> {
+    private fun headersFor(url: String, referer: String, halaman: String = referer): Map<String, String> {
         val incognito = curTab().incognito
         val cm = Incognito.cookies(incognito)
         // v0.36.685: tangkap cookie tujuan DAN halaman asal (referer beku pemanggil, lalu halaman
         // aktif) dari profil tab yang sama; asal hanya melengkapi bila sesama situs dengan tujuan
         // dan tidak turun HTTPS ke HTTP (cookie host-only asal tidak terbaca dari subdomain tujuan).
-        val asal = listOf(referer, pageUrl).filter { it.isNotEmpty() }.distinct()
+        // v0.36.734 (R2 sweep v732): asal beku pemanggil tidak dicampur halaman aktif;
+        // cookie/Referer tab yang sudah navigasi sendiri tidak ikut titipan
+        val asalHalaman = halaman.ifEmpty { pageUrl }
+        val asal = listOf(referer, asalHalaman).filter { it.isNotEmpty() }.distinct()
             .filter { RequestHeaders.cookieAsalBoleh(url, it, AdBlock::sameSite) }
         return RequestHeaders.compose(
             web.settings.userAgentString,
             referer,
-            pageUrl,
-            FrameRef.headersFor(url, pageUrl, incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
+            asalHalaman,
+            FrameRef.headersFor(url, asalHalaman, incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
             RequestHeaders.cookieGabungan(listOf(cm.getCookie(url)) + asal.map { cm.getCookie(it) }),
         )
     }
