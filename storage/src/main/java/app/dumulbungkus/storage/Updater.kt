@@ -61,7 +61,10 @@ sealed class UpdateCheck {
  */
 object Updater {
     private const val OWNER_REPO = "dumul17/dumulbungkus"
-    private const val API = "https://api.github.com/repos/$OWNER_REPO/releases?per_page=15"
+    // v0.36.728 (M6 sweep v720): daftar 100 = plafon GitHub, dipakai jalur beta
+    // nyala dan lonceng; beta mati langsung ambil rilis stabil terbaru
+    private const val API_DASAR = "https://api.github.com/repos/$OWNER_REPO/releases"
+    private const val API = "$API_DASAR?per_page=100"
     private const val DOWNLOAD_PREFIX = "https://github.com/$OWNER_REPO/releases/download/"
     private const val APK_MIME = "application/vnd.android.package-archive"
 
@@ -130,12 +133,18 @@ object Updater {
     suspend fun check(ctx: Context, includeBeta: Boolean): UpdateCheck = withContext(Dispatchers.IO) {
         val installed = installedVersion(ctx)
         try {
-            val arr = fetchReleases()
             var best: UpdateInfo? = null
-            for (i in 0 until arr.length()) {
-                val info = toInfo(arr.getJSONObject(i), includeBeta) ?: continue
-                val cur = best
-                if (cur == null || compareVersions(info.version, cur.version) > 0) best = info
+            if (!includeBeta) {
+                // v0.36.728: beta mati langsung ambil rilis stabil terbaru dari GitHub,
+                // berapa pun beta sesudahnya tidak menyembunyikannya; 404 = belum ada stabil
+                best = fetchLatest()?.let { toInfo(it, includeBeta = false) }
+            } else {
+                val arr = fetchReleases()
+                for (i in 0 until arr.length()) {
+                    val info = toInfo(arr.getJSONObject(i), includeBeta) ?: continue
+                    val cur = best
+                    if (cur == null || compareVersions(info.version, cur.version) > 0) best = info
+                }
             }
             val found = best
             if (found != null && compareVersions(found.version, installed) > 0) {
@@ -178,16 +187,28 @@ object Updater {
         }
     }
 
+    private fun mintaGithub(url: String): Request = Request.Builder()
+        .url(url)
+        .header("Accept", "application/vnd.github+json")
+        .header("X-GitHub-Api-Version", "2022-11-28")
+        .build()
+
     /** Satu ambil daftar rilis untuk cek pembaruan + lonceng. HTTP gagal = IOException("HTTP <kode>"). */
     private fun fetchReleases(): JSONArray {
-        val req = Request.Builder()
-            .url(API)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", "2022-11-28")
-            .build()
+        val req = mintaGithub(API)
         return http.newCall(req).execute().use { r ->
             if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
             JSONArray(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
+        }
+    }
+
+    /** Rilis stabil terbaru (non-draft, non-prerelease); null kalau belum ada (404). */
+    private fun fetchLatest(): JSONObject? {
+        val req = mintaGithub("$API_DASAR/latest")
+        return http.newCall(req).execute().use { r ->
+            if (r.code == 404) return@use null
+            if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+            JSONObject(r.body?.textCapped(BODY_PARSE_MAX).orEmpty())
         }
     }
 
