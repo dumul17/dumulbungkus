@@ -297,7 +297,7 @@ internal class PageEvents(
         }
         host.updateNav()
         if (!url.isNullOrEmpty() && url.startsWith("http")) {
-            if (!host.curTab().incognito && !ErrorPageHtml.isErrorTitle(view?.title)) { // penyamaran dan halaman galat custom (v0.36.390): tidak dicatat
+            if (!host.curTab().incognito) { // penyamaran tidak dicatat
                 SniffHeaders.setLastPage(ctx, url)
                 BrowserStore.record(ctx, url, view?.title)
             }

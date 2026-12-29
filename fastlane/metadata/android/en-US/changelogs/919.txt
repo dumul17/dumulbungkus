@@ -1,0 +1,1 @@
+Custom error page removed; page errors now use the built-in WebView page.
