@@ -1,0 +1,1 @@
+Simpan ke folder tidak lagi menimpa berkas lama yang dikembalikan penyedia.

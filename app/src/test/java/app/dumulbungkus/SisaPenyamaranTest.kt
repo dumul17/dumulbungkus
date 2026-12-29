@@ -1,6 +1,9 @@
 package app.dumulbungkus
 
+import android.database.Cursor
 import android.net.Uri
+import app.dumulbungkus.browser.sniff.SaveFolder
+import java.lang.reflect.Proxy
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.CapturedStart
 import app.dumulbungkus.download.PendingDialog
@@ -22,6 +25,35 @@ import org.junit.Test
  * mode tidak membuang popup yang ditahan. Jalur Android-nya dikunci dari teks sumber.
  */
 class SisaPenyamaranTest {
+    private val asing = mutableListOf<String>()
+
+    private fun kursor(adaBaris: Boolean, isi: Long?) = Proxy.newProxyInstance(
+        Cursor::class.java.classLoader, arrayOf(Cursor::class.java)
+    ) { _, m, _ ->
+        when (m.name) {
+            "moveToFirst" -> adaBaris
+            "isNull" -> isi == null
+            "getLong" -> isi ?: 0L
+            "close" -> null
+            else -> { asing += m.name; error(m.name) }
+        }
+    } as Cursor
+
+    private fun kosong(adaBaris: Boolean, isi: Long?): Boolean {
+        val hasil = SaveFolder.terbuktiKosong { kursor(adaBaris, isi) }
+        assertTrue("baris=$adaBaris isi=$isi: Cursor.$asing belum dipalsukan", asing.isEmpty())
+        return hasil
+    }
+
+    @Test fun hanyaNolTerbuktiYangBolehDitulis() {
+        assertTrue("isi 0 harus boleh", kosong(true, 0L))
+        assertFalse("query melempar", SaveFolder.terbuktiKosong { throw SecurityException() })
+        assertFalse("query null", SaveFolder.terbuktiKosong { null })
+        assertFalse("tanpa baris", kosong(false, 0L))
+        assertFalse("SIZE null", kosong(true, null))
+        assertFalse("sudah berisi", kosong(true, 5L))
+    }
+
 
     @Test fun wipePenyamaranMelupakanPopupDitahan() {
         val ops = AkarSumber.berkas("browser/tab/TabOps.kt").readText()
@@ -338,6 +370,8 @@ class SisaPenyamaranTest {
         assertTrue(ts.contains("sumber=(penyamaran)"))
         // SaveFolder: mode wajib disebut pemanggil, sisa .ppart gagal hapus tidak diumumkan
         val save = AkarSumber.berkas("browser/sniff/SaveFolder.kt").readText()
+        assertFalse("root.listFiles()" in save) // v0.36.742: gagal baca daftar harus terlihat
+        assertTrue(save.contains("if (!terbuktiKosong(ukuran)) return null"))
         assertTrue(save.contains("expectedSize: Long, private: Boolean, write:"))
         assertTrue(save.contains("SafFinal.partName(finalName, private)"))
         assertTrue(save.contains("else if (!private) SafFinal.publish"))

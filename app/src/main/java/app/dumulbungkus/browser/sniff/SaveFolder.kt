@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.sniff
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -17,6 +18,13 @@ import java.io.OutputStream
  * dari [BrowserActivity]. Perilaku tidak berubah.
  */
 internal object SaveFolder {
+    /** v0.36.742: hanya ukuran terbukti 0 yang boleh ditulis; gagal/null/bukan nol = jangan. */
+    internal fun terbuktiKosong(query: () -> Cursor?): Boolean = SafFinal.discardableEmpty(
+        runCatching {
+            query()?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+        }.getOrNull()
+    )
+
     /** Folder simpan yang izinnya masih berlaku (dipakai bersama mode folder di Beranda: [Prefs.lastFolder]), atau null. */
     fun current(context: Context): Uri? {
         val u = Prefs.lastFolder(context)?.let { Uri.parse(it) } ?: return null
@@ -41,17 +49,29 @@ internal object SaveFolder {
         } catch (_: Exception) {
             null
         } ?: return null
+        // v0.36.742: gagal baca daftar = gagal, bukan folder kosong; query langsung
+        // karena listFiles() menelan galatnya sendiri jadi daftar kosong
         val taken = try {
-            root.listFiles().mapNotNull { it.name }.toSet()
+            val kids = DocumentsContract.buildChildDocumentsUriUsingTree(
+                folder, DocumentsContract.getDocumentId(root.uri))
+            app.contentResolver.query(kids,
+                arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                null, null, null)?.use { c ->
+                buildSet<String> { while (c.moveToNext()) c.getString(0)?.let(::add) }
+            }
         } catch (_: Exception) {
-            emptySet()
-        }
+            null
+        } ?: return null
         val finalName = SafFinal.freeFinalName(name, taken)
         val doc = try {
             root.createFile("application/octet-stream", SafFinal.partName(finalName, private)) // v0.36.681: blob/data/halaman penyamaran .ppart
         } catch (_: Exception) {
             null
         } ?: return null
+        // v0.36.742: hanya lanjut kalau terbukti 0 byte; gagal baca ukuran = gagal.
+        // Harga: penyedia tanpa SIZE selalu gagal simpan dan meninggalkan .part kosong.
+        val ukuran = { app.contentResolver.query(doc.uri, arrayOf(OpenableColumns.SIZE), null, null, null) }
+        if (!terbuktiKosong(ukuran)) return null
         val partActual = doc.name ?: SafFinal.partName(finalName, private)
         var done: Uri? = null
         try {
