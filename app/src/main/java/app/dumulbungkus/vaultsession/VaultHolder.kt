@@ -26,6 +26,16 @@ internal object VaultHolder {
     private const val KEY_LOCK_MINUTES = "auto_lock_minutes"
 
     @Volatile private var inst: Vault? = null
+    @Volatile private var wrongCount = 0
+
+    /** v0.36.712: jeda sandi salah di luar kunci Vault, supaya lock() dari UI tidak ikut menunggu. */
+    private fun jedaSandiSalah(r: Vault.UnlockResult): Vault.UnlockResult {
+        if (r == Vault.UnlockResult.WrongPassword) {
+            wrongCount++
+            try { Thread.sleep(minOf(1_000L, 100L shl minOf(wrongCount - 1, 4))) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        } else if (r == Vault.UnlockResult.Unlocked) wrongCount = 0
+        return r
+    }
 
     fun get(ctx: Context): Vault {
         inst?.let { return it }
@@ -58,16 +68,20 @@ internal object VaultHolder {
 
     fun create(ctx: Context, master: String): Vault.CreateResult = SecretChars.use(master) { get(ctx).create(it) }
 
-    fun unlock(ctx: Context, master: String): Vault.UnlockResult = SecretChars.use(master) { get(ctx).unlock(it) }
+    fun unlock(ctx: Context, master: String): Vault.UnlockResult = jedaSandiSalah(SecretChars.use(master) { get(ctx).unlock(it) })
 
     /**
      * v0.36.400 (batch 5 capture): unlock dari dialog prompt browser, yang menyalin kolomnya ke [CharArray] sendiri lalu
      * mengosongkan kolomnya. [master] milik pemanggil: pemanggil wajib menimpanya nol sesudah panggilan ini (thread IO).
      */
-    fun unlockChars(ctx: Context, master: CharArray): Vault.UnlockResult = get(ctx).unlock(master)
+    fun unlockChars(ctx: Context, master: CharArray): Vault.UnlockResult = jedaSandiSalah(get(ctx).unlock(master))
 
     /** v0.36.569 (NB-M4): unlock dialog + epoch sesinya atomik, buat kunci-balik yang tidak menyentuh sesi baru. */
-    fun unlockCharsEpoch(ctx: Context, master: CharArray): Pair<Vault.UnlockResult, Long> = get(ctx).unlockEpoch(master)
+    fun unlockCharsEpoch(ctx: Context, master: CharArray): Pair<Vault.UnlockResult, Long> {
+        val r = get(ctx).unlockEpoch(master)
+        jedaSandiSalah(r.first)
+        return r
+    }
 
     fun changeMaster(ctx: Context, old: String, new: String): Vault.ChangeMasterResult =
         SecretChars.use(old) { o -> SecretChars.use(new) { n -> get(ctx).changeMaster(o, n) } }

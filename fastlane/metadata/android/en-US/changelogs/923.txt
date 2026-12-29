@@ -1,0 +1,1 @@
+Wrong-password delay moved outside the vault lock; manual locking no longer waits behind it.

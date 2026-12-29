@@ -45,7 +45,6 @@ class Vault(
     // hanya boleh mengunci sesi yang dibuat unlock-nya sendiri, bukan sesi baru yang lahir sesudahnya.
     private var epoch = 0L
 
-    private var wrongCount = 0
     private var key: ByteArray? = null
     private var header: VaultFile.Header? = null
     private var list: List<VaultEntry> = emptyList()
@@ -211,9 +210,6 @@ class Vault(
                 UnlockResult.Unlocked
             }
             VaultFile.OpenResult.WrongPassword -> {
-                // v0.36.711: jeda naik tiap sandi salah beruntun, di atas biaya PBKDF2
-                wrongCount++
-                try { Thread.sleep(minOf(1_000L, 100L shl minOf(wrongCount - 1, 4))) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                 CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "sandi_salah")
                 UnlockResult.WrongPassword
             }
@@ -407,7 +403,6 @@ class Vault(
     }
 
     private fun startSession(k: ByteArray, h: VaultFile.Header, entries: List<VaultEntry>) {
-        wrongCount = 0
         epoch++
         key = k
         header = h
