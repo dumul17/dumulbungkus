@@ -208,7 +208,7 @@ internal class SniffCollector(
                 var size = 0L
                 var bad = false
                 try {
-                    val req = RequestSpec(h.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=0-0").build()
+                    val req = RequestSpec(h.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, browserDownload = true, range = "bytes=0-0").build()
                     probeClient.newCall(req).execute().use { r ->
                         val rd = HitProbe.read(r.code, r.header("Content-Type"), r.header("Content-Range"), r.body?.contentLength())
                         bad = rd.bad

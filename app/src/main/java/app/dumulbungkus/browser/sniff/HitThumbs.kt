@@ -400,7 +400,7 @@ object HitThumbs {
             if (spend.bytes >= BUDGET) throw IOException("melebihi batas data")
             if (noRange && pos != 0L) throw IOException("server tanpa Range")
             val last = if (total > 0L) minOf(pos + CHUNK - 1, total - 1) else pos + CHUNK - 1
-            val req = RequestSpec(url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, range = "bytes=$pos-$last").build()
+            val req = RequestSpec(url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, browserDownload = true, range = "bytes=$pos-$last").build()
             val c = client.newBuilder().callTimeout(left, TimeUnit.MILLISECONDS).build().newCall(req)
             call = c
             c.execute().use { r ->
