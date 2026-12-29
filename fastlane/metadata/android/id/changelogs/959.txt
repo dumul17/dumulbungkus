@@ -1,0 +1,1 @@
+Segmen HLS tidak lagi dipaksa HTTP/1.1, mengembalikan negosiasi HTTP/2 seperti versi lama.

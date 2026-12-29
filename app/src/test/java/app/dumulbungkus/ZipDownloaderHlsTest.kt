@@ -2137,9 +2137,9 @@ class ZipDownloaderHlsTest {
         }
     }
 
-    /** v0.36.642 r2: badan segmen HTTP/1.1 saja; stream yang ditahan growTo tidak berbagi window HTTP/2. */
-    @Test fun segmentClientIsHttp11Only() {
-        assertEquals(listOf(Protocol.HTTP_1_1), EngineWire().segmentClient.protocols)
+    /** v0.36.748: klien segmen tidak lagi dipaksa HTTP/1.1; HTTP/2 dan HTTP/1.1 sama-sama boleh. */
+    @Test fun segmentClientAllowsHttp2() {
+        assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), EngineWire().segmentClient.protocols)
     }
 
     /** v0.36.642: segmen subtitle 200 kosong = FATAL, bukan subtitle kehilangan cue tapi COMPLETE. */

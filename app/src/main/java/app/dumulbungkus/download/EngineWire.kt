@@ -3,7 +3,6 @@ package app.dumulbungkus.download
 import app.dumulbungkus.core.HttpClients
 import okhttp3.Call
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -20,15 +19,14 @@ internal class EngineWire {
     val client: OkHttpClient = HttpClients.of(HttpClients.Preset.DOWNLOAD)
 
     /**
-     * v0.36.642 r2: badan segmen/trek HLS-DASH selalu HTTP/1.1. Pekerja paralel bisa berhenti
-     * membaca selagi menunggu anggaran memori (HlsBudget.growTo); di HTTP/2 semua stream berbagi
-     * satu window koneksi, jadi segmen yang ditahan bisa membuat segmen prioritas penulis ikut
-     * kelaparan sampai timeout. Playlist/kunci/VTT tetap [client] (sekuensial, tidak ditahan).
-     * Turunan newBuilder: interceptor RedirectGuard, timeout, dan redirect sama persis.
+     * Badan segmen/trek HLS-DASH. v0.36.642 r2 memaksanya HTTP/1.1 supaya stream paralel yang
+     * ditahan HlsBudget.growTo tidak berbagi window HTTP/2; v0.36.748 paksaan itu dicabut
+     * sebagai eksperimen karena CDN MissAV membalas 403 pada segmen sedangkan versi lama
+     * berklien default jalan. Risiko kelaparan window HTTP/2 kembali dan harus dibuktikan
+     * di HP sebelum bentuk permanennya dipilih. Turunan newBuilder: interceptor
+     * RedirectGuard, timeout, dan redirect sama persis.
      */
-    val segmentClient: OkHttpClient = client.newBuilder()
-        .protocols(listOf(Protocol.HTTP_1_1))
-        .build()
+    val segmentClient: OkHttpClient = client.newBuilder().build()
 
     val noRedirectClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)

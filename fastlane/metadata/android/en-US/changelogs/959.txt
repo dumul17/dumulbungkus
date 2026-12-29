@@ -1,0 +1,1 @@
+HLS segments are no longer forced to HTTP/1.1, restoring HTTP/2 negotiation like older versions.
