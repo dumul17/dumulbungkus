@@ -1,0 +1,1 @@
+Cancelling a folder download no longer deletes another link's .part file.

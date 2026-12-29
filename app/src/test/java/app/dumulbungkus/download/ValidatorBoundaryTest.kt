@@ -60,6 +60,7 @@ class ValidatorBoundaryTest {
         assertTrue("if (!ledger && verdict != PartIdentity.Verdict.SAME) return 0L" in src)
         // Batal-hapus penyamaran hanya menghapus .part milik link itu sendiri.
         assertTrue("if (!ledger && identityGet(name)?.link != linkKey) continue" in src)
+        assertTrue("tercatat != null && tercatat != linkKey" in src)
         // r2: part penyamaran berakhiran sendiri, tidak pernah menyentuh/menyisihkan
         // .part normal bernama sama (identitas persistennya bisa tertinggal menunjuk
         // byte penyamaran dan menyambungnya sebagai milik link normal).

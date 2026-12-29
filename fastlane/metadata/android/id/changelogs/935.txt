@@ -1,0 +1,1 @@
+Batal-hapus folder tidak lagi menghapus .part milik link lain.
