@@ -35,6 +35,8 @@ class Vault(
         class SavedNotDurable(val entry: VaultEntry) : EditResult()
         class Invalid(val reason: String) : EditResult()
         object Locked : EditResult()
+        /** Entri berubah sejak formulir dibuka; simpan ditolak supaya perubahan lain tidak tertimpa. */
+        object Stale : EditResult()
         object NotFound : EditResult()
         object WriteFailed : EditResult()
         /** Isi sesudah perubahan melewati batas berkas vault; tidak ada yang ditulis. */
@@ -323,9 +325,10 @@ class Vault(
     }
 
     @Synchronized
-    fun update(id: String, title: String, origin: String?, username: String, password: String, notes: String): EditResult {
+    fun update(id: String, title: String, origin: String?, username: String, password: String, notes: String, expectedUpdatedAt: Long?): EditResult {
         if (!ensureOpen()) return EditResult.Locked
         val old = list.firstOrNull { it.id == id } ?: return EditResult.NotFound
+        if (expectedUpdatedAt != null && old.updatedAt != expectedUpdatedAt) return EditResult.Stale
         val e = old.copy(title = title, origin = origin, username = username, password = password, notes = notes, updatedAt = now())
         e.problem()?.let { return EditResult.Invalid(it) }
         return when (persist(list.map { if (it.id == id) e else it })) {

@@ -68,6 +68,13 @@ class VaultTest {
         assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
     }
 
+    @Test fun updateBasiDitolakTanpaMengubahEntri() {
+        val v = bikin(); v.create(master)
+        val a = saved(tambah(v))
+        assertTrue(v.update(a.id, "Baru", a.origin, "u", "p", "", a.updatedAt - 1) is Vault.EditResult.Stale)
+        assertEquals(a.title, v.entries()!!.single().title)
+    }
+
     @Test fun fsyncFolderGagalAddDilaporkanBelumAwet() {
         val store = object : VaultStore(dir) {
             var gagalSync = false
@@ -165,7 +172,7 @@ class VaultTest {
         assertEquals(dinding, a.createdAt)
         assertEquals(dinding, a.updatedAt)
         dinding += 5_000
-        val b = saved(v.update(a.id, "Bank Baru", a.origin, "budi2", "rahasia-2", "cat"))
+        val b = saved(v.update(a.id, "Bank Baru", a.origin, "budi2", "rahasia-2", "cat", null))
         assertEquals(a.createdAt, b.createdAt)
         assertEquals(dinding, b.updatedAt)
         assertEquals(a.id, b.id)
@@ -173,7 +180,7 @@ class VaultTest {
         saved(v.delete(a.id))
         assertEquals(emptyList<VaultEntry>(), v.entries())
         assertTrue(v.delete(a.id) is Vault.EditResult.NotFound)
-        assertTrue(v.update(a.id, "x", null, "u", "p", "") is Vault.EditResult.NotFound)
+        assertTrue(v.update(a.id, "x", null, "u", "p", "", null) is Vault.EditResult.NotFound)
     }
 
     @Test fun idUnikDanBerbentukHeks() {
@@ -195,7 +202,7 @@ class VaultTest {
         assertEquals(emptyList<VaultEntry>(), v.entries())
         assertTrue(sebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
         val a = saved(tambah(v))
-        assertTrue(v.update(a.id, a.title, "http://x.example", "u", "p", "") is Vault.EditResult.Invalid)
+        assertTrue(v.update(a.id, a.title, "http://x.example", "u", "p", "", null) is Vault.EditResult.Invalid)
         assertEquals(listOf(a), v.entries())
     }
 
@@ -908,7 +915,7 @@ class VaultTest {
         val sebelum = File(dir, "vault.dvlt").readBytes()
         gagal.rusak = true
         assertTrue(tambah(v, judul = "Baru") is Vault.EditResult.WriteFailed)
-        assertTrue(v.update(a.id, "Ubah", a.origin, "u", "p", "") is Vault.EditResult.WriteFailed)
+        assertTrue(v.update(a.id, "Ubah", a.origin, "u", "p", "", null) is Vault.EditResult.WriteFailed)
         assertTrue(v.delete(a.id) is Vault.EditResult.WriteFailed)
         assertEquals(listOf(a), v.entries())
         assertTrue(sebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
@@ -958,7 +965,7 @@ class VaultTest {
         val a = saved(tambah(v))
         v.lock()
         assertTrue(tambah(v) is Vault.EditResult.Locked)
-        assertTrue(v.update(a.id, "x", null, "u", "p", "") is Vault.EditResult.Locked)
+        assertTrue(v.update(a.id, "x", null, "u", "p", "", null) is Vault.EditResult.Locked)
         assertTrue(v.delete(a.id) is Vault.EditResult.Locked)
         assertNull(v.entries())
     }

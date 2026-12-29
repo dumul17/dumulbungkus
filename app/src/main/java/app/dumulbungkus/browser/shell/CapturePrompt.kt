@@ -285,7 +285,7 @@ internal class CapturePrompt(
             val result = try {
                 when (cls) {
                     is CaptureClass.Update -> vault.update(
-                        cls.entry.id, cls.entry.title, origin, username, candidate.password, cls.entry.notes,
+                        cls.entry.id, cls.entry.title, origin, username, candidate.password, cls.entry.notes, cls.entry.updatedAt,
                     )
                     else -> vault.add(CaptureClassify.titleFor(origin), origin, username, candidate.password, "")
                 }

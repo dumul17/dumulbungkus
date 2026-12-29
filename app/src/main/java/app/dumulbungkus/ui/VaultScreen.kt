@@ -99,7 +99,7 @@ private sealed interface VaultPage {
     data object Settings : VaultPage
 
     data object Transfer : VaultPage
-    data class Entry(val id: String?) : VaultPage
+    data class Entry(val id: String?, val updatedAt: Long? = null) : VaultPage
 }
 
 private class Msg(val text: String, val ok: Boolean = false)
@@ -281,7 +281,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 if (p.id == null) {
                                     vault.add(f.title, f.origin, f.username, f.password, f.notes)
                                 } else {
-                                    vault.update(p.id, f.title, f.origin, f.username, f.password, f.notes)
+                                    vault.update(p.id, f.title, f.origin, f.username, f.password, f.notes, p.updatedAt)
                                 }
                             }
                             when (r) {
@@ -296,6 +296,10 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 }
                                 is Vault.EditResult.Invalid -> message = Msg(r.reason.replaceFirstChar { it.uppercase() })
                                 Vault.EditResult.Locked -> dropSession()
+                                Vault.EditResult.Stale -> {
+                                    reload() // daftar disegarkan, formulir tetap supaya ketikan tidak hilang
+                                    message = Msg(text(R.string.vault_entry_stale))
+                                }
                                 Vault.EditResult.NotFound -> {
                                     reload()
                                     page = VaultPage.Home
@@ -330,6 +334,11 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     message = Msg(text(R.string.vault_saved_not_durable))
                                 }
                                 Vault.EditResult.Locked -> dropSession()
+                                Vault.EditResult.Stale -> {
+                                    reload()
+                                    page = VaultPage.Home
+                                    message = Msg(text(R.string.vault_entry_stale))
+                                }
                                 Vault.EditResult.WriteFailed -> message = Msg(text(R.string.vault_err_write))
                                 Vault.EditResult.TooLarge -> message = Msg(text(R.string.vault_err_too_large))
                                 is Vault.EditResult.Invalid -> message = Msg(r.reason)
@@ -420,7 +429,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
                 },
                 onOpen = {
                     message = null
-                    page = VaultPage.Entry(it)
+                    page = VaultPage.Entry(it.id, it.updatedAt)
                 },
                 onSettings = {
                     message = null
@@ -578,7 +587,7 @@ private fun HomeScreen(
     query: String,
     onQuery: (String) -> Unit,
     onAdd: () -> Unit,
-    onOpen: (String) -> Unit,
+    onOpen: (VaultEntry) -> Unit,
     onSettings: () -> Unit,
     onLock: () -> Unit,
     onBack: () -> Unit,
@@ -611,7 +620,7 @@ private fun HomeScreen(
             Text(text = stringResource(R.string.vault_no_match), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                items(shown, key = { it.id }) { e -> EntryRow(e) { onOpen(e.id) } }
+                items(shown, key = { it.id }) { e -> EntryRow(e) { onOpen(e) } }
             }
         }
     }
