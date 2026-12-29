@@ -190,7 +190,7 @@ internal class AutoZipFlow(
                 prepare.stage(pid, R.string.prepare_stage_zip)
                 val fresh = withContext(Dispatchers.IO) {
                     try {
-                        val use = if (dir.findFile(name) == null) name else probe.uniqueZipName(dir, name)
+                        val use = if (dir.listFiles().none { it.name.equals(name, ignoreCase = true) }) name else probe.uniqueZipName(dir, name)
                         dir.createFile("application/zip", use)?.uri
                     } catch (_: Exception) {
                         null

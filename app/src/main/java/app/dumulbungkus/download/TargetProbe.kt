@@ -88,10 +88,12 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */
-    internal fun uniqueZipName(dir: DocumentFile, name: String): String =
-        FreeName.bebas(
+    internal fun uniqueZipName(dir: DocumentFile, name: String): String {
+        val used = dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
+        return FreeName.bebas(
             FreeName.kandidatStem(name.removeSuffix(".zip"), "zip", mulai = 1, termasukAsli = false),
-        ) { dir.findFile(it) != null }!!
+        ) { it.lowercase() in used }!!
+    }
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
     internal fun usableFolderName(tree: Uri): String? = usableDir(ctx, tree)?.let { it.name.orEmpty() }
@@ -288,7 +290,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
             if (d == null) return false
             dirId = d.docId
         }
-        val f = (children(dirId) ?: return null)[parts.last()] ?: return false
+        val f = cari(children(dirId) ?: return null, parts.last()) ?: return false
         return !f.isDir && f.size == size
     }
 
@@ -310,7 +312,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
     /** v0.36.126: ada file bernama [name] dengan ukuran jelas beda dari [size] ([NameClash.isConflict])? Null kalau isi folder tak terbaca. */
     fun clashes(name: String, size: Long): Boolean? {
         val (kids, last) = siblings(name) ?: return null
-        val f = kids[last] ?: return false
+        val f = cari(kids, last) ?: return false
         return NameClash.isConflict(!f.isDir, f.size, size)
     }
 
@@ -324,11 +326,14 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         return when (clash) {
             NameClash.SKIP -> {
                 val (kids, last) = siblings(name) ?: return null
-                kids[last]?.let { !it.isDir && it.size != 0L } ?: false
+                cari(kids, last)?.let { !it.isDir && it.size != 0L } ?: false
             }
             else -> false
         }
     }
+
+    private fun cari(kids: Map<String, Kid>, name: String): Kid? =
+        kids[name] ?: PartNames.cariNama(kids.entries.toList(), name) { it.key }?.value
 
     private fun children(docId: String): Map<String, Kid>? {
         if (cache.containsKey(docId)) return cache[docId]

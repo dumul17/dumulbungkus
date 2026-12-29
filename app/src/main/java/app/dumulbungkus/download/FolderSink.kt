@@ -101,6 +101,13 @@ class FolderSink(
         parent.findFile(seg)?.takeIf { it.isDirectory }
             ?: ZipNames.findDir(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
 
+    /** Berkas [name] di [dir] menurut [PartNames.cariNama]. Sisa .part milik sendiri tetap dicari persis. */
+    private fun child(dir: DocumentFile, name: String): DocumentFile? =
+        PartNames.cariNama(dir.listFiles().asList(), name) { it.name }
+
+    private fun usedLower(dir: DocumentFile): Set<String> =
+        dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
+
     /** Folder yang sudah ada untuk [parts] (tidak membuat baru), atau null. */
     private fun existingDir(parts: List<String>): DocumentFile? {
         var dir = root
@@ -125,7 +132,7 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
-        val f = dir.findFile(parts.last()) ?: return false
+        val f = child(dir, parts.last()) ?: return false
         return f.isFile && f.length() == size
     }
 
@@ -188,7 +195,7 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
-        val f = dir.findFile(parts.last()) ?: return false
+        val f = child(dir, parts.last()) ?: return false
         return NameClash.isConflict(f.isFile, f.length(), size)
     }
 
@@ -196,16 +203,15 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
-        val f = dir.findFile(parts.last()) ?: return false
+        val f = child(dir, parts.last()) ?: return false
         return f.isFile && f.length() > 0L
     }
 
     /** Nama `nama (2).ext`, `nama (3).ext`, ... yang belum dipakai (juga oleh `.part`). */
-    private fun freeNumbered(dir: DocumentFile, fileName: String): String =
-        FreeName.bebas(FreeName.kandidat(fileName, termasukAsli = false), maksCek = 998) { candidate ->
-            dir.findFile(candidate) != null ||
-                PartNames.reservedNames(candidate).any { dir.findFile(it) != null }
-        } ?: throw failure()
+    private fun freeNumbered(dir: DocumentFile, fileName: String): String {
+        val used = usedLower(dir)
+        return FreeName.bebas(FreeName.kandidat(fileName, termasukAsli = false), maksCek = 998) { PartNames.dipakai(it, used) } ?: throw failure()
+    }
 
     private fun idKey(name: String) = "$treeUri|$name"
 
@@ -307,14 +313,13 @@ class FolderSink(
     }
 
     /** Nama `.part` cadangan yang masih bebas: `05.mp4` jadi `05 (lama).mp4.part`, lalu `05 (lama 2).mp4.part`, dst. */
-    private fun asideName(dir: DocumentFile, fileName: String): String =
-        FreeName.bebas(
+    private fun asideName(dir: DocumentFile, fileName: String): String {
+        val used = usedLower(dir)
+        return FreeName.bebas(
             FreeName.kandidat(fileName, mulai = 1, termasukAsli = false, label = FreeName::labelLama),
             maksCek = 999,
-        ) { candidate ->
-            dir.findFile(candidate) != null ||
-                PartNames.reservedNames(candidate).any { dir.findFile(it) != null }
-        } ?: throw failure()
+        ) { PartNames.dipakai(it, used) } ?: throw failure()
+    }
 
     /** `.part` lama yang tidak boleh disambung: kosong = dibuang, ada isinya = diganti nama (tidak pernah dihapus). */
     private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
@@ -421,7 +426,16 @@ class FolderSink(
         val file: DocumentFile = if (existing != null && (resumeAt > 0L || reuse)) {
             existing // teruskan sisa yang ada / pakai ulang .part se-prefix (beginFresh)
         } else {
-            if (existing != null) setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
+            if (existing != null) {
+                setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
+            } else {
+                // v0.36.738: sisa bernama sama beda huruf disisihkan juga, identitasnya ikut pindah
+                val kembar = child(dir, partName)?.takeIf { it.isFile }
+                val daun = kembar?.name?.dropLast(suffix.length)
+                if (kembar != null && daun != null) {
+                    setAside(dir, kembar, daun, name.substring(0, name.lastIndexOf('/') + 1) + daun)
+                }
+            }
             dir.createFile("application/octet-stream", partName) ?: throw failure()
         }
         tags[name]?.let { identityPut(name, it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
@@ -480,7 +494,8 @@ class FolderSink(
         val dir = partDir ?: return null
         part = null
         val partActual = f.name ?: (finalName + suffix) // v0.36.666 (O1): tangkap sebelum rename
-        val old = dir.findFile(finalName)
+        val old = child(dir, finalName)
+        val oldName = old?.name ?: finalName
         var aside: DocumentFile? = null
         var target = finalName
         if (old != null) {
@@ -492,7 +507,7 @@ class FolderSink(
                 Log.i(TAG, "penyamaran, nama sudah dipakai, file baru: $curName -> $target")
             } else if (old.length() <= 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
-                SafFinal.removed(ctx, old.uri, dir.uri, finalName)
+                SafFinal.removed(ctx, old.uri, dir.uri, oldName)
             } else if (clash.keepsExisting()) {
                 // v0.36.124: yang lama tidak disentuh, yang baru memakai nama bebas. v0.36.151: juga untuk Lewati (bentrok yang muncul
                 // selama unduhan jalan; datanya sudah terunduh, jadi disimpan dengan nama bebas, bukan membuang atau mengganti nama yang lama)
@@ -503,7 +518,7 @@ class FolderSink(
                 val newName = asideName(dir, finalName)
                 if (!old.renameTo(newName)) throw failure()
                 aside = old
-                SafFinal.publish(ctx, old.uri, dir.uri, old.name ?: newName, null, finalName)
+                SafFinal.publish(ctx, old.uri, dir.uri, old.name ?: newName, null, oldName)
                 Log.i(TAG, "file lama disisihkan: $curName -> $newName")
             }
         }
@@ -511,13 +526,15 @@ class FolderSink(
         // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
         val actual = SafFinal.renamePart(f, target) ?: run {
             val asideNameBefore = aside?.name
-            if (aside?.renameTo(finalName) == true) {
-                SafFinal.publish(ctx, aside.uri, dir.uri, finalName, null, asideNameBefore)
+            if (aside?.renameTo(oldName) == true) {
+                SafFinal.publish(ctx, aside.uri, dir.uri, oldName, null, asideNameBefore)
             }
             throw failure()
         }
         if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
-        if (clash == NameClash.OVERWRITE && aside != null) {
+        // v0.36.738: penyedia selain penyimpanan bersama bisa membedakan huruf; di sana kembaran beda huruf tidak dibuang
+        val berkasSama = oldName == finalName || treeUri.authority == "com.android.externalstorage.documents"
+        if (clash == NameClash.OVERWRITE && aside != null && berkasSama) {
             val asideName = aside.name
             if (aside.delete()) SafFinal.removed(ctx, aside.uri, dir.uri, asideName)
             else Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")

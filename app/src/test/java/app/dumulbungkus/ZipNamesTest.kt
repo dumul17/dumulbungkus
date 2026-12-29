@@ -143,6 +143,13 @@ class ZipNamesTest {
         assertEquals(listOf("a:b.mp4", "a?b.mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = true))
     }
 
+    @Test fun rencanaFolderMembedakanNamaYangCumaBedaHuruf() {
+        val info = ShareInfo("s", listOf(f("A.mp4"), f("a.mp4")))
+        assertEquals(listOf("A.mp4", "a (2).mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = false))
+        // tujuan zip tidak berubah
+        assertEquals(listOf("A.mp4", "a.mp4"), ZipNames.planNames(info, keepFolders = false, reserveReport = true))
+    }
+
     @Test fun rencanaFolderMenyaringNamaFinalBentukSisa() {
         // v0.36.662: final x.ppart/x.part di folder diberi penanda, entri zip tetap
         val info = ShareInfo("s", listOf(f("x.ppart"), f("y.part"), f("z.mp4")))

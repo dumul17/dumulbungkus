@@ -74,7 +74,8 @@ object ZipNames {
         // v0.36.575 r2 (M13): tujuan folder (tanpa cadangan laporan) membedakan nama menurut bentuk yang mendarat di
         // penyedia: `a:b.mp4` dan `a?b.mp4` sama-sama `a_b.mp4`, jadi yang kedua harus dapat `(2)`, kalau tidak ia
         // dilewati atau menimpa yang pertama. Nama entri zip tidak berubah (zip lama tetap bisa dilanjutkan).
-        val key: (String) -> String = if (reserveReport) { n -> n } else { n -> safPath(n) }
+        // v0.36.738: folder juga tidak membedakan huruf: "A.mp4" dan "a.mp4" dalam satu share butuh dua nama
+        val key: (String) -> String = if (reserveReport) { n -> n } else { n -> safPath(n).lowercase() }
         info.all?.forEach { f -> if (f.path !in stable) stable[f.path] = unique(nameOf(f), used, key) }
         return info.files.distinctBy { it.path }.map { f -> stable[f.path] ?: unique(nameOf(f), used, key) }
     }

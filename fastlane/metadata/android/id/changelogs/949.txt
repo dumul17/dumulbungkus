@@ -1,0 +1,1 @@
+Nama file yang beda huruf besar/kecil saja kini dianggap sama saat menyimpan, jadi sisa unduhan dan file lama tidak tertimpa.

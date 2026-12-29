@@ -36,9 +36,8 @@ internal object SafFinal {
         // v0.36.662: nama final berbentuk sisa unduhan disaring dulu (satu
         // pintu PartNames), sama seperti rencana folder ZipNames.
         val name = PartNames.safeFinalLeaf(name)
-        return FreeName.bebas(FreeName.kandidat(name)) {
-            it in taken || PartNames.reservedNames(it).any { r -> r in taken }
-        }!!
+        val used = taken.mapTo(HashSet()) { it.lowercase() }
+        return FreeName.bebas(FreeName.kandidat(name)) { PartNames.dipakai(it, used) }!!
     }
 
     /** Rencana pengumuman murni: path scan (null = tidak aman/tidak bisa diturunkan) dan mime final. */

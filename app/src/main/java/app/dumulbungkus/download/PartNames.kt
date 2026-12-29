@@ -36,6 +36,16 @@ internal object PartNames {
     fun dipakai(leaf: String, usedLower: Set<String>): Boolean =
         leaf.lowercase() in usedLower || reservedNames(leaf).any { it.lowercase() in usedLower }
 
+    /**
+     * v0.36.738: satu pencari nama: persis dulu, lalu tanpa membedakan huruf besar-kecil (penyimpanan
+     * bersama Android menganggapnya berkas yang sama). Cadangan hanya kalau calonnya tunggal, seperti [ZipNames.findDir].
+     */
+    fun <T> cariNama(items: List<T>, name: String, namaDari: (T) -> String?): T? {
+        val bernama = items.map { it to namaDari(it) }
+        bernama.firstOrNull { it.second == name }?.let { return it.first }
+        return bernama.filter { it.second.equals(name, ignoreCase = true) }.singleOrNull()?.first
+    }
+
     fun isPart(name: String): Boolean =
         name.endsWith(PART, ignoreCase = true) || name.endsWith(PRIVATE_PART, ignoreCase = true)
 

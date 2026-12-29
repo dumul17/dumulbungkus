@@ -1,0 +1,1 @@
+File names differing only in letter case are now treated as the same when saving, so partials and existing files are not overwritten.

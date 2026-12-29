@@ -67,7 +67,7 @@ class ValidatorBoundaryTest {
         // byte penyamaran dan menyambungnya sebagai milik link normal).
         assertTrue("private val suffix = PartNames.suffix(private = !ledger)" in src)
         // Nama bebas/aside menghormati part semua jalur (normal, privat, warisan).
-        assertEquals(2, src.lines().count { "PartNames.reservedNames(candidate).any" in it })
+        assertEquals(2, src.lines().count { "PartNames.dipakai(it, used)" in it })
         // Semua akses part jalur sendiri lewat suffix dari PartNames.
         assertTrue("val partName = parts.last() + suffix" in src)
         assertEquals(emptyList<String>(), src.lines().filter { "parts.last() + PartNames.PART" in it })
