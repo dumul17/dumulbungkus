@@ -1,0 +1,1 @@
+Vault clipboard is cleaned as soon as the app is reopened after process death.

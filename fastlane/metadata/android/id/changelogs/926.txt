@@ -1,0 +1,1 @@
+Clipboard vault dibersihkan begitu app dibuka lagi sesudah proses mati.
