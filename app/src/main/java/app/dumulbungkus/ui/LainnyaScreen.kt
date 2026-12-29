@@ -155,6 +155,7 @@ fun LainnyaScreen(
             confirmButton = {
                 TextButton(onClick = {
                     History.clear(ctx)
+                    CatatanDebug.hapus() // v0.36.735: log debug ikut riwayat link
                     dataRev++
                     askLogout = null
                     GlassToast.makeText(ctx, R.string.data_history_cleared, Toast.LENGTH_SHORT).show()
@@ -257,7 +258,7 @@ fun LainnyaScreen(
                 },
             )
             LainnyaGaris()
-            LogDebugSection()
+            LogDebugSection(dataRev)
             LainnyaGaris()
             UpdateSection(checkingUpdate, onCheckUpdate)
         }
@@ -376,11 +377,11 @@ private fun TentangKaki() {
 
 /** v0.36.699: log debug aman-bagikan (ring buffer memori, kolom daftar putih). */
 @Composable
-private fun LogDebugSection() {
+private fun LogDebugSection(dataRev: Int) {
     val ctx = LocalContext.current
     var terbuka by rememberSaveable { mutableStateOf(false) }
     var rev by remember { mutableIntStateOf(0) }
-    val jumlah = remember(rev, terbuka) { CatatanDebug.jumlah() }
+    val jumlah = remember(dataRev, rev, terbuka) { CatatanDebug.jumlah() }
     LainnyaBaris(R.drawable.ic_bug_report, stringResource(R.string.log_debug_title), stringResource(R.string.log_debug_ringkas, jumlah), { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) {
         LainnyaPanah(terbuka)
     }
@@ -390,7 +391,7 @@ private fun LogDebugSection() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        val isi = remember(rev, terbuka) { CatatanDebug.teks() }
+        val isi = remember(dataRev, rev, terbuka) { CatatanDebug.teks() }
         if (isi.isNotEmpty()) {
             Text(
                 text = isi,

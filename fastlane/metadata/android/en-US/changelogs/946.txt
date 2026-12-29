@@ -1,0 +1,1 @@
+Clearing link history now also clears the debug log.

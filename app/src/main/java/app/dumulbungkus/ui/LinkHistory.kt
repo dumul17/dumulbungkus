@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.core.Sources
 import app.dumulbungkus.storage.History
 import app.dumulbungkus.R
@@ -82,6 +83,7 @@ internal fun HistoryDialog(onDismiss: () -> Unit, onPick: (String) -> Unit) {
                 TextButton(
                     onClick = {
                         History.clear(ctx)
+                        CatatanDebug.hapus() // v0.36.735: log debug ikut riwayat link
                         list = emptyList()
                         confirmClear = false
                     },

@@ -237,7 +237,7 @@
     <string name="data_clear_sessions">Bersihkan riwayat unduhan</string>
     <string name="data_clear_yes">Hapus</string>
     <string name="data_clear_history_title">Hapus riwayat link?</string>
-    <string name="data_clear_history_msg">Semua link di Riwayat dihapus. File yang sudah diunduh tidak terpengaruh.</string>
+    <string name="data_clear_history_msg">Semua link di Riwayat dan catatan debug dihapus. File yang sudah diunduh tidak terpengaruh.</string>
     <string name="data_clear_sessions_title">Bersihkan riwayat unduhan?</string>
     <string name="data_clear_sessions_msg">Riwayat unduhan dihapus, jadi Lanjutkan dari zip lama tidak lagi mengenali unduhan yang terputus, dan unduhan folder tidak bisa dilanjutkan dari riwayat. File zip, file di folder, dan sisa .part di penyimpanan tidak ikut terhapus.</string>
     <string name="data_sessions_list_title">Riwayat unduhan</string>
@@ -367,7 +367,7 @@
     <string name="history_empty">Belum ada riwayat. Link yang berhasil di-Cek akan muncul di sini.</string>
     <string name="history_meta">%1$d file · %2$s · %3$s</string>
     <string name="history_clear">Hapus semua</string>
-    <string name="history_clear_confirm">Hapus semua riwayat link?</string>
+    <string name="history_clear_confirm">Hapus semua riwayat link dan catatan debug?</string>
 
     <!-- v0.18.0: coba ulang file gagal -->
     <string name="btn_resume_zip">Lanjutkan dari zip lama…</string>
