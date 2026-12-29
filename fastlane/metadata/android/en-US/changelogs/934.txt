@@ -1,0 +1,1 @@
+Grab from the long-press panel now uses the origin page address, not the active tab.

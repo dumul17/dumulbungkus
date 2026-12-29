@@ -403,7 +403,8 @@ class SisaPenyamaranTest {
         val panel = AkarSumber.berkas("browser/shell/LinkPanel.kt").readText()
         // konteks ditangkap sebelum hitTest/async teks link, aksi memakai ctx beku
         assertTrue(posisi(panel, "val ctx = context()") < posisi(panel, "requestFocusNodeHref"))
-        assertTrue(panel.contains("{ grab(share, ctx) }"))
+        assertTrue(panel.contains("{ grab(share, ctx, asalUrl) }"))
+        assertTrue(AkarSumber.berkas("browser/sniff/SniffViews.kt").readText().contains("frozenPageUrl ?: pageUrl()"))
         assertTrue(panel.contains("{ openTab(url, ctx.incognito) }"))
         assertTrue(panel.contains("{ download(url, ctx, asalUrl) }"))
         assertTrue(posisi(panel, "val asalUrl = pageUrl()") < posisi(panel, "requestFocusNodeHref"))

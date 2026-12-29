@@ -26,7 +26,7 @@ internal class LinkPanel(
     private val web: () -> WebView,
     private val context: () -> TabContext,
     private val pageUrl: () -> String,
-    private val grab: (SourceRouter.Match, TabContext) -> Unit,
+    private val grab: (SourceRouter.Match, TabContext, String) -> Unit,
     private val openTab: (String, Boolean) -> Unit,
     private val openIncognito: (String) -> Unit,
     private val download: (String, TabContext, String) -> Unit,
@@ -93,7 +93,7 @@ internal class LinkPanel(
             labels.add(label)
             acts.add(act)
         }
-        if (share != null) add(activity.getString(R.string.br_link_grab_file, if (share.source.id == "direct") activity.getString(R.string.br_direct_link_label) else share.source.label)) { grab(share, ctx) }
+        if (share != null) add(activity.getString(R.string.br_link_grab_file, if (share.source.id == "direct") activity.getString(R.string.br_direct_link_label) else share.source.label)) { grab(share, ctx, asalUrl) }
         add(if (isImage) activity.getString(R.string.br_link_open_image_new_tab) else activity.getString(R.string.br_link_open_new_tab)) { openTab(url, ctx.incognito) }
         add(activity.getString(R.string.br_link_open_private_tab)) { openIncognito(url) }
         add(if (isImage) activity.getString(R.string.br_link_copy_image_address) else activity.getString(R.string.br_link_copy_url)) { copyText(url) }

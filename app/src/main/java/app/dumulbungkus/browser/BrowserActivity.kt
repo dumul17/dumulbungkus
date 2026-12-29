@@ -499,7 +499,7 @@ class BrowserActivity : AppCompatActivity() {
         web = { web },
         context = { tabContext() },
         pageUrl = { pageUrl },
-        grab = { m, ctx -> grabBanner.open(m, ctx) },
+        grab = { m, ctx, asal -> grabBanner.open(m, ctx, asal) },
         openTab = { url, incog -> tabOps.newTab(url, fromLink = true, incognito = incog) },
         openIncognito = { incognitoTabs.open(it) },
         download = { url, ctx, asal -> downloads.link(url, frozen = ctx, frozenPageUrl = asal) },

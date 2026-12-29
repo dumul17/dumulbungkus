@@ -197,7 +197,7 @@ internal class GrabBanner(
      * Oper link ke Beranda persis seperti menu Bagikan (ACTION_SEND, langsung Cek). Layar utama singleTask, jadi browser ini
      * ikut ditutup dan WebView-nya dititipkan hidup di [ParkedWeb.view]: kembali ke browser tanpa muat ulang.
      */
-    fun open(m: SourceRouter.Match? = grabMatch, frozen: TabContext? = null) {
+    fun open(m: SourceRouter.Match? = grabMatch, frozen: TabContext? = null, frozenPageUrl: String? = null) {
         if (m == null) return
         // v0.36.653: mode tab saat Grab diketuk ikut ke Beranda. Header link langsung dari penyamaran
         // hanya dititipkan di memori, sama seperti temuan media; Beranda tidak meminjam profil biasa.
@@ -213,7 +213,7 @@ internal class GrabBanner(
         if (sesiSama) {
             // v0.36.720: tab biasa juga menitipkan header, bukan cuma penyamaran;
             // ekspor butuh-login lewat spanduk tidak lagi gagal karena header kosong
-            SniffHeaders.put(activity.applicationContext, m.link, headersFor(m.link, pageUrl()), memoryOnly = privateGrab)
+            SniffHeaders.put(activity.applicationContext, m.link, headersFor(m.link, frozenPageUrl ?: pageUrl()), memoryOnly = privateGrab)
         }
         activity.startActivity(
             Intent().setClassName(activity, ActivityTargets.COMPOSE_HOST)
