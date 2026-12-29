@@ -421,6 +421,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_capture_unlock_btn">Open and save</string>
     <string name="br_capture_already_saved">Already saved in the vault, exactly the same.</string>
     <string name="br_capture_saved">Saved in the vault.</string>
+    <string name="br_capture_saved_not_durable">Saved, but it may not survive a sudden power loss. Open the entry in the vault and tap Save to be sure.</string>
     <string name="br_capture_locked_again">The vault locked again, the login was not saved.</string>
     <string name="br_capture_not_saved">Not saved: %1$s.</string>
     <string name="br_capture_save_fail">Could not save to the vault.</string>

@@ -296,13 +296,17 @@ internal class CapturePrompt(
                 if (!endFlow(gen)) return@post
                 if (activity.isFinishing || activity.isDestroyed) return@post
                 val text = when (result) {
-                    is Vault.EditResult.Saved, is Vault.EditResult.SavedNotDurable -> activity.getString(R.string.br_capture_saved)
+                    is Vault.EditResult.Saved -> activity.getString(R.string.br_capture_saved)
+                    is Vault.EditResult.SavedNotDurable -> activity.getString(R.string.br_capture_saved_not_durable)
+                    is Vault.EditResult.SavedMirrorFailed -> activity.getString(R.string.vault_mirror_failed)
                     is Vault.EditResult.Locked -> activity.getString(R.string.br_capture_locked_again)
                     is Vault.EditResult.Invalid -> activity.getString(R.string.br_capture_not_saved, result.reason)
                     is Vault.EditResult.TooLarge -> activity.getString(R.string.vault_err_too_large)
-                    else -> activity.getString(R.string.br_capture_save_fail)
+                    Vault.EditResult.Stale, Vault.EditResult.NotFound, Vault.EditResult.WriteFailed, null ->
+                        activity.getString(R.string.br_capture_save_fail)
                 }
-                BrowserToast.makeText(activity, text, Toast.LENGTH_SHORT).show()
+                val lama = result is Vault.EditResult.SavedNotDurable || result is Vault.EditResult.SavedMirrorFailed
+                BrowserToast.makeText(activity, text, if (lama) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
             }
         }
     }

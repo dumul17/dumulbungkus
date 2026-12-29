@@ -285,9 +285,14 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                 }
                             }
                             when (r) {
-                                is Vault.EditResult.Saved, is Vault.EditResult.SavedMirrorFailed -> {
+                                is Vault.EditResult.Saved -> {
                                     reload()
                                     page = VaultPage.Home
+                                }
+                                is Vault.EditResult.SavedMirrorFailed -> {
+                                    reload()
+                                    page = VaultPage.Home
+                                    message = Msg(text(R.string.vault_mirror_failed))
                                 }
                                 is Vault.EditResult.SavedNotDurable -> {
                                     reload()

@@ -34,6 +34,21 @@ class VaultUiBoundaryTest {
         assertFalse(tag, "intent-filter" in tag)
     }
 
+    /** String br_capture_saved_not_durable menyuruh tekan Simpan tanpa mengubah apa pun: jalur itu tidak boleh disaring. */
+    @Test fun simpanTanpaUbahTetapSampaiKeVault() {
+        val k = kode("VaultScreen.kt").replace(Regex("\\s+"), " ")
+        assertTrue("tombol Simpan berubah",
+            ("MessageText(message) Button( onClick = { when (val r = VaultForm.validate(title, origin, username, password, notes)) { " +
+            "is VaultForm.Result.Bad -> bad = r is VaultForm.Result.Ok -> onSave(r.fields) } }, enabled = !busy, " +
+            "modifier = Modifier.fillMaxWidth(), ) { Text(stringResource(R.string.vault_save)) }") in k)
+        assertTrue("jalur onSave berubah",
+            ("onSave = { f -> scope.launch { busy = true message = null try { val r = withContext(Dispatchers.IO) { " +
+            "if (p.id == null) { vault.add(f.title, f.origin, f.username, f.password, f.notes) } else { " +
+            "vault.update(p.id, f.title, f.origin, f.username, f.password, f.notes, p.updatedAt) } } when (r) {") in k)
+        assertTrue("busy layar entri berubah",
+            "existing = p.id?.let { id -> entries.firstOrNull { it.id == id } }, busy = busy," in k)
+    }
+
     @Test fun flagSecureDipasangSebelumKonten() {
         val k = kode("VaultActivity.kt")
         val secure = k.indexOf("FLAG_SECURE")

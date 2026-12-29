@@ -317,7 +317,8 @@ class Vault(
         val e = VaultEntry(newId(), title, origin, username, password, notes, t, t)
         e.problem()?.let { return EditResult.Invalid(it) }
         return when (persist(list + e)) {
-            PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+            PersistResult.Saved -> EditResult.Saved(e)
+            PersistResult.SavedMirrorFailed -> EditResult.SavedMirrorFailed(e)
             PersistResult.SavedNotDurable -> EditResult.SavedNotDurable(e)
             PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed
@@ -331,8 +332,9 @@ class Vault(
         if (expectedUpdatedAt != null && old.updatedAt != expectedUpdatedAt) return EditResult.Stale
         val e = old.copy(title = title, origin = origin, username = username, password = password, notes = notes, updatedAt = now())
         e.problem()?.let { return EditResult.Invalid(it) }
-        return when (persist(list.map { if (it.id == id) e else it })) {
-            PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+        return when (persist(list.map { if (it.id == id) e else it }, mirror = true)) { // v0.36.746: edit = diganti, .bak ikut baru
+            PersistResult.Saved -> EditResult.Saved(e)
+            PersistResult.SavedMirrorFailed -> EditResult.SavedMirrorFailed(e)
             PersistResult.SavedNotDurable -> EditResult.SavedNotDurable(e)
             PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed

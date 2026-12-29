@@ -655,6 +655,51 @@ class VaultTest {
         assertEquals(listOf("Dua"), v3.entries()!!.map { it.title })
     }
 
+    @Test fun editDicerminkanKeCadangan() {
+        val v = bikin(); v.create(master)
+        val a = saved(tambah(v, pass = "lama-bocor"))
+        saved(v.update(a.id, a.title, a.origin, a.username, "baru-aman", "", null))
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        val v2 = bikin()
+        assertEquals(Vault.UnlockResult.Unlocked, v2.unlock(master))
+        assertEquals("baru-aman", v2.entries()!!.single().password)
+    }
+
+    @Test fun editGagalCerminDilaporkan() {
+        val store = object : VaultStore(dir) {
+            var gagalCermin = false
+            override fun writeBackup(bytes: ByteArray) {
+                if (gagalCermin) throw IOException("disk penuh")
+                super.writeBackup(bytes)
+            }
+        }
+        val v = bikin(store); v.create(master)
+        val a = saved(tambah(v))
+        store.gagalCermin = true
+        assertTrue(v.update(a.id, a.title, a.origin, a.username, "baru", "", null) is Vault.EditResult.SavedMirrorFailed)
+        File(dir, "vault.dvlt").writeBytes(ByteArray(40) { 7 })
+        assertEquals(Vault.UnlockResult.Corrupt, bikin().unlock(master))
+    }
+
+    @Test fun simpanUlangTanpaUbahMembuktikanAwet() {
+        val store = object : VaultStore(dir) {
+            var gagalSync = false
+            override fun syncDir(): Boolean = if (gagalSync) false else super.syncDir()
+        }
+        val v = bikin(store); v.create(master)
+        store.gagalSync = true
+        val a = (tambah(v) as Vault.EditResult.SavedNotDurable).entry
+        val utama = File(dir, "vault.dvlt")
+        val sebelum = utama.readBytes()
+        assertTrue(v.update(a.id, a.title, a.origin, a.username, a.password, a.notes, a.updatedAt) is Vault.EditResult.WriteFailed)
+        assertTrue(sebelum.contentEquals(utama.readBytes()))
+        store.gagalSync = false
+        saved(v.update(a.id, a.title, a.origin, a.username, a.password, a.notes, a.updatedAt))
+        assertFalse(sebelum.contentEquals(utama.readBytes()))
+        assertTrue(utama.readBytes().contentEquals(File(dir, "vault.dvlt.bak").readBytes()))
+        assertFalse(File(dir, "vault.dvlt.bak-pending").exists())
+    }
+
     @Test fun penandaGagalDitulisMembatalkanHapus() {
         // v0.36.633: tanpa penanda tidak boleh ada keadaan "utama baru, .bak lama dipercaya"
         val store = object : VaultStore(dir) {

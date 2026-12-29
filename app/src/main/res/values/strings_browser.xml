@@ -421,6 +421,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_capture_unlock_btn">Buka dan simpan</string>
     <string name="br_capture_already_saved">Sudah tersimpan sama persis di brankas.</string>
     <string name="br_capture_saved">Tersimpan di brankas.</string>
+    <string name="br_capture_saved_not_durable">Tersimpan, tapi belum terbukti awet kalau HP mati mendadak. Buka entrinya di Brankas lalu tekan Simpan untuk memastikan.</string>
     <string name="br_capture_locked_again">Brankas terkunci lagi, login tidak disimpan.</string>
     <string name="br_capture_not_saved">Tidak disimpan: %1$s.</string>
     <string name="br_capture_save_fail">Gagal menyimpan ke brankas.</string>
