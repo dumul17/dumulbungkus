@@ -191,7 +191,7 @@ internal class AutoZipFlow(
                 val fresh = withContext(Dispatchers.IO) {
                     try {
                         val use = probe.freeZipName(dir, name)
-                        dir.createFile("application/zip", use)?.uri
+                        dir.createFile("application/zip", use)?.uri?.takeIf { SafFinal.terbuktiKosongUri(ctx, it) }
                     } catch (_: Exception) {
                         null
                     }
@@ -244,14 +244,14 @@ internal class AutoZipFlow(
             if (probe.isCompleteZip(usable.uri, plan)) {
                 AutoZip.Complete(plan.size)
             } else {
-                dir.createFile("application/zip", probe.freeZipName(dir, retryZipName(usable.uri)))
+                dir.createFile("application/zip", probe.freeZipName(dir, retryZipName(usable.uri)))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
                     ?.let { AutoZip.Ready(it.uri, old = usable.uri, finalName = usable.name) } ?: AutoZip.Failed
             }
         } else if (m.candidates.isEmpty()) {
-            dir.createFile("application/zip", name)?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
+            dir.createFile("application/zip", name)?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
         } else {
             // nama sudah dipakai tapi link beda, tidak dikenal, atau struktur foldernya beda: zip lama tidak disentuh
-            dir.createFile("application/zip", probe.uniqueZipName(dir, name))
+            dir.createFile("application/zip", probe.uniqueZipName(dir, name))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
                 ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
         }
     } catch (_: Exception) {

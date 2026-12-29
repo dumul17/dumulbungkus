@@ -131,6 +131,7 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
         error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)),
         reason = ctx.getString(R.string.berkas_remux_no_target),
     )
+    if (!SafFinal.terbuktiKosongUri(ctx, dst)) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)), reason = ctx.getString(R.string.berkas_remux_no_target))
     val dropDst = {
         try {
             DocumentsContract.deleteDocument(ctx.contentResolver, dst)
@@ -169,6 +170,7 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     } catch (ex: Exception) {
         null
     } ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ctx.getString(R.string.berkas_remux_no_target)))
+    if (!SafFinal.terbuktiKosongUri(ctx, dst)) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ctx.getString(R.string.berkas_remux_no_target)))
     val dropDst = {
         try {
             DocumentsContract.deleteDocument(ctx.contentResolver, dst)

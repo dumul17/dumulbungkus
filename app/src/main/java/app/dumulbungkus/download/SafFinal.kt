@@ -6,6 +6,7 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.FreeName
@@ -35,6 +36,10 @@ internal object SafFinal {
     }.getOrNull()
 
     internal fun terbuktiKosong(query: () -> Cursor?) = discardableEmpty(ukuranPasti(query))
+
+    // v0.36.745: berkas baru hanya ditulis bila terbukti kosong
+    internal fun terbuktiKosongUri(ctx: Context, uri: Uri): Boolean =
+        terbuktiKosong { ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null) }
 
     /** Ukuran sesudah stream ditutup: beda dari yang ditulis = belum utuh; tidak terbaca tidak dijadikan bukti gagal. */
     internal fun writtenSizeOk(expected: Long, actual: Long?): Boolean = actual == null || actual == expected

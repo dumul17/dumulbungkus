@@ -97,6 +97,37 @@ class SisaPenyamaranTest {
         assertTrue(terbaca <= 128 * 1024)
     }
 
+    @Test fun pintu745TerbuktiKosong() {
+        fun bersih(s: String) = s
+            .replace(Regex("""(?ms)^\s*/\*.*?\*/"""), "")
+            .replace(Regex("""(?m)^\s*//.*$"""), "")
+        val clip = bersih(AkarSumber.berkas("ui/BerkasClip.kt").readText())
+        assertTrue(clip.contains("if (!SafFinal.terbuktiKosongUri(ctx, dst)) return null"))
+        assertTrue(clip.contains("if (isi == null || isi.isNotEmpty()) return null"))
+        val convert = bersih(AkarSumber.berkas("ui/BerkasConvert.kt").readText())
+        assertEquals(2, Regex("""terbuktiKosongUri""").findAll(convert).count())
+        val zip = bersih(AkarSumber.berkas("download/AutoZipFlow.kt").readText())
+        assertEquals(4, Regex("""terbuktiKosongUri""").findAll(zip).count())
+        fun jaga(src: String, dari: String, cek: String, vararg bahaya: String) {
+            val a = src.indexOf(dari)
+            assertTrue("pintu hilang: $dari", a >= 0)
+            val c = src.indexOf(cek, a)
+            for (b in bahaya) {
+                assertTrue("cek harus sebelum $b", c >= 0 && src.indexOf(b, a) > c)
+            }
+        }
+        val kosong = "if (!SafFinal.terbuktiKosongUri(ctx, dst)) return"
+        jaga(clip, "createDocument(r, destParent, mime, dirName)",
+            "if (isi == null || isi.isNotEmpty()) return null",
+            "try {", "copyManual(ctx, tree, k.docId")
+        jaga(clip, "createDocument(r, destParent, \"application/octet-stream\"",
+            kosong, "try {", "openOutputStream(")
+        jaga(convert, "fun remuxEntry(", kosong, "deleteDocument(", "TsRemux.remux(")
+        jaga(convert, "fun audioEntry(", kosong, "deleteDocument(", "AudioExtract.extract(")
+        assertEquals(2, Regex("""createDocument\(""").findAll(clip).count())
+        assertEquals(2, Regex("""createDocument\(""").findAll(convert).count())
+    }
+
     @Test fun hanyaNolTerbuktiYangBolehDitulis() {
         assertTrue("isi 0 harus boleh", kosong(true, 0L))
         assertFalse("query melempar", SafFinal.terbuktiKosong { throw SecurityException() })

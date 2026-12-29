@@ -140,6 +140,8 @@ private fun copyManual(
     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
         val dirName = freePasteName(name, usedNames(ctx, destParent))
         val dir = DocumentsContract.createDocument(r, destParent, mime, dirName) ?: return null
+        val isi = listDir(ctx, tree, DocumentsContract.getDocumentId(dir))
+        if (isi == null || isi.isNotEmpty()) return null // folder lama: jangan tulis, jangan hapus
         var ok = false
         val mine = ArrayList<SafFinal.Pending>()
         try {
@@ -165,6 +167,7 @@ private fun copyManual(
     val srcSize = documentSize(ctx, src)
     val finalName = freePasteName(name, usedNames(ctx, destParent))
     val dst = DocumentsContract.createDocument(r, destParent, "application/octet-stream", SafFinal.partName(finalName)) ?: return null
+    if (!SafFinal.terbuktiKosongUri(ctx, dst)) return null // bukan terbukti kosong: jangan tulis, jangan hapus
     var done: Uri? = null
     try {
         val input = r.openInputStream(src)
