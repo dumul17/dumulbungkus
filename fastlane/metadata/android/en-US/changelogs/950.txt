@@ -1,0 +1,1 @@
+Case-sensitive save folders no longer treat names differing in letter case as one file. Auto zip now recognizes older zips regardless of case and no longer overwrites an existing merged zip.

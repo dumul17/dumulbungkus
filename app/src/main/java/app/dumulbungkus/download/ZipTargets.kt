@@ -24,13 +24,24 @@ object ZipTargets {
         val structureDiffers: Boolean get() = usable == null && linked.isNotEmpty()
     }
 
-    fun candidates(dir: DocumentFile, name: String): List<DocumentFile> {
-        val numbered = Regex("^" + Regex.escape(name.removeSuffix(".zip")) + " \\((\\d+)\\)\\.zip$")
-        return dir.listFiles()
-            .filter { it.isFile && (it.name == name || numbered.matches(it.name.orEmpty())) }
-            .sortedBy {
-                if (it.name == name) 0 else numbered.find(it.name.orEmpty())?.groupValues?.get(1)?.toIntOrNull() ?: Int.MAX_VALUE
-            }
+    fun candidates(dir: DocumentFile, name: String): List<DocumentFile> =
+        urutKandidat(dir.listFiles().filter { it.isFile }, name) { it.name }
+
+    /**
+     * v0.36.739: "x.zip" dan "x (n).zip" dikenali tanpa membedakan huruf. Urutan: nomor naik (nama asli = 0), pada nomor
+     * yang sama yang hurufnya persis dulu. Longgar di semua penyedia aman di sini: kandidat baru dipakai ulang kalau
+     * catatan unduhan menunjuk uri-nya dengan link yang sama ([match]); selain itu hanya membuat nama baru dinomori.
+     */
+    internal fun <T> urutKandidat(items: List<T>, name: String, namaDari: (T) -> String?): List<T> {
+        val stem = name.removeSuffix(".zip")
+        val numbered = Regex("^" + Regex.escape(stem) + " \\((\\d+)\\)\\.zip$", RegexOption.IGNORE_CASE)
+        fun nomor(n: String): Int? =
+            if (n.equals(name, ignoreCase = true)) 0
+            else numbered.find(n)?.let { it.groupValues[1].toIntOrNull() ?: Int.MAX_VALUE }
+        return items.mapNotNull { item ->
+            val n = namaDari(item).orEmpty()
+            nomor(n)?.let { Triple(item, it, if (n.startsWith(stem)) 0 else 1) }
+        }.sortedWith(compareBy({ it.second }, { it.third })).map { it.first }
     }
 
     /** [sessions]: catatan zip (bukan folder). [isZip]: berkas itu zip yang terbaca (urusan pemanggil, beda cara bacanya). */

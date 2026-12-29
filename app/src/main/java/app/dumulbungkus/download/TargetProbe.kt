@@ -95,6 +95,10 @@ internal class TargetProbe(private val ctx: Context) {
         ) { it.lowercase() in used }!!
     }
 
+    /** [name] apa adanya kalau belum dipakai di [dir] (beda huruf dianggap dipakai), selain itu [uniqueZipName]. */
+    internal fun freeZipName(dir: DocumentFile, name: String): String =
+        if (dir.listFiles().none { it.name.equals(name, ignoreCase = true) }) name else uniqueZipName(dir, name)
+
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
     internal fun usableFolderName(tree: Uri): String? = usableDir(ctx, tree)?.let { it.name.orEmpty() }
 
@@ -333,7 +337,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
     }
 
     private fun cari(kids: Map<String, Kid>, name: String): Kid? =
-        kids[name] ?: PartNames.cariNama(kids.entries.toList(), name) { it.key }?.value
+        kids[name] ?: PartNames.cariBerkas(kids.entries.toList(), name, tree.authority) { it.key }?.value
 
     private fun children(docId: String): Map<String, Kid>? {
         if (cache.containsKey(docId)) return cache[docId]

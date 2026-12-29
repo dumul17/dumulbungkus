@@ -1,0 +1,1 @@
+Folder simpan yang membedakan huruf tidak lagi menganggap berkas beda huruf sebagai berkas yang sama. Zip otomatis kini mengenali zip lama walau beda huruf dan tidak menimpa zip gabungan yang sudah ada.

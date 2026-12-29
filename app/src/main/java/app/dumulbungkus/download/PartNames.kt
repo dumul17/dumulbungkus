@@ -46,6 +46,17 @@ internal object PartNames {
         return bernama.filter { it.second.equals(name, ignoreCase = true) }.singleOrNull()?.first
     }
 
+    /** Satu-satunya penyedia yang pasti tidak membedakan huruf besar-kecil. */
+    private const val PENYIMPANAN_BERSAMA = "com.android.externalstorage.documents"
+
+    /**
+     * v0.36.739: pintu untuk mencari berkas MILIK ORANG (dinyatakan sudah ada, diganti nama, dibuang). Longgar beda
+     * huruf hanya di penyimpanan bersama; penyedia lain bisa menyimpan `Video.mp4` dan `video.mp4` sebagai dua berkas,
+     * jadi di sana harus persis. [authority] wajib supaya pemanggil baru tidak bisa melupakannya.
+     */
+    fun <T> cariBerkas(items: List<T>, name: String, authority: String?, namaDari: (T) -> String?): T? =
+        if (authority == PENYIMPANAN_BERSAMA) cariNama(items, name, namaDari) else items.firstOrNull { namaDari(it) == name }
+
     fun isPart(name: String): Boolean =
         name.endsWith(PART, ignoreCase = true) || name.endsWith(PRIVATE_PART, ignoreCase = true)
 

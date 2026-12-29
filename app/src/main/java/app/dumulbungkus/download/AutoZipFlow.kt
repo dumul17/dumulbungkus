@@ -190,7 +190,7 @@ internal class AutoZipFlow(
                 prepare.stage(pid, R.string.prepare_stage_zip)
                 val fresh = withContext(Dispatchers.IO) {
                     try {
-                        val use = if (dir.listFiles().none { it.name.equals(name, ignoreCase = true) }) name else probe.uniqueZipName(dir, name)
+                        val use = probe.freeZipName(dir, name)
                         dir.createFile("application/zip", use)?.uri
                     } catch (_: Exception) {
                         null
@@ -244,7 +244,7 @@ internal class AutoZipFlow(
             if (probe.isCompleteZip(usable.uri, plan)) {
                 AutoZip.Complete(plan.size)
             } else {
-                dir.createFile("application/zip", retryZipName(usable.uri))
+                dir.createFile("application/zip", probe.freeZipName(dir, retryZipName(usable.uri)))
                     ?.let { AutoZip.Ready(it.uri, old = usable.uri, finalName = usable.name) } ?: AutoZip.Failed
             }
         } else if (m.candidates.isEmpty()) {

@@ -101,9 +101,9 @@ class FolderSink(
         parent.findFile(seg)?.takeIf { it.isDirectory }
             ?: ZipNames.findDir(parent.listFiles().associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
 
-    /** Berkas [name] di [dir] menurut [PartNames.cariNama]. Sisa .part milik sendiri tetap dicari persis. */
+    /** Berkas [name] di [dir] menurut [PartNames.cariBerkas]: beda huruf dianggap sama hanya di penyimpanan bersama. */
     private fun child(dir: DocumentFile, name: String): DocumentFile? =
-        PartNames.cariNama(dir.listFiles().asList(), name) { it.name }
+        PartNames.cariBerkas(dir.listFiles().asList(), name, treeUri.authority) { it.name }
 
     private fun usedLower(dir: DocumentFile): Set<String> =
         dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
@@ -430,7 +430,8 @@ class FolderSink(
                 setAside(dir, existing, parts.last(), name) // mulai dari awal: sisa lama disisihkan, bukan dihapus
             } else {
                 // v0.36.738: sisa bernama sama beda huruf disisihkan juga, identitasnya ikut pindah
-                val kembar = child(dir, partName)?.takeIf { it.isFile }
+                // sengaja longgar di semua penyedia: kembaran hanya disisihkan, sebelum createFile + truncate
+                val kembar = PartNames.cariNama(dir.listFiles().asList(), partName) { it.name }?.takeIf { it.isFile }
                 val daun = kembar?.name?.dropLast(suffix.length)
                 if (kembar != null && daun != null) {
                     setAside(dir, kembar, daun, name.substring(0, name.lastIndexOf('/') + 1) + daun)
@@ -532,9 +533,8 @@ class FolderSink(
             throw failure()
         }
         if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
-        // v0.36.738: penyedia selain penyimpanan bersama bisa membedakan huruf; di sana kembaran beda huruf tidak dibuang
-        val berkasSama = oldName == finalName || treeUri.authority == "com.android.externalstorage.documents"
-        if (clash == NameClash.OVERWRITE && aside != null && berkasSama) {
+        // [old] datang dari [child], jadi kembaran beda huruf di penyedia peka-huruf tidak pernah sampai ke sini
+        if (clash == NameClash.OVERWRITE && aside != null) {
             val asideName = aside.name
             if (aside.delete()) SafFinal.removed(ctx, aside.uri, dir.uri, asideName)
             else Log.w(TAG, "file lama tidak bisa dihapus setelah ditimpa, dibiarkan sebagai ${aside.name}")
