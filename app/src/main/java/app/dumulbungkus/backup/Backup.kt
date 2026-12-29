@@ -139,14 +139,18 @@ object Backup {
         require(o.optString("app") == APP) { "bukan berkas cadangan Bungkus" }
         require(o.optInt("schema") in 1..SCHEMA) { "versi berkas cadangan tidak dikenal" }
         val hist = o.optJSONArray("history") ?: JSONArray()
+        // v0.36.707: hitungan riwayat hanya entri yang benar-benar diterima mergeRaw (objek ber-link)
+        val histValid = (0 until hist.length()).count { !hist.optJSONObject(it)?.optString("link").isNullOrEmpty() }
         val login = o.optJSONObject("login")
         val tera = login?.optJSONObject("terabox")
         val cookie = tera?.optString("cookie")
+        // v0.36.707: cadangan kosong (tanpa pengaturan, riwayat, dan login) ditolak, bukan diterapkan senyap
+        require((o.optJSONObject("settings")?.length() ?: 0) > 0 || histValid > 0 || !cookie.isNullOrEmpty()) { "berkas cadangan kosong" }
         // v0.36.647: field google di cadangan lama sengaja diabaikan; token OAuth tidak dipasang lagi.
         return Payload(
             settings = o.optJSONObject("settings") ?: JSONObject(),
             historyJson = hist.toString(),
-            historyCount = hist.length(),
+            historyCount = histValid,
             teraCookie = if (allowLogin) cookie else null,
             teraSnap = if (allowLogin) tera?.optString("snap") else null,
             loginDropped = !allowLogin && !cookie.isNullOrEmpty(),

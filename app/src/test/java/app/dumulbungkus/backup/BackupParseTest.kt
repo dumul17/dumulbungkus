@@ -9,7 +9,7 @@ import org.junit.Test
 /** v0.36.693: login hanya diterima dari cadangan terenkripsi; berkas polos tidak menanam sesi TeraBox. */
 class BackupParseTest {
     private fun berkas(login: String) =
-        """{"app":"dumulbungkus-backup","schema":1,"settings":{"wifi_only":true},"history":[1,2]$login}"""
+        """{"app":"dumulbungkus-backup","schema":1,"settings":{"wifi_only":true},"history":[{"link":"a"},{"link":"b"},{},1]$login}"""
 
     private val denganLogin = berkas(""","login":{"terabox":{"cookie":"sesi=abc","snap":"snap"}}""")
 
@@ -35,6 +35,11 @@ class BackupParseTest {
         assertFalse(p.loginDropped)
         val kosong = Backup.parse(berkas(""","login":{"terabox":{"cookie":"","snap":""}}"""), allowLogin = false)
         assertFalse(kosong.loginDropped)
+    }
+
+    @Test fun cadanganKosongDitolak() {
+        val kosong = """{"app":"dumulbungkus-backup","schema":1,"settings":{},"history":[]}"""
+        assertTrue(runCatching { Backup.parse(kosong, allowLogin = false) }.isFailure)
     }
 
     @Test fun pemanggilMemilihAllowLoginSesuaiJalurnya() {

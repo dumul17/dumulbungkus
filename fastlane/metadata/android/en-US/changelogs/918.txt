@@ -1,0 +1,1 @@
+Backup import no longer applies while downloads run; history count and empty backups fixed.

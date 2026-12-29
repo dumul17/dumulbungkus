@@ -272,7 +272,10 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
             title = { Text(stringResource(R.string.backup_import_title)) },
             text = { Text(stringResource(R.string.backup_import_msg, parts.joinToString("\n") { "\u2022 $it" })) },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !busy, onClick = {
+                    // v0.36.707: dialog bisa hidup lebih lama dari keadaan busy saat berkas dipilih;
+                    // unduhan yang mulai sesudahnya tidak boleh ditimpa login/pengaturan impor
+                    if (busy) return@TextButton
                     Backup.apply(ctx, p)
                     pending = null
                     onApplied()

@@ -1,0 +1,1 @@
+Impor cadangan tidak lagi menimpa saat unduhan berjalan, hitungan riwayat dan cadangan kosong diluruskan.
