@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.content.Context
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.Log
@@ -12,6 +13,7 @@ import app.dumulbungkus.core.Sources
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.io.OutputStream
 
 /**
@@ -325,10 +327,16 @@ class FolderSink(
         ) { PartNames.dipakai(it, used) } ?: throw failure()
     }
 
+    // v0.36.744: ukuran terbukti; gagal baca = null, bukan 0
+    private fun ukuran(f: DocumentFile): Long? = SafFinal.ukuranPasti {
+        ctx.contentResolver.query(f.uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+    }
+
     /** `.part` lama yang tidak boleh disambung: kosong = dibuang, ada isinya = diganti nama (tidak pernah dihapus). */
     private fun setAside(dir: DocumentFile, existing: DocumentFile, fileName: String, fullName: String) {
         val oldPartName = existing.name ?: (fileName + suffix)
-        if (existing.length() <= 0L) {
+        // v0.36.744: hanya terbukti kosong yang dibuang; ukuran tak terbaca = sisihkan
+        if (ukuran(existing) == 0L) {
             if (existing.delete()) SafFinal.removed(ctx, existing.uri, dir.uri, oldPartName)
             identityRemove(fullName)
             return
@@ -379,38 +387,14 @@ class FolderSink(
         val existing = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
         // r2: .part lebih panjang dari hasil gabungan tidak dipakai ulang (ekornya isi lama
         // yang akan terpotong hilang); disisihkan jadi (lama) lewat jalur biasa.
-        val reuse = existing != null && !legacyQuarantined(name) && reusePart(existing.length(), whole.size) &&
-            (existing.length() == 0L || prefixMatches(existing, whole))
+        val len = existing?.let { ukuran(it) }
+        val reuse = existing != null && len != null && !legacyQuarantined(name) && reusePart(len, whole.size) &&
+            (len == 0L || prefixMatches(existing, whole, len))
         beginInternal(name, 0L, reuse)
     }
 
-    private fun prefixMatches(f: DocumentFile, whole: ByteArray): Boolean = try {
-        // v0.36.640 r2: verifikasi isi sisa VTT persis sepanjang .part saat dicek; lebih panjang
-        // dari hasil gabungan atau terbaca lebih pendek/0 byte = bukan prefix terbukti.
-        val len = f.length()
-        if (len < 0L || len > whole.size.toLong()) return false
-        val input = ctx.contentResolver.openInputStream(f.uri) ?: return false
-        input.use {
-            val buf = ByteArray(64 * 1024)
-            var at = 0
-            var left = len
-            var same = true
-            while (same && left > 0L) {
-                val n = minOf(left, buf.size.toLong()).toInt()
-                var got = 0
-                while (got < n) {
-                    val r = it.read(buf, got, n - got)
-                    if (r <= 0) { same = false; break }
-                    got += r
-                }
-                if (same) for (k in 0 until n) if (buf[k] != whole[at + k]) { same = false; break }
-                at += n; left -= n
-            }
-            same
-        }
-    } catch (_: Exception) {
-        false
-    }
+    private fun prefixMatches(f: DocumentFile, whole: ByteArray, len: Long): Boolean =
+        prefixSama({ ctx.contentResolver.openInputStream(f.uri) }, len, whole)
 
     override fun begin(name: String, resumeAt: Long) = beginInternal(name, resumeAt, reuse = false)
 
@@ -442,8 +426,8 @@ class FolderSink(
                 }
             }
             val baru = dir.createFile("application/octet-stream", partName) ?: throw failure()
-            // berkas "baru" yang sudah berisi = penyedia mengembalikan milik orang: jangan dipotong
-            if (baru.length() > 0L) throw failure()
+            // v0.36.744: hanya terbukti 0 byte yang boleh ditulis; length() gagal jadi 0 (fail-open)
+            if (ukuran(baru) != 0L) throw failure()
             baru
         }
         tags[name]?.let { identityPut(name, it) } // catat identitas (juga untuk .part lama yang tadinya tanpa catatan)
@@ -513,7 +497,7 @@ class FolderSink(
                 // file lama utuh di tempatnya, hasil baru memakai nama bebas berikutnya
                 target = freeNumbered(dir, finalName)
                 Log.i(TAG, "penyamaran, nama sudah dipakai, file baru: $curName -> $target")
-            } else if (old.length() <= 0L || sameContent(old, f)) {
+            } else if (ukuran(old) == 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
                 SafFinal.removed(ctx, old.uri, dir.uri, oldName)
             } else if (clash.keepsExisting()) {
@@ -580,33 +564,8 @@ class FolderSink(
     }
 
     /** True hanya kalau kedua file terbukti sama byte demi byte; ragu atau gagal baca = false. */
-    private fun sameContent(a: DocumentFile, b: DocumentFile): Boolean {
-        if (a.length() != b.length()) return false
-        return try {
-            val x = ctx.contentResolver.openInputStream(a.uri) ?: return false
-            x.use {
-                val y = ctx.contentResolver.openInputStream(b.uri) ?: return false
-                y.use {
-                    val i = DataInputStream(x.buffered(64 * 1024))
-                    val j = DataInputStream(y.buffered(64 * 1024))
-                    val p = ByteArray(64 * 1024)
-                    val q = ByteArray(64 * 1024)
-                    var left = a.length()
-                    var same = true
-                    while (same && left > 0L) {
-                        val n = minOf(left, p.size.toLong()).toInt()
-                        i.readFully(p, 0, n)
-                        j.readFully(q, 0, n)
-                        for (k in 0 until n) if (p[k] != q[k]) { same = false; break }
-                        left -= n
-                    }
-                    same
-                }
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
+    private fun sameContent(a: DocumentFile, b: DocumentFile): Boolean =
+        isiSama(ukuran(a), ukuran(b), { ctx.contentResolver.openInputStream(a.uri) }, { ctx.contentResolver.openInputStream(b.uri) })
 
     /** Hapus sisa unduhan (.part) untuk [names] (path relatif seperti di rencana unduhan); file utuh tidak disentuh. Hasil: jumlah yang terhapus. */
     fun deletePartials(names: List<String>): Int {
@@ -650,6 +609,50 @@ class FolderSink(
 
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
         internal fun reusePart(existingLength: Long, wholeSize: Int): Boolean = existingLength <= wholeSize
+
+        internal fun prefixSama(buka: () -> InputStream?, len: Long, whole: ByteArray): Boolean {
+            if (len !in 0..whole.size.toLong()) return false
+            return runCatching {
+                buka()?.use { s ->
+                    val input = DataInputStream(s)
+                    val buf = ByteArray(64 * 1024)
+                    var at = 0
+                    while (at < len) {
+                        val n = minOf(len - at, buf.size.toLong()).toInt()
+                        input.readFully(buf, 0, n)
+                        if ((0 until n).any { buf[it] != whole[at + it] }) return@use false
+                        at += n
+                    }
+                    true
+                } ?: false
+            }.getOrDefault(false)
+        }
+
+        internal fun isiSama(n: Long?, m: Long?, bukaA: () -> InputStream?, bukaB: () -> InputStream?): Boolean {
+            if (n == null || n != m) return false
+            return runCatching {
+                val x = bukaA() ?: return false
+                x.use {
+                    val y = bukaB() ?: return false
+                    y.use {
+                        val i = DataInputStream(x.buffered(64 * 1024))
+                        val j = DataInputStream(y.buffered(64 * 1024))
+                        val p = ByteArray(64 * 1024)
+                        val q = ByteArray(64 * 1024)
+                        var left = n
+                        var same = true
+                        while (same && left > 0L) {
+                            val k = minOf(left, p.size.toLong()).toInt()
+                            i.readFully(p, 0, k)
+                            j.readFully(q, 0, k)
+                            for (idx in 0 until k) if (p[idx] != q[idx]) { same = false; break }
+                            left -= k
+                        }
+                        same
+                    }
+                }
+            }.getOrDefault(false)
+        }
 
         /**
          * v0.36.640: .part ukuran perkiraan diteruskan; ukuran pasti tetap jadi batas.

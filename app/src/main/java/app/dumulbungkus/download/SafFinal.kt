@@ -30,11 +30,11 @@ internal object SafFinal {
     internal fun discardableEmpty(size: Long?): Boolean = size == 0L
 
     /** v0.36.743: hanya ukuran terbukti 0 yang boleh ditulis; gagal/null/bukan nol = jangan. */
-    internal fun terbuktiKosong(query: () -> Cursor?): Boolean = discardableEmpty(
-        runCatching {
-            query()?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
-        }.getOrNull()
-    )
+    internal fun ukuranPasti(query: () -> Cursor?): Long? = runCatching {
+        query()?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+    }.getOrNull()
+
+    internal fun terbuktiKosong(query: () -> Cursor?) = discardableEmpty(ukuranPasti(query))
 
     /** Ukuran sesudah stream ditutup: beda dari yang ditulis = belum utuh; tidak terbaca tidak dijadikan bukti gagal. */
     internal fun writtenSizeOk(expected: Long, actual: Long?): Boolean = actual == null || actual == expected

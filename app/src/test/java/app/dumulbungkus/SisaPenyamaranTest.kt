@@ -2,7 +2,9 @@ package app.dumulbungkus
 
 import android.database.Cursor
 import android.net.Uri
+import app.dumulbungkus.download.FolderSink
 import app.dumulbungkus.download.SafFinal
+import java.io.ByteArrayInputStream
 import java.lang.reflect.Proxy
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.CapturedStart
@@ -44,6 +46,55 @@ class SisaPenyamaranTest {
         val hasil = SafFinal.terbuktiKosong { kursor(adaBaris, isi) }
         assertTrue("baris=$adaBaris isi=$isi: Cursor.$asing belum dipalsukan", asing.isEmpty())
         return hasil
+    }
+
+    @Test fun ukuranSinkPagarTeks() {
+        val s = AkarSumber.berkas("download/FolderSink.kt").readText()
+        assertEquals(1, Regex("""OpenableColumns\.SIZE""").findAll(s).count())
+        assertFalse(Regex("""length\(\)\s*(<=|==)\s*0L""").containsMatchIn(s))
+        assertTrue(s.contains("if (ukuran(baru) != 0L) throw failure()"))
+    }
+
+    @Test fun prefixDanIsiSamaTerbukti() {
+        fun s(x: String) = { ByteArrayInputStream(x.toByteArray()) }
+        val abc = "abc".toByteArray()
+        assertTrue(FolderSink.prefixSama(s("ab"), 2, abc))
+        assertFalse(FolderSink.prefixSama(s("a"), 2, abc))
+        assertFalse(FolderSink.prefixSama(s("xx"), 2, abc))
+        assertFalse(FolderSink.prefixSama({ null }, 0, abc))
+        assertFalse(FolderSink.isiSama(null, null, s(""), s("")))
+        assertFalse(FolderSink.isiSama(2, 2, s("ab"), s("ax")))
+        assertTrue(FolderSink.isiSama(2, 2, s("ab"), s("ab")))
+    }
+
+    @Test fun prefixDibacaPerPotongan() {
+        val whole = ByteArray(200_000) { (it % 251).toByte() }
+        var maks = 0
+        fun s(b: ByteArray) = { object : ByteArrayInputStream(b) {
+            override fun read(a: ByteArray, o: Int, n: Int): Int {
+                maks = maxOf(maks, n)
+                return super.read(a, o, n)
+            }
+        } }
+        assertTrue(FolderSink.prefixSama(s(whole), 200_000, whole))
+        val beda = whole.copyOf().also { it[150_000] = -1 }
+        assertFalse(FolderSink.prefixSama(s(beda), 200_000, whole))
+        assertTrue(maks <= 64 * 1024)
+    }
+
+    @Test fun berhentiDiPotonganPertama() {
+        val a = ByteArray(200_000)
+        val b = a.copyOf().also { it[0] = 1 }
+        var terbaca = 0
+        fun s(x: ByteArray) = { object : ByteArrayInputStream(x) {
+            override fun read(d: ByteArray, o: Int, n: Int) =
+                super.read(d, o, n).also { if (it > 0) terbaca += it }
+        } }
+        assertFalse(FolderSink.prefixSama(s(b), 200_000, a))
+        assertTrue(terbaca <= 64 * 1024)
+        terbaca = 0
+        assertFalse(FolderSink.isiSama(200_000, 200_000, s(a), s(b)))
+        assertTrue(terbaca <= 128 * 1024)
     }
 
     @Test fun hanyaNolTerbuktiYangBolehDitulis() {

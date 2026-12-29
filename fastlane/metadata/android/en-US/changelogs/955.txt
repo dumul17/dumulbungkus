@@ -1,0 +1,1 @@
+Folder downloads no longer overwrite a partial whose size cannot be read.
