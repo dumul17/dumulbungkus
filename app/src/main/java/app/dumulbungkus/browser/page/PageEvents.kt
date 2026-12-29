@@ -1,6 +1,7 @@
 package app.dumulbungkus.browser.page
 
 import android.content.Context
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.widget.Toast
 import app.dumulbungkus.R
@@ -40,6 +41,14 @@ internal class PageEvents(
     private val tabHijack: TabHijack,
     private val susulan: TahanSusulan,
 ) {
+    // v0.36.731 (M9 sweep v720): alamat yang gagal dimuat (galat jaringan main-frame)
+    // tidak masuk riwayat/lastPage; penanda dibersihkan tiap finished
+    private var galatUrl: String? = null
+
+    fun receivedError(request: WebResourceRequest?) {
+        if (request?.isForMainFrame == true) galatUrl = request.url?.toString()
+    }
+
     interface Host {
         val web: WebView
         val isFinishing: Boolean
@@ -141,6 +150,7 @@ internal class PageEvents(
     }
 
     fun started(view: WebView?, url: String?) {
+        galatUrl = null // penanda galat hanya untuk muatan ini; finished bisa terpanggil dua kali
         // v0.36.525 (bajak tab tak tercatat): navigasi POST halaman utama tidak pernah sampai ke NavGuard
         // (shouldOverrideUrlLoading tidak dipanggil untuk POST), jadi popunder form POST lolos tanpa catatan.
         // onPageStarted selalu terpanggil: tab pembuka yang diawasi dinilai di sini sebelum keadaan tab aktif
@@ -297,7 +307,7 @@ internal class PageEvents(
         }
         host.updateNav()
         if (!url.isNullOrEmpty() && url.startsWith("http")) {
-            if (!host.curTab().incognito) { // penyamaran tidak dicatat
+            if (!host.curTab().incognito && url != galatUrl) { // penyamaran dan halaman galat tidak dicatat
                 SniffHeaders.setLastPage(ctx, url)
                 BrowserStore.record(ctx, url, view?.title)
             }

@@ -1,0 +1,1 @@
+Pages that fail to load no longer enter history and last page.

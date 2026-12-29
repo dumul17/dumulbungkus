@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceError
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -1730,6 +1731,9 @@ class BrowserActivity : AppCompatActivity() {
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = pageEvents.historyUpdated(view, url, isReload)
 
         override fun onPageFinished(view: WebView?, url: String?) = pageEvents.finished(view, url)
+
+        override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: WebResourceError?) =
+            pageEvents.receivedError(request)
 
     }
 

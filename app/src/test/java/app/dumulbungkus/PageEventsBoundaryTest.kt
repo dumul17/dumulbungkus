@@ -32,7 +32,7 @@ class PageEventsBoundaryTest {
     @Test fun clientHanyaMeneruskan() {
         val body = clientBody()
         val idx = body.indices.filter { body[it].trim().startsWith("override fun") }
-        assertEquals(7, idx.size) // v0.36.708: -onReceivedError, -onReceivedHttpError
+        assertEquals(8, idx.size) // v0.36.731: +onReceivedError penanda galat riwayat; v0.36.708: -halaman galat custom
         for (i in idx) {
             val l = body[i] + " " + body.getOrElse(i + 1) { "" } // penerusnya boleh di baris sesudah tanda tangan
             assertTrue("bukan penerus: $l", listOf("requestTap.", "navGuard.", "pageEvents.").any { it in l })
