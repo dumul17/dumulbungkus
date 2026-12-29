@@ -8,6 +8,11 @@ import org.junit.Test
 
 /** v0.36.693: login hanya diterima dari cadangan terenkripsi; berkas polos tidak menanam sesi TeraBox. */
 class BackupParseTest {
+    @Test fun pengaturanAsingSajaDitolak() {
+        val asing = """{"app":"dumulbungkus-backup","schema":1,"settings":{"asing":true}}"""
+        assertTrue(runCatching { Backup.parse(asing, allowLogin = false) }.isFailure)
+    }
+
     @Test fun pengaturanBertipeSalahDitolak() {
         val rusak = """{"app":"dumulbungkus-backup","schema":1,"settings":{"wifi_only":"ya"}}"""
         assertTrue(runCatching { Backup.parse(rusak, allowLogin = false) }.isFailure)

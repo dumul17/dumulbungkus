@@ -262,7 +262,7 @@ internal fun BackupCard(busy: Boolean, onApplied: () -> Unit) {
 
     pending?.let { p ->
         val parts = buildList {
-            add(ctx.getString(R.string.backup_has_settings))
+            if (p.hasSettings) add(ctx.getString(R.string.backup_has_settings))
             if (p.historyCount > 0) add(ctx.getString(R.string.backup_has_history, p.historyCount))
             if (p.hasTera) add(ctx.getString(R.string.backup_has_tera))
             if (p.loginDropped) add(ctx.getString(R.string.backup_login_plain_dropped))
