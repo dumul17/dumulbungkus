@@ -36,6 +36,14 @@ class VaultTest {
 
     private fun saved(r: Vault.EditResult) = (r as Vault.EditResult.Saved).entry
 
+    @Test fun salinanRusakTerbaruTidakIkutDibuang() {
+        val store = VaultStore(dir)
+        for (i in 1..5) store.preserveDamagedMain(ByteArray(40) { i.toByte() })
+        val isi = dir.listFiles()!!.filter { it.name.startsWith("vault.dvlt.rusak") }.map { it.readBytes()[0].toInt() }
+        assertEquals(3, isi.size)
+        assertTrue(5 in isi)
+    }
+
     @Test fun belumAdaLaluDibuatDanTerbuka() {
         val v = bikin()
         assertFalse(v.exists())

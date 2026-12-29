@@ -52,6 +52,17 @@ internal object VaultClip {
         }
     }
 
+    /** v0.36.705: kunci manual membersihkan clipboard sekarang juga, tidak menunggu tenggat 30 detik. */
+    fun clearNow(ctx: Context) {
+        if (!guard.hasPending()) return
+        appCtx = ctx.applicationContext
+        val app = appCtx ?: return
+        val cm = app.getSystemService(ClipboardManager::class.java) ?: return
+        val readable = Build.VERSION.SDK_INT < 29 || focused
+        val current = if (readable) cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString() else null
+        if (guard.evaluate(current, readable) == ClipGuard.Action.Clear) clear(cm)
+    }
+
     private fun check() {
         if (!guard.due()) {
             if (guard.hasPending()) {

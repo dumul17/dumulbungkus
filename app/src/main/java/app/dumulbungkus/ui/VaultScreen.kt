@@ -136,6 +136,7 @@ internal fun VaultRoot(onClose: () -> Unit) {
     }
 
     fun lockNow() {
+        VaultClip.clearNow(ctx)
         vault.lock()
         dropSession()
     }

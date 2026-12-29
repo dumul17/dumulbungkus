@@ -1,0 +1,1 @@
+Damaged vault copies capped at three, manual lock clears the clipboard, auto-lock setting saved immediately.

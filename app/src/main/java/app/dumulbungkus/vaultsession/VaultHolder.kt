@@ -52,7 +52,7 @@ internal object VaultHolder {
     fun setAutoLockMinutes(ctx: Context, minutes: Int): Boolean {
         val v = get(ctx)
         if (!v.autoLock.setMinutes(minutes)) return false
-        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LOCK_MINUTES, minutes).apply()
+        ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LOCK_MINUTES, minutes).commit() // v0.36.705: commit, bukan apply, supaya tidak hilang kalau proses dibunuh persis sesudah diubah
         return true
     }
 

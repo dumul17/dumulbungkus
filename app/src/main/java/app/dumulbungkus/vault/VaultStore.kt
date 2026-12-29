@@ -70,6 +70,11 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
     @Throws(IOException::class)
     open fun preserveDamagedMain(bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
+        // v0.36.705 r2: nomor bolong diisi ulang sesudah pembuangan, jadi isi sama dicek ke semua salinan
+        if (damagedCopies().any { !it.name.endsWith(".tmp") && (readResult(it) as? ReadResult.Ok)?.bytes?.contentEquals(bytes) == true }) {
+            if (!syncDir()) throw IOException("fsync folder vault gagal")
+            return
+        }
         var n = 1
         while (true) {
             val candidate = File(dir, if (n == 1) "$name.dvlt.rusak" else "$name.dvlt.rusak-$n")
@@ -93,6 +98,11 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 }
                 if (!scratch.renameTo(candidate)) throw IOException("gagal menyimpan salinan vault rusak")
                 if (!syncDir()) throw IOException("fsync folder vault gagal")
+                // v0.36.705: salinan rusak dibatasi tiga terbaru supaya tidak menumpuk tanpa batas;
+                // yang dibuang yang paling lama, kegagalan membuang tidak menggagalkan pemulihan
+                damagedCopies().filter { it != candidate && !it.name.endsWith(".tmp") }
+                    .sortedBy { it.lastModified() }
+                    .dropLast(2).forEach { it.delete() }
                 return
             } catch (e: IOException) {
                 scratch.delete()
