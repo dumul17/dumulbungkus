@@ -92,7 +92,8 @@ class RetryOriginTest {
         // banner + panel tahan-link sama-sama lewat GrabBanner.open: mode tab dan header memori ikut
         val banner = src("SniffViews.kt")
         assertTrue("val privateGrab = (frozen ?: context()).incognito" in banner)
-        assertTrue("memoryOnly = true" in banner)
+        assertTrue("memoryOnly = privateGrab" in banner)
+        assertTrue("!kini.incognito" in banner)
         assertTrue("EXTRA_INCOGNITO_GRAB, privateGrab" in banner)
         // Beranda menerima sekali pakai lalu meneruskan ke Cek
         val host = src("ComposeHostActivity.kt")

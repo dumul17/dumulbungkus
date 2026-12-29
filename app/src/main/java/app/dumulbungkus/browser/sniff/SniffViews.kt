@@ -204,9 +204,16 @@ internal class GrabBanner(
         val privateGrab = (frozen ?: context()).incognito // v0.36.682: panel tahan-link membawa konteks beku tab asal; spanduk menangkap saat diketuk
         // v0.36.682: header hanya diambil bila sesi penyamaran asal masih sesi yang aktif;
         // sesudah pindah tab/wipe, headersFor membaca cookie tab aktif dan tidak boleh dipinjam.
-        val sesiSama = frozen == null || !frozen.incognito || context().let { it.incognito && it.gen == frozen.gen }
-        if (privateGrab && sesiSama) {
-            SniffHeaders.put(activity.applicationContext, m.link, headersFor(m.link, pageUrl()), memoryOnly = true)
+        val kini = context()
+        val sesiSama = if (privateGrab) {
+            kini.incognito && (frozen == null || kini.gen == frozen.gen)
+        } else {
+            !kini.incognito
+        }
+        if (sesiSama) {
+            // v0.36.720: tab biasa juga menitipkan header, bukan cuma penyamaran;
+            // ekspor butuh-login lewat spanduk tidak lagi gagal karena header kosong
+            SniffHeaders.put(activity.applicationContext, m.link, headersFor(m.link, pageUrl()), memoryOnly = privateGrab)
         }
         activity.startActivity(
             Intent().setClassName(activity, ActivityTargets.COMPOSE_HOST)

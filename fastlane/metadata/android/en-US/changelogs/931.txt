@@ -1,0 +1,1 @@
+Grab from a normal tab now hands over browser headers like an incognito tab.
