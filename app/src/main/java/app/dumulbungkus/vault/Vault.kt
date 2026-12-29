@@ -49,7 +49,8 @@ class Vault(
 
     @Synchronized fun exists(): Boolean = store.exists()
 
-    @Synchronized fun isUnlocked(): Boolean = key != null
+    /** v0.36.709: sama jujurnya dengan [isOpen], sesi lewat batas diam tidak lagi dilaporkan terbuka. */
+    @Synchronized fun isUnlocked(): Boolean = isOpen()
 
     @Synchronized
     fun create(master: CharArray): CreateResult {
@@ -246,6 +247,7 @@ class Vault(
         restorePendingDamagedMain = null
         mainUnreadable = false
         tmpUnreadable = false
+        promotePending = false // v0.36.709: penanda promosi sesi lama tidak bocor ke sesi berikut
     }
 
     /** Kunci kalau batas diam terlewati; true kalau vault terkunci sesudahnya. */

@@ -1,0 +1,1 @@
+Vault unlocked status now honors the idle limit; promotion flag no longer leaks between sessions.
