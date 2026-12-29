@@ -156,12 +156,16 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else if (determinate) {
-                GradientProgress(progress = p.overallPercent / 100f)
-                Text(
-                    text = stringResource(R.string.progress_overall, p.overallPercent, formatSize(p.overallBytes), formatSize(p.overallTotal)),
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                if (p.shownTotal > 0) {
+                    GradientProgress(progress = p.shownPercent / 100f)
+                    Text(
+                        text = stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                } else {
+                    GradientProgress(progress = null)
+                }
             } else {
                 GradientProgress(progress = null)
             }
@@ -203,7 +207,11 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
             }
             if (determinate && !remuxing) {
                 Text(
-                    text = stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal)),
+                    text = if (p.fileTotal > 0) {
+                        stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal))
+                    } else {
+                        formatSize(p.fileBytes)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -13,6 +13,7 @@ fun formatEta(ctx: Context, seconds: Long): String = when {
 /** "2.1 MB/s · sisa ±4 mnt", atau null kalau kecepatan belum diketahui. */
 fun speedEtaText(ctx: Context, p: ZipProgress, speedBps: Long): String? {
     if (speedBps <= 0L) return null
-    val remain = (p.overallTotal - p.overallBytes).coerceAtLeast(0L)
+    if (p.shownTotal <= 0L) return formatSize(speedBps) + "/s"
+    val remain = (p.shownTotal - p.shownBytes).coerceAtLeast(0L)
     return ctx.getString(R.string.speed_eta, formatSize(speedBps) + "/s", formatEta(ctx, remain / speedBps))
 }

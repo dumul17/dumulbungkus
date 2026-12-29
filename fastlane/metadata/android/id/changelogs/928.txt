@@ -1,0 +1,1 @@
+Bilah progres link langsung tidak lagi kosong saat total keseluruhan belum diketahui.

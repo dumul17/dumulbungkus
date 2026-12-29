@@ -126,15 +126,15 @@ object Notifications {
             val text = if (paused) {
                 ctx.getString(
                     if (lowBattery) R.string.notif_paused_battery else if (scheduled) R.string.notif_paused_schedule else R.string.notif_paused,
-                    p.index, p.total, p.overallPercent,
+                    p.index, p.total, p.shownPercent,
                 )
             } else if (extra != null) {
-                ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.overallPercent, extra)
+                ctx.getString(R.string.notif_progress_speed, p.index, p.total, p.shownPercent, extra)
             } else {
-                ctx.getString(R.string.notif_progress, p.index, p.total, p.overallPercent)
+                ctx.getString(R.string.notif_progress, p.index, p.total, p.shownPercent)
             }
             b.setContentText(if (queued > 0) text + " \u00b7 " + ctx.getString(R.string.notif_queued, queued) else text)
-            b.setProgress(100, p.overallPercent, false)
+            b.setProgress(100, p.shownPercent, p.shownTotal <= 0)
         }
         return b.build()
     }

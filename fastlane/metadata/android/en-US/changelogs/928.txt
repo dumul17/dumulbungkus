@@ -1,0 +1,1 @@
+The direct-link progress bar no longer sits empty while the overall total is unknown.

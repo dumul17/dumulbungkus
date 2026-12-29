@@ -54,6 +54,13 @@ data class ZipProgress(
 
     val overallPercent: Int
         get() = if (overallTotal > 0) (overallBytes * 100 / overallTotal).toInt().coerceIn(0, 100) else 0
+
+    // v0.36.717 r2: satu file tanpa ukuran rencana: yang ditampilkan progres file ini,
+    // supaya kartu, notifikasi, dan sisa waktu membaca angka yang sama
+    private val pakaiFile get() = overallTotal <= 0L && total == 1 && fileTotal > 0
+    val shownBytes get() = if (pakaiFile) fileBytes else overallBytes
+    val shownTotal get() = if (pakaiFile) fileTotal else overallTotal
+    val shownPercent get() = if (shownTotal > 0) (shownBytes * 100 / shownTotal).toInt().coerceIn(0, 100) else 0
 }
 
 /** File yang gagal / tidak lengkap, beserta nama entry-nya di dalam zip dan alasan gagalnya (kalau diketahui). */
