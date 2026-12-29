@@ -1,0 +1,1 @@
+Navigasi yang ditahan dan popup iklan yang diblokir kini tercatat di log debug.

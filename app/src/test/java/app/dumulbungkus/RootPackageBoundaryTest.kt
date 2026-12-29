@@ -26,7 +26,7 @@ class RootPackageBoundaryTest {
 
     @Test fun isiDownloadDanBrowserLengkap() {
         assertEquals(listOf("AutoZipFlow.kt", "Bandwidth.kt", "BatteryGate.kt", "BeginGate.kt", "CheckState.kt", "ChunkedTransport.kt", "DialogSlot.kt", "DirectLanePick.kt", "DownloadFlow.kt", "DownloadGuards.kt", "DownloadHub.kt", "DownloadLauncher.kt", "DownloadService.kt", "EngineSeam.kt", "EngineWire.kt", "EntrySink.kt", "ErrorMessages.kt", "FlowUi.kt", "FolderLedger.kt", "FolderRemux.kt", "FolderSink.kt", "FolderSummaries.kt", "FolderTarget.kt", "HlsTransport.kt", "Integrity.kt", "Lane.kt", "LinkRefresh.kt", "NameClash.kt", "NameClashSetting.kt", "NetworkCheck.kt", "Notifications.kt", "OldZipCleanup.kt", "OrderedParallelFetcher.kt", "ParallelCooldown.kt", "PartIdentity.kt", "PartNames.kt", "PauseGate.kt", "PendingDialog.kt", "PrepareSlot.kt", "QueueControl.kt", "QueueDedup.kt", "ResumeCheck.kt", "ResumeFlow.kt", "ResumeFolder.kt", "ResumeJob.kt", "ResumeState.kt", "RetryState.kt", "SafFinal.kt", "ScheduleGate.kt", "SequentialTransport.kt", "ShareScan.kt", "SpeedMeter.kt", "SpeedText.kt", "StartFlow.kt", "SubmitFlow.kt", "TargetProbe.kt", "ZipDirectory.kt", "ZipDownloader.kt", "ZipNames.kt", "ZipTargets.kt"), kt("download").map { it.name }.sorted())
-        assertEquals(listOf("BrowserActivity.kt", "BrowserLifecycle.kt", "BrowserStartup.kt", "ImeWatch.kt", "SearchWidgetActivity.kt"), kt("browser").map { it.name }.sorted())
+        assertEquals(listOf("BrowserActivity.kt", "BrowserLifecycle.kt", "BrowserStartup.kt", "CatatanBrowser.kt", "ImeWatch.kt", "SearchWidgetActivity.kt"), kt("browser").map { it.name }.sorted())
     }
 
     /** v0.36.375 (batch 7): `browser/` dipecah jadi subpackage; isi tiap folder dan package di berkasnya dikunci di sini. */

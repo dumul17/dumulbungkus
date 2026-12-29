@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
 import app.dumulbungkus.adblock.AdBlock
+import app.dumulbungkus.browser.catatBrowser
 import app.dumulbungkus.browser.page.AppLink
 import app.dumulbungkus.browser.page.AppLinkGate
 import app.dumulbungkus.browser.page.NavGuard
@@ -156,6 +157,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
             // v0.36.447: skrip awal-dokumen hanya berlaku dokumen berikutnya; pasang ulang di tab pembuka SEKARANG supaya muat ulang pertama sudah bersenjata
             if (wodFresh && view != null) activity.runOnUiThread { AdBlock.installFrames(view) }
             if (ad || scripted) {
+                catatBrowser(if (scripted) "popup_ditahan" else "popup_iklan_diblokir", u, openerIncognito)
                 // v0.36.618 (M7): popup iklan/skrip/pola/susulan pertama memasang pengawasan susulan
                 // di tab pembuka; navigasi lintas situs tanpa gestur berikutnya ikut ditahan.
                 tetapkanSusulan() // v0.36.635: sementara jadi tetap
@@ -223,6 +225,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                         AdBlock.noteNav(back ?: app.url, true, false, onLink, "POPUP-SKRIP", incognito = openerIncognito)
                         AdBlock.blockedOnPage.incrementAndGet()
                         if (back != null && !backAd) {
+                            catatBrowser("popup_ditahan", back, openerIncognito)
                             page.rememberBlocked(back, openerIncognito, openerGen)
                             page.showBlocked(back, openerIncognito, openerGen)
                         }
@@ -268,6 +271,7 @@ internal class PopupWindows(private val activity: AppCompatActivity, private val
                                 val label = if (backShape) AdShape.POPUP_LABEL else if (burstHeld) PopupBurst.LABEL else PopupVerdict.SCRIPT.label
                                 AdBlock.noteNav(back, true, false, onLink, label, incognito = openerIncognito)
                                 AdBlock.blockedOnPage.incrementAndGet()
+                                catatBrowser("popup_ditahan", back, openerIncognito)
                                 page.rememberBlocked(back, openerIncognito, openerGen)
                                 page.showBlocked(back, openerIncognito, openerGen)
                             } else {

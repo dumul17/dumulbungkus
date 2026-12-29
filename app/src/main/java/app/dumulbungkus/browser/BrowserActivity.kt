@@ -564,12 +564,14 @@ class BrowserActivity : AppCompatActivity() {
         override val pageHost: String get() = this@BrowserActivity.pageHost
         override val incognito: Boolean get() = curTab().incognito
         override fun held(url: String) {
+            catatBrowser("navigasi_ditahan", url, curTab().incognito)
             rememberBlockedPopup(url)
             popup?.show(url, curTab().incognito)
         }
 
         // v0.36.437 (popup B): hop pertama tab popup baru-lahir kena BLOK: tab kosongnya ditutup sendiri (keputusan di PopupBorn, eksekusi di TabOps)
         override fun adHopBlocked(view: WebView?, url: String, isRedirect: Boolean, hasGesture: Boolean) {
+            catatBrowser("navigasi_iklan_diblokir", url, curTab().incognito)
             tabOps.closeBornPopup(view, isRedirect, hasGesture) {
                 AdBlock.noteNav(url, hasGesture, isRedirect, false, "POPUP-TUTUP", incognito = curTab().incognito)
                 BrowserToast.makeText(this@BrowserActivity, this@BrowserActivity.getString(R.string.br_browser_popup_blocked_ad), Toast.LENGTH_SHORT).show()
@@ -626,6 +628,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         override fun hijackHeld(view: WebView?, url: String): Boolean = this@BrowserActivity.hijackHeld(view, url)
         override fun held(url: String) {
+            catatBrowser("navigasi_ditahan", url, curTab().incognito)
             rememberBlockedPopup(url)
             popup?.show(url, curTab().incognito)
         }
@@ -1401,6 +1404,7 @@ class BrowserActivity : AppCompatActivity() {
                 tahanSusulan.noteTahan(key, pageHostLatar)
             }
             AdBlock.noteNav(url, gesture, redirect, false, hasil.label, incognito = openerIncognito)
+            catatBrowser("navigasi_ditahan", url, openerIncognito)
             AdBlock.blockedOnPage.incrementAndGet()
             when (hasil) {
                 NavVerdict.Hasil.BAJAK -> if (!hijackHeld(v, url) && openerTab != null) {
@@ -1479,6 +1483,7 @@ class BrowserActivity : AppCompatActivity() {
         }
         v.stopLoading()
         AdBlock.noteNav(url, false, false, false, hasil.label, incognito = openerIncognito)
+        catatBrowser("navigasi_ditahan", url, openerIncognito)
         AdBlock.blockedOnPage.incrementAndGet()
         if ((hasil == NavVerdict.Hasil.BLOK || hasil == NavVerdict.Hasil.POLA) &&
             AdBlock.enabled && AdBlock.navGuard && !AdBlock.isAllowed(pageHostLatar)
