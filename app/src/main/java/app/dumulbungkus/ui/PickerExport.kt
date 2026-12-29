@@ -15,15 +15,14 @@ import java.io.IOException
  *
  * Beda rasa lama dipertahankan: cadangan/tema menyebut pesan galat saat stream kosong
  * ([galatStreamKosong] terisi), vault cukup tahu gagal ([galatStreamKosong] null, pesan
- * galat tidak ditampilkan). v0.36.684: sesudah stream ditutup ukuran tujuan yang
- * dilaporkan penyedia wajib sama dengan byte yang ditulis, lalu hasil final
- * diumumkan lewat SafFinal; ukuran tidak terbaca tidak dijadikan bukti gagal.
+ * galat tidak ditampilkan). v0.36.727: ukuran laporan penyedia tidak dipakai
+ * lagi; bukti utuh hanya baca balik. Hasil final diumumkan lewat SafFinal.
  *
  * v0.36.694: ukuran saja tidak cukup. Isi tujuan dibaca balik dan wajib sama persis
  * dengan byte yang ditulis sebelum ekspor dilaporkan berhasil; ukuran yang tidak
  * dilaporkan penyedia tidak lagi diterima tanpa bukti. Berkas hanya dibuang kalau
- * tulisnya gagal atau isinya terbukti beda; baca balik yang gagal dan ukuran basi
- * dari penyedia adalah "tidak tahu", bukan bukti rusak, jadi berkasnya dibiarkan
+ * tulisnya gagal atau isinya terbukti beda; baca balik yang gagal adalah
+ * "tidak tahu", bukan bukti rusak, jadi berkasnya dibiarkan
  * dan user dikabari verifikasinya gagal.
  */
 internal object PickerExport {
@@ -50,11 +49,6 @@ internal object PickerExport {
             } else {
                 mulaiTulis = true
                 stream.use { it.write(bytes) }
-                val actualSize = runCatching {
-                    ctx.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
-                        if (c.moveToFirst() && !c.isNull(0)) c.getLong(0).takeIf { it >= 0L } else null
-                    }
-                }.getOrNull()
                 val balik = runCatching { bacaBalik(ctx, uri, bytes.size) }.getOrNull()
                 if (balik == null) {
                     mulaiTulis = false // belum terbukti rusak: biarkan berkasnya, user dikabari gagal verifikasi
@@ -64,10 +58,8 @@ internal object PickerExport {
                     throw IOException("isi ekspor tidak terbukti sama")
                 }
                 mulaiTulis = false // isi terbukti sama: kegagalan mengumumkan tidak membuang ekspor yang sehat
-                if (!SafFinal.writtenSizeOk(bytes.size.toLong(), actualSize)) {
-                    // ukuran basi dari penyedia bukan bukti rusak sesudah isi terbaca sama persis
-                    throw IOException("ukuran ekspor tidak cocok")
-                }
+                // v0.36.727 (M5 sweep v720): isi terbaca sama persis adalah bukti utuh;
+                // ukuran laporan penyedia yang basi tidak lagi memveto ekspor sehat
                 val displayName = runCatching {
                     ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
                         if (c.moveToFirst()) c.getString(0)?.takeIf { it.isNotBlank() } else null

@@ -4,7 +4,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * v0.36.684: salinan manual dan ekspor pemilih diverifikasi ukurannya sebelum
+ * v0.36.684: salinan manual diverifikasi ukurannya dan ekspor pemilih isinya sebelum
  * diumumkan; Potong tidak boleh menghapus asal di atas salinan terpotong.
  * SAF tidak bisa dijalankan di unit test, jadi urutan wiring-nya dipagari di sini.
  */
@@ -39,9 +39,10 @@ class OutwardCopyTest {
     @Test fun eksporPemilihDiverifikasiLaluDiumumkan() {
         val picker = kode("ui/PickerExport.kt")
         val tulis = posisi(picker, "stream.use { it.write(bytes) }")
-        val verifikasi = posisi(picker, "if (!SafFinal.writtenSizeOk(bytes.size.toLong(), actualSize)) {")
+        val verifikasi = posisi(picker, "if (!isiSama(bytes, balik)) {")
         val umumkan = posisi(picker, "SafFinal.publish(ctx, uri, null, displayName, runCatching { ctx.contentResolver.getType(uri) }.getOrNull(), null)")
         val ok = posisi(picker, "HasilTulis.Ok")
         assertTrue(tulis < verifikasi && verifikasi < umumkan && umumkan < ok)
+        assertTrue("veto ukuran muncul lagi", "writtenSizeOk" !in picker)
     }
 }
