@@ -25,7 +25,7 @@ class Vault(
 ) {
     enum class CreateResult { Created, AlreadyExists, TooShort, Unsupported, WriteFailed }
     enum class UnlockResult { Unlocked, WrongPassword, Corrupt, Missing, Unsupported }
-    enum class ChangeMasterResult { Changed, ChangedMirrorFailed, ChangedCleanupFailed, ChangedMirrorAndCleanupFailed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
+    enum class ChangeMasterResult { Changed, ChangedNotDurable, ChangedMirrorFailed, ChangedCleanupFailed, ChangedMirrorAndCleanupFailed, Locked, WrongPassword, TooShort, Unsupported, WriteFailed }
 
     sealed class EditResult {
         class Saved(val entry: VaultEntry) : EditResult()
@@ -196,9 +196,9 @@ class Vault(
                     try {
                         val sealed = VaultFile.wrap(r.vaultKey, master, kdf, iterations, plain, random)
                         finishPromotion() // .tmp berpenanda tak terbaca: tulis apa pun ditolak, jangan timpa state terbaru
-                        writeMainMarked(sealed.file)
+                        val awet = writeMainMarked(sealed.file)
                         header = sealed.header
-                        mirrorToBackup(sealed.file)
+                        mirrorToBackup(sealed.file, awet)
                         CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "kdf_naik", ukuran = iterations.toLong())
                     } catch (_: Exception) {
                         // berkas lama tetap sah; jangan gagalkan buka kunci karenanya
@@ -368,7 +368,7 @@ class Vault(
         try {
             val sealed = VaultFile.wrap(k, new, kdf, iterations, plain, random)
             finishPromotion()
-            writeMainMarked(sealed.file)
+            val mainDurable = writeMainMarked(sealed.file)
             header = sealed.header
             // v0.36.636 r3: utama sudah berganti pembungkus, jadi salinan `.rusak` (pembungkus
             // LAMA atas kunci vault yang sama) dihapus sekarang juga, sebelum cermin: gagal
@@ -383,10 +383,11 @@ class Vault(
             // dengan kata sandi utama LAMA kalau berkas utama rusak/hilang. Gagal cermin dilaporkan
             // terang + penanda retry; gagal bersih-bersih dilaporkan sebagai dirinya sendiri,
             // bukan menyamar jadi gagal cermin. Ganti di utama tetap berlaku.
-            val mirrored = mirrorToBackup(sealed.file)
+            val mirrored = mirrorToBackup(sealed.file, mainDurable)
             autoLock.touch()
             return when {
-                mirrored && cleaned -> ChangeMasterResult.Changed
+                mirrored && cleaned && mainDurable -> ChangeMasterResult.Changed
+                mirrored && cleaned -> ChangeMasterResult.ChangedNotDurable
                 !mirrored && !cleaned -> ChangeMasterResult.ChangedMirrorAndCleanupFailed
                 !mirrored -> ChangeMasterResult.ChangedMirrorFailed
                 else -> ChangeMasterResult.ChangedCleanupFailed
@@ -505,9 +506,9 @@ class Vault(
     }
 
     /** Cerminkan berkas tersegel ke `.bak`; penandanya sudah dipasang [writeMainMarked]. False = penanda tertinggal. */
-    private fun mirrorToBackup(sealedFile: ByteArray): Boolean = try {
+    private fun mirrorToBackup(sealedFile: ByteArray, mainDurable: Boolean): Boolean = try {
         store.writeBackup(sealedFile)
-        store.clearMirrorPending()
+        if (mainDurable) store.clearMirrorPending()
         true
     } catch (_: IOException) {
         false
@@ -529,7 +530,9 @@ class Vault(
             // Simpan biasa yang sukses juga menyembuhkan penanda lama: `.bak` kini keadaan sebelum
             // simpan ini, yang sudah melewati hapus/ganti sandi yang cerminnya dulu gagal.
             if (mirror) {
-                if (mirrorToBackup(sealed.file)) PersistResult.Saved else PersistResult.SavedMirrorFailed
+                // v0.36.713 r2: cermin sukses tidak membuktikan utama awet
+                if (!mirrorToBackup(sealed.file, awet)) PersistResult.SavedMirrorFailed
+                else if (awet) PersistResult.Saved else PersistResult.SavedNotDurable
             } else {
                 // fsync folder gagal = utama belum terbukti awet; penanda lama jangan dicabut,
                 // `.bak` tetap tidak dipercaya sampai simpan berikut membuktikannya

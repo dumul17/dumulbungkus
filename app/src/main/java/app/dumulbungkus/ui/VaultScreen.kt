@@ -378,6 +378,10 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     changeRev++
                                     message = Msg(text(R.string.vault_master_changed), ok = true)
                                 }
+                                Vault.ChangeMasterResult.ChangedNotDurable -> {
+                                    changeRev++
+                                    message = Msg(text(R.string.vault_saved_not_durable))
+                                }
                                 Vault.ChangeMasterResult.ChangedMirrorFailed -> {
                                     changeRev++
                                     message = Msg(text(R.string.vault_mirror_failed))

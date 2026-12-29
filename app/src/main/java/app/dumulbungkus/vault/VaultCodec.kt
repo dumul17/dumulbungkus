@@ -25,28 +25,30 @@ object VaultCodec {
 
     fun encode(entries: List<VaultEntry>): ByteArray {
         require(entries.size <= MAX_ENTRIES) { "terlalu banyak entri" }
-        val bos = ByteArrayOutputStream()
-        val out = DataOutputStream(bos)
-        out.writeByte(SCHEMA)
-        out.writeInt(entries.size)
-        for (e in entries) {
-            writeStr(out, e.id)
-            writeStr(out, e.title)
-            val origin = e.origin
-            if (origin == null) {
-                out.writeByte(0)
-            } else {
-                out.writeByte(1)
-                writeStr(out, origin)
+        val bos = BufferHapus()
+        try {
+            val out = DataOutputStream(bos)
+            out.writeByte(SCHEMA)
+            out.writeInt(entries.size)
+            for (e in entries) {
+                writeStr(out, e.id)
+                writeStr(out, e.title)
+                val origin = e.origin
+                if (origin == null) {
+                    out.writeByte(0)
+                } else {
+                    out.writeByte(1)
+                    writeStr(out, origin)
+                }
+                writeStr(out, e.username)
+                writeStr(out, e.password)
+                writeStr(out, e.notes)
+                out.writeLong(e.createdAt)
+                out.writeLong(e.updatedAt)
             }
-            writeStr(out, e.username)
-            writeStr(out, e.password)
-            writeStr(out, e.notes)
-            out.writeLong(e.createdAt)
-            out.writeLong(e.updatedAt)
-        }
-        out.flush()
-        return bos.toByteArray()
+            out.flush()
+            return bos.toByteArray()
+        } finally { bos.hapus() }
     }
 
     /** Melempar [VaultFormatException] untuk input apa pun yang tidak wajar (tidak pernah exception jenis lain). */
@@ -87,21 +89,38 @@ object VaultCodec {
         }
     }
 
+    /** v0.36.713 r2: array lama yang ditinggal saat buffer tumbuh ikut dinolin, bukan cuma yang terakhir. */
+    private class BufferHapus : ByteArrayOutputStream() {
+        override fun write(b: Int) {
+            val lama = buf
+            super.write(b)
+            if (buf !== lama) lama.fill(0)
+        }
+        override fun write(b: ByteArray, off: Int, len: Int) {
+            val lama = buf
+            super.write(b, off, len)
+            if (buf !== lama) lama.fill(0)
+        }
+        fun hapus() = buf.fill(0)
+    }
+
     private fun writeStr(out: DataOutputStream, s: String) {
         val b = s.toByteArray(Charsets.UTF_8)
         require(b.size <= MAX_STRING_BYTES) { "string terlalu panjang" }
         out.writeInt(b.size)
-        out.write(b)
+        try { out.write(b) } finally { b.fill(0) }
     }
 
     private fun readStr(inp: DataInputStream, bin: ByteArrayInputStream): String {
         val len = inp.readInt()
         if (len < 0 || len > MAX_STRING_BYTES || len > bin.available()) throw VaultFormatException("panjang string tidak wajar")
         val b = ByteArray(len)
-        inp.readFully(b)
-        return Charsets.UTF_8.newDecoder()
-            .onMalformedInput(CodingErrorAction.REPORT)
-            .onUnmappableCharacter(CodingErrorAction.REPORT)
-            .decode(ByteBuffer.wrap(b)).toString()
+        try {
+            inp.readFully(b)
+            return Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(b)).toString()
+        } finally { b.fill(0) }
     }
 }

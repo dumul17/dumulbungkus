@@ -1,0 +1,1 @@
+Plaintext buffers are zeroed; deleting entries and changing the master password now warn when not yet durable.
