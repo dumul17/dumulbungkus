@@ -262,7 +262,7 @@ internal class VaultTransfer(
                 val r = withContext(Dispatchers.IO) { vault.importEntries(s.entries, picked) }
                 when (r) {
                     is Vault.ImportResult.Done -> {
-                        toast(summary(r) + (if (r.mirrorFailed) "\n" + ctx.getString(R.string.vault_mirror_failed) else "") + (if (s.csvSkipped != null) "\n" + ctx.getString(R.string.vault_csv_warn) else ""))
+                        toast(summary(r) + (if (r.mirrorFailed) "\n" + ctx.getString(R.string.vault_mirror_failed) else "") + (if (r.notDurable) "\n" + ctx.getString(R.string.vault_saved_not_durable) else "") + (if (s.csvSkipped != null) "\n" + ctx.getString(R.string.vault_csv_warn) else ""))
                         clearImport()
                         onImported()
                     }

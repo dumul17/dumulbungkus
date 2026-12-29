@@ -74,6 +74,14 @@ class CaptureClassifyTest {
         assertTrue(CaptureClassify.classify(entries, "https://example.com", "a@b.c", "x") is CaptureClass.Same)
     }
 
+    @Test fun klasifikasiDuplikatDinilaiDariSemua() {
+        val entries = listOf(
+            entry("https://example.com", "a@b.c", "lama"),
+            entry("https://example.com", "a@b.c", "x"),
+        )
+        assertTrue(CaptureClassify.classify(entries, "https://example.com", "a@b.c", "x") is CaptureClass.Same)
+    }
+
     @Test fun klasifikasiPasswordBedaJadiPerbarui() {
         val lama = entry("https://example.com", "a@b.c", "lama", title = "Judulku", notes = "catatan")
         val cls = CaptureClassify.classify(listOf(lama), "https://example.com", "a@b.c", "baru")

@@ -68,6 +68,17 @@ class VaultTest {
         assertTrue(utamaSebelum.contentEquals(File(dir, "vault.dvlt").readBytes()))
     }
 
+    @Test fun fsyncFolderGagalAddDilaporkanBelumAwet() {
+        val store = object : VaultStore(dir) {
+            var gagalSync = false
+            override fun syncDir(): Boolean = if (gagalSync) false else super.syncDir()
+        }
+        val v = bikin(store)
+        v.create(master)
+        store.gagalSync = true
+        assertTrue(tambah(v, judul = "Satu") is Vault.EditResult.SavedNotDurable)
+    }
+
     @Test fun salinanRusakTerbaruTidakIkutDibuang() {
         val store = VaultStore(dir)
         for (i in 1..5) store.preserveDamagedMain(ByteArray(40) { i.toByte() })

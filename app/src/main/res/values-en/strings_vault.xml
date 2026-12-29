@@ -71,6 +71,7 @@
     <string name="vault_cleanup_failed">Master password changed, but old copies could not be cleaned up. Unlock the vault again later to retry the cleanup.</string>
     <string name="vault_mirror_cleanup_failed">Master password changed, but the backup copy could not be updated and old copies could not be cleaned up. The old backup will not be used; unlock the vault again later to retry.</string>
     <string name="vault_err_write">Failed to save to phone storage. Check your storage space and try again.</string>
+    <string name="vault_saved_not_durable">Saved, but it may not survive a sudden power loss. Save once more to be sure.</string>
     <string name="vault_err_too_large">Your vault contents are too large to save. Delete entries or shorten notes and try again; nothing was changed.</string>
 
     <!-- v0.36.399 (password manager, batch 4b): encrypted export/import UI -->

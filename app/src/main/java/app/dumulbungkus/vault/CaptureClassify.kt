@@ -149,8 +149,10 @@ object CaptureClassify {
      * yang pertama di daftar yang menang, sama seperti merge.
      */
     fun classify(entries: List<VaultEntry>, origin: String, username: String, password: String): CaptureClass {
-        val same = entries.firstOrNull { it.origin == origin && it.username == username } ?: return CaptureClass.New
-        return if (same.password == password) CaptureClass.Same else CaptureClass.Update(same)
+        val same = entries.filter { it.origin == origin && it.username == username }
+        if (same.isEmpty()) return CaptureClass.New
+        // v0.36.711: duplikat origin+username dinilai dari semua, bukan yang pertama saja
+        return if (same.any { it.password == password }) CaptureClass.Same else CaptureClass.Update(same.first())
     }
 
     /** Judul entri hasil capture: host origin (tanpa skema/port), dipotong ke batas judul. */

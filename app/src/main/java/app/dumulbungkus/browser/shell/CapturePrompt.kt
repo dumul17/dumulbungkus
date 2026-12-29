@@ -296,7 +296,7 @@ internal class CapturePrompt(
                 if (!endFlow(gen)) return@post
                 if (activity.isFinishing || activity.isDestroyed) return@post
                 val text = when (result) {
-                    is Vault.EditResult.Saved -> activity.getString(R.string.br_capture_saved)
+                    is Vault.EditResult.Saved, is Vault.EditResult.SavedNotDurable -> activity.getString(R.string.br_capture_saved)
                     is Vault.EditResult.Locked -> activity.getString(R.string.br_capture_locked_again)
                     is Vault.EditResult.Invalid -> activity.getString(R.string.br_capture_not_saved, result.reason)
                     is Vault.EditResult.TooLarge -> activity.getString(R.string.vault_err_too_large)

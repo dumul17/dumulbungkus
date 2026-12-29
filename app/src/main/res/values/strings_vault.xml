@@ -71,6 +71,7 @@
     <string name="vault_cleanup_failed">Kata sandi utama diganti, tapi salinan lama gagal dibersihkan. Buka brankas lagi nanti untuk mencoba membersihkannya.</string>
     <string name="vault_mirror_cleanup_failed">Kata sandi utama diganti, tapi salinan cadangan gagal diperbarui dan salinan lama gagal dibersihkan. Salinan cadangan lama tidak akan dipakai; buka brankas lagi nanti untuk mencoba lagi.</string>
     <string name="vault_err_write">Gagal menyimpan ke penyimpanan HP. Cek ruang penyimpanan lalu coba lagi.</string>
+    <string name="vault_saved_not_durable">Tersimpan, tapi belum terbukti awet kalau HP mati mendadak. Simpan sekali lagi untuk memastikan.</string>
     <string name="vault_err_too_large">Isi brankas terlalu besar untuk disimpan. Hapus atau pendekkan catatan entri lalu coba lagi; tidak ada yang diubah.</string>
 
     <!-- v0.36.399 (password manager, batch 4b): UI ekspor/impor terenkripsi -->

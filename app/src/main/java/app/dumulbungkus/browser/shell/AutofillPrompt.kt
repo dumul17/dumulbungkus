@@ -103,7 +103,7 @@ internal class AutofillPrompt(
 
     /**
      * Bar native di atas bar bawah browser; dibuat sekali, awalnya sembunyi. Ketuk = [start], X = sembunyi sampai blur/pindah.
-     * v0.36.411: kartu membulat melayang (jarak tepi dipasang BrowserActivity), judul + domain dua baris (domain dipotong di tengah),
+     * v0.36.411: kartu membulat melayang (jarak tepi dipasang BrowserActivity), judul + domain dua baris (domain dipotong dari depan),
      * tombol X seluas 48dp.
      */
     fun barView(): View {
@@ -121,7 +121,7 @@ internal class AutofillPrompt(
             setTextColor(l.ink)
             alpha = 0.7f
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.MIDDLE
+            ellipsize = TextUtils.TruncateAt.START // v0.36.711: domain terdaftar di ujung tetap kelihatan
         }
         val texts = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL

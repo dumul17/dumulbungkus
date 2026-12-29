@@ -31,6 +31,8 @@ class Vault(
         class Saved(val entry: VaultEntry) : EditResult()
         /** Tersimpan di berkas utama, cermin `.bak` gagal: penanda retry terpasang, `.bak` lama tidak dipercaya. */
         class SavedMirrorFailed(val entry: VaultEntry) : EditResult()
+        /** Tersimpan, tapi fsync folder gagal: belum terbukti awet sesudah mati daya. */
+        class SavedNotDurable(val entry: VaultEntry) : EditResult()
         class Invalid(val reason: String) : EditResult()
         object Locked : EditResult()
         object NotFound : EditResult()
@@ -43,6 +45,7 @@ class Vault(
     // hanya boleh mengunci sesi yang dibuat unlock-nya sendiri, bukan sesi baru yang lahir sesudahnya.
     private var epoch = 0L
 
+    private var wrongCount = 0
     private var key: ByteArray? = null
     private var header: VaultFile.Header? = null
     private var list: List<VaultEntry> = emptyList()
@@ -208,6 +211,9 @@ class Vault(
                 UnlockResult.Unlocked
             }
             VaultFile.OpenResult.WrongPassword -> {
+                // v0.36.711: jeda naik tiap sandi salah beruntun, di atas biaya PBKDF2
+                wrongCount++
+                try { Thread.sleep(minOf(1_000L, 100L shl minOf(wrongCount - 1, 4))) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
                 CatatanDebug.catat(CatatanDebug.Kategori.VAULT, "sandi_salah")
                 UnlockResult.WrongPassword
             }
@@ -314,6 +320,7 @@ class Vault(
         e.problem()?.let { return EditResult.Invalid(it) }
         return when (persist(list + e)) {
             PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+            PersistResult.SavedNotDurable -> EditResult.SavedNotDurable(e)
             PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed
         }
@@ -327,6 +334,7 @@ class Vault(
         e.problem()?.let { return EditResult.Invalid(it) }
         return when (persist(list.map { if (it.id == id) e else it })) {
             PersistResult.Saved, PersistResult.SavedMirrorFailed -> EditResult.Saved(e)
+            PersistResult.SavedNotDurable -> EditResult.SavedNotDurable(e)
             PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed
         }
@@ -339,6 +347,7 @@ class Vault(
         return when (persist(list.filter { it.id != id }, mirror = true)) {
             PersistResult.Saved -> EditResult.Saved(old)
             PersistResult.SavedMirrorFailed -> EditResult.SavedMirrorFailed(old)
+            PersistResult.SavedNotDurable -> EditResult.SavedNotDurable(old)
             PersistResult.TooLarge -> EditResult.TooLarge
             PersistResult.Failed -> EditResult.WriteFailed
         }
@@ -398,6 +407,7 @@ class Vault(
     }
 
     private fun startSession(k: ByteArray, h: VaultFile.Header, entries: List<VaultEntry>) {
+        wrongCount = 0
         epoch++
         key = k
         header = h
@@ -479,7 +489,7 @@ class Vault(
         }
     }
 
-    private enum class PersistResult { Saved, SavedMirrorFailed, Failed, TooLarge }
+    private enum class PersistResult { Saved, SavedMirrorFailed, SavedNotDurable, Failed, TooLarge }
 
     /**
      * v0.36.633: penanda dipasang SEBELUM berkas utama diganti, supaya proses mati atau penyimpanan penuh di
@@ -529,7 +539,7 @@ class Vault(
                 // fsync folder gagal = utama belum terbukti awet; penanda lama jangan dicabut,
                 // `.bak` tetap tidak dipercaya sampai simpan berikut membuktikannya
                 if (awet) store.clearMirrorPending()
-                PersistResult.Saved
+                if (awet) PersistResult.Saved else PersistResult.SavedNotDurable
             }
         } catch (e: VaultFormatException) {
             PersistResult.TooLarge
@@ -556,7 +566,7 @@ class Vault(
     }
 
     sealed class ImportResult {
-        class Done(val added: Int, val replaced: Int, val keptBoth: Int, val keptMine: Int, val identical: Int, val mirrorFailed: Boolean = false) : ImportResult()
+        class Done(val added: Int, val replaced: Int, val keptBoth: Int, val keptMine: Int, val identical: Int, val mirrorFailed: Boolean = false, val notDurable: Boolean = false) : ImportResult()
         class Invalid(val reason: String) : ImportResult()
         object TooMany : ImportResult()
         object Locked : ImportResult()
@@ -638,6 +648,8 @@ class Vault(
             PersistResult.Saved -> ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical)
             PersistResult.SavedMirrorFailed ->
                 ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical, mirrorFailed = true)
+            PersistResult.SavedNotDurable ->
+                ImportResult.Done(m.added, m.replaced, m.keptBoth, m.keptMine, m.identical, notDurable = true)
             PersistResult.TooLarge -> ImportResult.TooLarge
             PersistResult.Failed -> ImportResult.WriteFailed
         }

@@ -289,6 +289,11 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     reload()
                                     page = VaultPage.Home
                                 }
+                                is Vault.EditResult.SavedNotDurable -> {
+                                    reload()
+                                    page = VaultPage.Home
+                                    message = Msg(text(R.string.vault_saved_not_durable))
+                                }
                                 is Vault.EditResult.Invalid -> message = Msg(r.reason.replaceFirstChar { it.uppercase() })
                                 Vault.EditResult.Locked -> dropSession()
                                 Vault.EditResult.NotFound -> {
@@ -318,6 +323,11 @@ internal fun VaultRoot(onClose: () -> Unit) {
                                     reload()
                                     page = VaultPage.Home
                                     message = Msg(text(R.string.vault_mirror_failed))
+                                }
+                                is Vault.EditResult.SavedNotDurable -> {
+                                    reload()
+                                    page = VaultPage.Home
+                                    message = Msg(text(R.string.vault_saved_not_durable))
                                 }
                                 Vault.EditResult.Locked -> dropSession()
                                 Vault.EditResult.WriteFailed -> message = Msg(text(R.string.vault_err_write))
