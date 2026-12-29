@@ -1,0 +1,1 @@
+A backup with damaged settings is rejected before anything is applied.

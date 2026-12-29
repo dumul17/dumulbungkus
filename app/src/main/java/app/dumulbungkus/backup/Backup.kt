@@ -146,9 +146,14 @@ object Backup {
         val cookie = tera?.optString("cookie")
         // v0.36.707: cadangan kosong (tanpa pengaturan, riwayat, dan login) ditolak, bukan diterapkan senyap
         require((o.optJSONObject("settings")?.length() ?: 0) > 0 || histValid > 0 || !cookie.isNullOrEmpty()) { "berkas cadangan kosong" }
+        // v0.36.716: tipe pengaturan divalidasi sebelum apa pun diterapkan, supaya pengaturan rusak tidak diterapkan diam-diam sebagai default
+        val settings = o.optJSONObject("settings") ?: JSONObject()
+        for (k in listOf("wifi_only", "keep_folders", "to_folder", "auto_delete_old_zip")) {
+            require(!settings.has(k) || settings.opt(k) is Boolean) { "pengaturan cadangan rusak" }
+        }
         // v0.36.647: field google di cadangan lama sengaja diabaikan; token OAuth tidak dipasang lagi.
         return Payload(
-            settings = o.optJSONObject("settings") ?: JSONObject(),
+            settings = settings,
             historyJson = hist.toString(),
             historyCount = histValid,
             teraCookie = if (allowLogin) cookie else null,
