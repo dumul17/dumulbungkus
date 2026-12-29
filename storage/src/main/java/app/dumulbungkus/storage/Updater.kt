@@ -10,6 +10,9 @@ import androidx.core.content.FileProvider
 import app.dumulbungkus.core.BODY_PARSE_MAX
 import app.dumulbungkus.core.textCapped
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -264,8 +267,14 @@ object Updater {
             val part = File(dir, "Bungkus-${info.version}.apk.part")
             val out = File(dir, "Bungkus-${info.version}.apk")
             var ok = false
+            // v0.36.729: batal coroutine ikut membatalkan call, read/execute yang
+            // nge-block tidak menunggu timeout jaringan
+            val call = http.newCall(Request.Builder().url(info.apkUrl).build())
+            val penjaga = launch(start = CoroutineStart.UNDISPATCHED) {
+                try { awaitCancellation() } finally { call.cancel() }
+            }
             try {
-                http.newCall(Request.Builder().url(info.apkUrl).build()).execute().use { r ->
+                call.execute().use { r ->
                     if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                     val body = r.body ?: throw IOException("unduhan kosong")
                     val total = body.contentLength().takeIf { it > 0 } ?: info.size
@@ -305,6 +314,7 @@ object Updater {
                 ok = true
                 out
             } finally {
+                penjaga.cancel()
                 part.delete()
                 if (!ok) out.delete()
             }

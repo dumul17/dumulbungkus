@@ -27,6 +27,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.storage.UpdateInfo
 import app.dumulbungkus.storage.Updater
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
@@ -65,6 +66,7 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
+                ensureActive() // sudah dibatalkan user: keluar diam-diam, tanpa toast gagal
                 GlassToast.makeText(
                     ctx,
                     ctx.getString(R.string.update_fail, e.message?.takeIf { it.isNotBlank() } ?: "?"),
@@ -96,8 +98,14 @@ internal fun UpdateDialog(info: UpdateInfo, onClose: () -> Unit) {
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = {
-                    job?.cancel()
-                    downloading = false
+                    // v0.36.729 (M7 sweep v720): tunggu unduhan lama benar-benar berhenti
+                    // sebelum dialog bisa memulai unduhan baru ke berkas yang sama
+                    val lama = job
+                    lama?.cancel()
+                    scope.launch {
+                        lama?.join()
+                        downloading = false
+                    }
                 }) { Text(stringResource(R.string.btn_cancel)) }
             },
         )

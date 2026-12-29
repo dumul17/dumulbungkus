@@ -1,0 +1,1 @@
+Cancelling an update download now waits for the old download to stop before restarting.
