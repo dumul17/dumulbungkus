@@ -1,0 +1,1 @@
+Parallel HLS download workers now have their own connection pools, keeping HTTP/2 without window contention.

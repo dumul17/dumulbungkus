@@ -18,6 +18,7 @@ import app.dumulbungkus.media.HlsVtt
 import app.dumulbungkus.media.ResponseTooLargeException
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
@@ -881,6 +882,8 @@ internal class HlsTransport(
         val failure = AtomicReference<String?>(null)
         val fatalFailure = AtomicReference<String?>(null)
         val keys = HashMap<String, ByteArray>()
+        // v0.36.749: satu klien per thread pekerja (pool sendiri), dipakai ulang antar-segmen
+        val workerClients = ConcurrentHashMap<Long, OkHttpClient>()
         val t0 = System.currentTimeMillis()
         val b0 = e.done
         Log.i(PARALEL, "mulai hls conns=$workers potongan=$count dari=$first mulai=${e.done} n=${e.name}")
@@ -910,7 +913,8 @@ internal class HlsTransport(
             ambil = { k, l, stop, written ->
                 // v0.36.642: prioritas pertumbuhan = potongan yang sedang ditunggu penulis;
                 // dinilai ulang selagi menunggu di growTo, bukan dibekukan saat klaim.
-                val data = hlsFetchUnit(units[first + k], ownedHeaders, host, keys, limiter, stop, l) { written() == k }
+                val workerClient = workerClients.computeIfAbsent(Thread.currentThread().id) { wire.workerClient() }
+                val data = hlsFetchUnit(units[first + k], ownedHeaders, host, keys, limiter, stop, l, workerClient) { written() == k }
                 l.settle(data.size.toLong())
                 var seen = seenMax.get()
                 while (data.size > seen && !seenMax.compareAndSet(seen, data.size.toLong())) seen = seenMax.get()
@@ -1054,6 +1058,8 @@ internal class HlsTransport(
             sebelumBersih = {},
             abort = abortActive,
             bersihAkhir = {
+                for (workerClient in workerClients.values) workerClient.connectionPool.evictAll()
+                workerClients.clear()
                 synchronized(leaseLock) {
                     for (l in leases.values) l.close()
                     leases.clear()
@@ -1091,6 +1097,7 @@ internal class HlsTransport(
         limiter: RateLimiter?,
         stop: AtomicBoolean,
         lease: HlsBudget.Lease,
+        workerClient: OkHttpClient,
         priority: () -> Boolean = { true },
     ): ByteArray {
         val httpUrl = u.url.toHttpUrlOrNull() ?: throw IOException("alamat potongan tidak valid")
@@ -1112,7 +1119,7 @@ internal class HlsTransport(
                     ci
                 }
                 val req = RequestSpec(httpUrl.toString(), UA, hdr, range = if (u.rangeLen >= 0L) "bytes=${u.rangeStart}-${u.rangeStart + u.rangeLen - 1}" else null).build()
-                val cl = wire.segmentClient.newCall(req)
+                val cl = workerClient.newCall(req)
                 call = cl
                 wire.activeCalls.add(cl)
                 return cl.execute().use { r ->

@@ -1,0 +1,1 @@
+Pekerja unduhan HLS paralel kini punya pool koneksi sendiri, tetap HTTP/2 tanpa rebutan window.

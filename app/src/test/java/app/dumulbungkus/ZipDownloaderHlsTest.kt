@@ -2142,6 +2142,16 @@ class ZipDownloaderHlsTest {
         assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), EngineWire().segmentClient.protocols)
     }
 
+    /** v0.36.749: tiap pekerja paralel HTTP/2 dengan pool sendiri, bukan pool bersama. */
+    @Test fun workerClientsHaveSeparatePools() {
+        val wire = EngineWire()
+        val a = wire.workerClient()
+        val b = wire.workerClient()
+        assertEquals(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1), a.protocols)
+        assertTrue(a.connectionPool !== b.connectionPool)
+        assertTrue(a.connectionPool !== wire.segmentClient.connectionPool)
+    }
+
     /** v0.36.642: segmen subtitle 200 kosong = FATAL, bukan subtitle kehilangan cue tapi COMPLETE. */
     @Test fun vttEmptySegmentFailsInsteadOfCompleting() {
         val playlist = """
