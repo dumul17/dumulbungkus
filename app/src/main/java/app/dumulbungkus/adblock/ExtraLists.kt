@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import app.dumulbungkus.R
+import app.dumulbungkus.core.CatatanDebug
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -39,6 +40,7 @@ internal object ExtraLists {
                 try {
                     val saved = read(app.filesDir)
                     if (gen == generation && hosts.isEmpty()) hosts = saved // pembaruan/reset yang selesai lebih dulu tidak ditimpa (v0.36.541)
+                    CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, "daftar_dimuat", ukuran = saved.size.toLong())
                 } finally {
                     loadingExtra.set(false)
                 }
@@ -102,12 +104,15 @@ internal object ExtraLists {
                 }
                 if (okAny) {
                     hosts = read(app.filesDir)
+                    CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, if (errors.isEmpty()) "perbarui_ok" else "perbarui_sebagian", ukuran = hosts.size.toLong())
                     updateWarning = errors.takeIf { it.isNotEmpty() }?.joinToString("; ")
                     main.post { onDone(hosts.size, null) }
                 } else {
+                    CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, "perbarui_gagal")
                     main.post { onDone(null, errors.joinToString("; ")) }
                 }
             } catch (t: Throwable) {
+                CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, "perbarui_gagal")
                 main.post { onDone(null, t.message ?: t.javaClass.simpleName) }
             } finally {
                 updating.set(false)

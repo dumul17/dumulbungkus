@@ -12,7 +12,7 @@ import org.junit.Test
  * v0.36.358 (arah dependency, batch 5): `AdblockPanel` dan `AdServiceWorker` pindah ke `browser/`; adblock tidak lagi mengimpor `browser` sama sekali.
  */
 class AdblockPackageBoundaryTest {
-    private val bolehDariRoot = setOf("R", "core.LinkClean", "core.Site", "core.SourceRouter", "script.ScriptEntry", "script.ScriptRegistry", "script.SyncResult", "storage.BrowserPrefs")
+    private val bolehDariRoot = setOf("R", "core.CatatanDebug", "core.LinkClean", "core.Site", "core.SourceRouter", "script.ScriptEntry", "script.ScriptRegistry", "script.SyncResult", "storage.BrowserPrefs")
 
     private fun files() = AkarSumber.kt("adblock").toList()
 
