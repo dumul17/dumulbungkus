@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.content.Context
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.DashMark
@@ -29,6 +30,11 @@ internal class FolderRemux(
 ) {
     // v0.36.681: nama berkas penyamaran tidak masuk RemuxLog persisten/logcat; label generik saja
     private fun label(name: String): String = if (private) "(penyamaran)" else name
+
+    // v0.36.743: berkas .part baru hanya ditulis kalau terbukti 0 byte
+    private fun terbuktiKosong(d: DocumentFile): Boolean = SafFinal.terbuktiKosong {
+        ctx.contentResolver.query(d.uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+    }
     private fun reason(e: Exception): String =
         if (private) e.javaClass.simpleName else e.message.orEmpty().ifEmpty { e.javaClass.simpleName }
     /**
@@ -57,6 +63,10 @@ internal class FolderRemux(
         try {
             val d = dir.createFile("application/octet-stream", SafFinal.partName(outName, private)) ?: run {
                 RemuxLog.fail(ctx, label(name), ctx.getString(app.dumulbungkus.R.string.berkas_remux_no_target)) // v0.36.457: dulu diam-diam
+                return
+            }
+            if (!terbuktiKosong(d)) {
+                RemuxLog.fail(ctx, label(name), ".part baru tidak terbukti kosong")
                 return
             }
             made = d
@@ -145,6 +155,10 @@ internal class FolderRemux(
             }
             val mp4 = freeName(dir, base, "mp4")
             val d = dir.createFile("application/octet-stream", SafFinal.partName(mp4, private)) ?: return
+            if (!terbuktiKosong(d)) {
+                RemuxLog.fail(ctx, label(name), ".part baru tidak terbukti kosong")
+                return
+            }
             made = d
             onPct(0)
             RemuxLog.add(ctx, "otomatis .dash: ${label(name)} -> ${label(mp4)} (${parts.size} bagian)")
@@ -191,6 +205,7 @@ internal class FolderRemux(
                 finals.add(final)
                 val created = dir.createFile("application/octet-stream", SafFinal.partName(final, private))
                 val d = created ?: throw failure()
+                if (!terbuktiKosong(d)) throw failure()
                 made.add(d)
                 DashFile.copyRange(ctx, src.uri, p[0], p[1], d.uri, cancelled)
                 // v0.36.109: .dash dihapus sesudah ini, jadi tiap potongan harus tiba di tujuan sepanjang aslinya

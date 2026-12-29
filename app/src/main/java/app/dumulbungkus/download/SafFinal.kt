@@ -1,6 +1,7 @@
 package app.dumulbungkus.download
 
 import android.content.Context
+import android.database.Cursor
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Environment
@@ -27,6 +28,13 @@ internal object SafFinal {
 
     /** v0.36.630: hanya berkas yang terbukti tepat 0 byte boleh dibuang sebagai sisa pemilih/batal/duplikat. */
     internal fun discardableEmpty(size: Long?): Boolean = size == 0L
+
+    /** v0.36.743: hanya ukuran terbukti 0 yang boleh ditulis; gagal/null/bukan nol = jangan. */
+    internal fun terbuktiKosong(query: () -> Cursor?): Boolean = discardableEmpty(
+        runCatching {
+            query()?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
+        }.getOrNull()
+    )
 
     /** Ukuran sesudah stream ditutup: beda dari yang ditulis = belum utuh; tidak terbaca tidak dijadikan bukti gagal. */
     internal fun writtenSizeOk(expected: Long, actual: Long?): Boolean = actual == null || actual == expected

@@ -2,7 +2,7 @@ package app.dumulbungkus
 
 import android.database.Cursor
 import android.net.Uri
-import app.dumulbungkus.browser.sniff.SaveFolder
+import app.dumulbungkus.download.SafFinal
 import java.lang.reflect.Proxy
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.CapturedStart
@@ -14,6 +14,7 @@ import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.download.RetryState
 import app.dumulbungkus.download.tulisBalikSlot
 import app.dumulbungkus.storage.ResumeRequest
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -40,15 +41,15 @@ class SisaPenyamaranTest {
     } as Cursor
 
     private fun kosong(adaBaris: Boolean, isi: Long?): Boolean {
-        val hasil = SaveFolder.terbuktiKosong { kursor(adaBaris, isi) }
+        val hasil = SafFinal.terbuktiKosong { kursor(adaBaris, isi) }
         assertTrue("baris=$adaBaris isi=$isi: Cursor.$asing belum dipalsukan", asing.isEmpty())
         return hasil
     }
 
     @Test fun hanyaNolTerbuktiYangBolehDitulis() {
         assertTrue("isi 0 harus boleh", kosong(true, 0L))
-        assertFalse("query melempar", SaveFolder.terbuktiKosong { throw SecurityException() })
-        assertFalse("query null", SaveFolder.terbuktiKosong { null })
+        assertFalse("query melempar", SafFinal.terbuktiKosong { throw SecurityException() })
+        assertFalse("query null", SafFinal.terbuktiKosong { null })
         assertFalse("tanpa baris", kosong(false, 0L))
         assertFalse("SIZE null", kosong(true, null))
         assertFalse("sudah berisi", kosong(true, 5L))
@@ -352,6 +353,12 @@ class SisaPenyamaranTest {
         val svc = AkarSumber.berkas("download/DownloadService.kt").readText()
         assertTrue(svc.contains("FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), DownloadHub.planIncognito(p.ledger, p.merge?.incognito), sink::retargetLedger)"))
         val remux = AkarSumber.berkas("download/FolderRemux.kt").readText()
+        assertTrue(remux.contains("Boolean = SafFinal.terbuktiKosong {"))
+        // Pagar teks saja: menjaga pagar tidak hilang tanpa sengaja, bukan bukti pagar benar.
+        // Kata "return" di string/komentar dan kurung bersarang bisa menipu regex ini.
+        assertEquals(3, Regex(
+            """if \(!terbuktiKosong\(d\)\)\s*(\{[^}]*\breturn\b(?!@)[^}]*\}|throw failure\(\))"""
+        ).findAll(remux).count())
         assertTrue(remux.contains("private val private: Boolean"))
         assertTrue(remux.contains("private fun label(name: String): String = if (private) \"(penyamaran)\" else name"))
         // tiga pintu part remux (.ts, .dash gabung, .dash pecah) semuanya privat-beku
@@ -371,7 +378,7 @@ class SisaPenyamaranTest {
         // SaveFolder: mode wajib disebut pemanggil, sisa .ppart gagal hapus tidak diumumkan
         val save = AkarSumber.berkas("browser/sniff/SaveFolder.kt").readText()
         assertFalse("root.listFiles()" in save) // v0.36.742: gagal baca daftar harus terlihat
-        assertTrue(save.contains("if (!terbuktiKosong(ukuran)) return null"))
+        assertTrue(save.contains("if (!SafFinal.terbuktiKosong(ukuran)) return null"))
         assertTrue(save.contains("expectedSize: Long, private: Boolean, write:"))
         assertTrue(save.contains("SafFinal.partName(finalName, private)"))
         assertTrue(save.contains("else if (!private) SafFinal.publish"))

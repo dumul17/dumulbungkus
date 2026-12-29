@@ -1,7 +1,6 @@
 package app.dumulbungkus.browser.sniff
 
 import android.content.Context
-import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -18,13 +17,6 @@ import java.io.OutputStream
  * dari [BrowserActivity]. Perilaku tidak berubah.
  */
 internal object SaveFolder {
-    /** v0.36.742: hanya ukuran terbukti 0 yang boleh ditulis; gagal/null/bukan nol = jangan. */
-    internal fun terbuktiKosong(query: () -> Cursor?): Boolean = SafFinal.discardableEmpty(
-        runCatching {
-            query()?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null }
-        }.getOrNull()
-    )
-
     /** Folder simpan yang izinnya masih berlaku (dipakai bersama mode folder di Beranda: [Prefs.lastFolder]), atau null. */
     fun current(context: Context): Uri? {
         val u = Prefs.lastFolder(context)?.let { Uri.parse(it) } ?: return null
@@ -71,7 +63,7 @@ internal object SaveFolder {
         // v0.36.742: hanya lanjut kalau terbukti 0 byte; gagal baca ukuran = gagal.
         // Harga: penyedia tanpa SIZE selalu gagal simpan dan meninggalkan .part kosong.
         val ukuran = { app.contentResolver.query(doc.uri, arrayOf(OpenableColumns.SIZE), null, null, null) }
-        if (!terbuktiKosong(ukuran)) return null
+        if (!SafFinal.terbuktiKosong(ukuran)) return null
         val partActual = doc.name ?: SafFinal.partName(finalName, private)
         var done: Uri? = null
         try {
