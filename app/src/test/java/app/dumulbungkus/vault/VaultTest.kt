@@ -44,6 +44,19 @@ class VaultTest {
         assertTrue(5 in isi)
     }
 
+    @Test fun tumpukanSalinanRusakLamaIkutDipangkas() {
+        // tumpukan dari sebelum batas tiga: isi yang sama dengan yang paling lama datang lagi,
+        // yang cocok dilindungi, sisanya dua terbaru
+        for (i in 1..5) {
+            val f = File(dir, if (i == 1) "vault.dvlt.rusak" else "vault.dvlt.rusak-$i")
+            f.writeBytes(ByteArray(40) { i.toByte() })
+            f.setLastModified(1_000_000L + i * 10_000L)
+        }
+        VaultStore(dir).preserveDamagedMain(ByteArray(40) { 1 })
+        val isi = dir.listFiles()!!.filter { it.name.startsWith("vault.dvlt.rusak") }.map { it.readBytes()[0].toInt() }.toSet()
+        assertEquals(setOf(1, 4, 5), isi)
+    }
+
     @Test fun belumAdaLaluDibuatDanTerbuka() {
         val v = bikin()
         assertFalse(v.exists())

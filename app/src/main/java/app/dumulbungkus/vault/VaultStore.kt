@@ -70,8 +70,12 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
     @Throws(IOException::class)
     open fun preserveDamagedMain(bytes: ByteArray) {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("folder vault tidak bisa dibuat")
-        // v0.36.705 r2: nomor bolong diisi ulang sesudah pembuangan, jadi isi sama dicek ke semua salinan
-        if (damagedCopies().any { !it.name.endsWith(".tmp") && (readResult(it) as? ReadResult.Ok)?.bytes?.contentEquals(bytes) == true }) {
+        // v0.36.706: nomor bolong diisi ulang sesudah pembuangan, jadi isi sama dicek ke semua salinan.
+        // r3: tumpukan lama dari sebelum batas tiga ikut dipangkas di jalur ini juga, salinan yang
+        // cocok dilindungi supaya bukti isi utama sekarang tidak ikut terbuang.
+        val sama = damagedCopies().firstOrNull { !it.name.endsWith(".tmp") && (readResult(it) as? ReadResult.Ok)?.bytes?.contentEquals(bytes) == true }
+        if (sama != null) {
+            pruneDamagedCopies(sama)
             if (!syncDir()) throw IOException("fsync folder vault gagal")
             return
         }
@@ -98,11 +102,7 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
                 }
                 if (!scratch.renameTo(candidate)) throw IOException("gagal menyimpan salinan vault rusak")
                 if (!syncDir()) throw IOException("fsync folder vault gagal")
-                // v0.36.705: salinan rusak dibatasi tiga terbaru supaya tidak menumpuk tanpa batas;
-                // yang dibuang yang paling lama, kegagalan membuang tidak menggagalkan pemulihan
-                damagedCopies().filter { it != candidate && !it.name.endsWith(".tmp") }
-                    .sortedBy { it.lastModified() }
-                    .dropLast(2).forEach { it.delete() }
+                pruneDamagedCopies(candidate)
                 return
             } catch (e: IOException) {
                 scratch.delete()
@@ -126,6 +126,18 @@ open class VaultStore(private val dir: File, private val name: String = "vault")
         }
         if (terhapus && !syncDir()) bersih = false
         return bersih
+    }
+
+    /**
+     * v0.36.705: salinan rusak dibatasi tiga supaya tidak menumpuk tanpa batas. [dilindungi]
+     * (salinan yang baru ditulis atau yang isinya sama dengan utama sekarang) tidak pernah
+     * ikut dibuang; dua sisanya yang paling baru menurut waktu ubah. Kegagalan membuang
+     * tidak menggagalkan pemulihan.
+     */
+    private fun pruneDamagedCopies(dilindungi: File) {
+        damagedCopies().filter { it != dilindungi && !it.name.endsWith(".tmp") }
+            .sortedBy { it.lastModified() }
+            .dropLast(2).forEach { it.delete() }
     }
 
     private fun damagedCopies(): List<File> {

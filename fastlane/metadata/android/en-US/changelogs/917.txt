@@ -1,0 +1,1 @@
+Old piles of damaged vault copies now prune to three, even when the damaged content repeats.
