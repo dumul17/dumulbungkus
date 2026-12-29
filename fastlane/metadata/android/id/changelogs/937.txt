@@ -1,0 +1,1 @@
+Hapus riwayat kini ikut membersihkan log debug.

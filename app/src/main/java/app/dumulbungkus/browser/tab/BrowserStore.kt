@@ -8,6 +8,7 @@ import app.dumulbungkus.browser.page.UserAgents
 import app.dumulbungkus.browser.sniff.SniffKind
 import app.dumulbungkus.browser.tools.HostWatch
 import app.dumulbungkus.browser.tools.NetLog
+import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.download.Entry
 import app.dumulbungkus.storage.BrowserPrefs
 import app.dumulbungkus.storage.SniffHeaders
@@ -444,6 +445,7 @@ object BrowserStore {
         PickSidik.clearSeen() // v0.36.517
         AdBlock.clearWod(ctx) // v0.36.447: tanda situs spam popup (WOD adaptif) ikut riwayat
         SniffHeaders.clearLastPage(ctx) // v0.36.612: halaman terakhir ikut riwayat; header titipan TIDAK, itu jalur hapus cookie
+        CatatanDebug.hapus() // v0.36.726 (M4 sweep v720): log debug ikut riwayat
     }
 
     /**
