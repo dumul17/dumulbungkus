@@ -1,6 +1,7 @@
 package app.dumulbungkus
 
 import app.dumulbungkus.browser.page.FrameGuard
+import app.dumulbungkus.browser.page.FrameRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,6 +17,24 @@ class FrameGuardTest {
         assertNull(FrameGuard.originOf("about:blank"))
         assertNull(FrameGuard.originOf("data:text/html,x"))
         assertNull(FrameGuard.originOf(null))
+    }
+
+    // v0.36.747: player frame utama / tanpa laporan frame: Origin halaman dititipkan hanya
+    // untuk playlist lintas origin, tidak ke seorigin, tidak turun HTTPS ke HTTP, file biasa kosong
+    @Test fun originHalamanDititipkanPlaylistLintasOriginSaja() {
+        assertEquals(
+            mapOf("Origin" to "https://halaman.example"),
+            FrameRef.headersFor("https://cdn.example/playlist.m3u8", "https://halaman.example/watch"),
+        )
+        assertEquals(
+            mapOf("Origin" to "https://halaman.example"),
+            FrameRef.headersFor("https://cdn.example/manifest.mpd?token=1", "https://halaman.example/watch"),
+        )
+        assertTrue(FrameRef.headersFor("https://cdn.example/a.mp4", "https://halaman.example/watch").isEmpty())
+        assertTrue(FrameRef.headersFor("https://halaman.example/playlist.m3u8", "https://halaman.example/watch").isEmpty())
+        assertTrue(FrameRef.headersFor("http://cdn.example/playlist.m3u8", "https://halaman.example/watch").isEmpty())
+        assertTrue(FrameRef.headersFor("https://cdn.example/playlist.m3u8", "").isEmpty())
+        assertTrue(FrameRef.headersFor("bukan-url", "https://halaman.example/watch").isEmpty())
     }
 
     @Test fun mainFrameReportMustMatchCurrentPage() {

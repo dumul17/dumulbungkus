@@ -238,14 +238,29 @@ object FrameRef {
         return synchronized(m) { m[SniffHeaders.keyOf(url)] }
     }
 
-    /** Header Referer/Origin untuk [url] bila frame peminta diketahui dan beda situs dengan halaman utama [pageUrl]; kalau tidak, kosong. */
+    /**
+     * Header Referer/Origin untuk [url]. Frame player beda origin dengan halaman utama [pageUrl]:
+     * Referer/Origin milik frame itu. Player di frame utama (atau alamat belum dilaporkan frame):
+     * Referer halaman penuh yang lama sudah benar, tapi Origin halaman dititipkan untuk playlist
+     * lintas origin saja — pemutaran fetch/XHR playlist membawanya, dan CDN anti-hotlink membalas
+     * 403 tanpanya (v0.36.747). File biasa tidak dikasih Origin: <video src> umumnya tidak
+     * mengirimnya dan CDN ketat bisa menolak. Origin tidak pernah turun HTTPS ke HTTP, dan tidak
+     * dikirim ke tujuan seorigin. [pageUrl] beku milik pemanggil; peta laporan tetap terpisah
+     * per mode penyamaran.
+     */
     fun headersFor(url: String, pageUrl: String, incognito: Boolean = false): Map<String, String> {
-        val fo = originOf(url, incognito) ?: return emptyMap()
         val po = UrlHost.webOrigin(pageUrl)
-        if (fo == po) return emptyMap() // satu origin dengan halaman utama: Referer halaman penuh yang lama sudah benar
+        val fo = originOf(url, incognito) ?: po ?: return emptyMap()
+        val target = UrlHost.webOrigin(url) ?: return emptyMap()
+        val downgrade = fo.startsWith("https://") && target.startsWith("http://")
+        if (fo == po) {
+            val path = url.substringBefore('?').substringBefore('#').lowercase()
+            val playlist = path.endsWith(".m3u8") || path.endsWith(".mpd")
+            return if (playlist && target != fo && !downgrade) mapOf("Origin" to fo) else emptyMap()
+        }
         val out = LinkedHashMap<String, String>()
         out["Referer"] = "$fo/"
-        if (UrlHost.webOrigin(url) != fo) out["Origin"] = fo // minta lintas origin (CORS): browser mengirim Origin
+        if (target != fo && !downgrade) out["Origin"] = fo // minta lintas origin (CORS): browser mengirim Origin
         // v0.36.682: tidak ada logcat di sini; URL penuh + Referer/Origin sesi privat tidak boleh bocor ke log
         return out
     }

@@ -1,0 +1,1 @@
+Cross-site playlist downloads now carry the page Origin, so anti-hotlink CDNs no longer reject them.

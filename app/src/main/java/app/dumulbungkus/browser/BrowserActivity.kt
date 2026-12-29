@@ -31,6 +31,7 @@ import app.dumulbungkus.adblock.AdBlock
 import app.dumulbungkus.adblock.AdRules
 import app.dumulbungkus.adblock.Privacy
 import app.dumulbungkus.core.HttpClients
+import app.dumulbungkus.core.UrlHost
 import app.dumulbungkus.browser.ads.AdPicker
 import app.dumulbungkus.browser.ads.AdServiceWorker
 import app.dumulbungkus.browser.ads.AdblockSheet
@@ -1796,11 +1797,16 @@ class BrowserActivity : AppCompatActivity() {
         val asalHalaman = halaman.ifEmpty { pageUrl }
         val asal = listOf(referer, asalHalaman).filter { it.isNotEmpty() }.distinct()
             .filter { RequestHeaders.cookieAsalBoleh(url, it, AdBlock::sameSite) }
+        val dariFrame = FrameRef.headersFor(url, asalHalaman, incognito)
+        val asalRef = UrlHost.webOrigin(referer.ifEmpty { asalHalaman })
+        // tanpa Referer = cabang fallback; Origin harus cocok dengan Referer (iframe tak terlapor
+        // jangan sampai Referer frame tapi Origin halaman utama)
+        val frame = if ("Referer" !in dariFrame && dariFrame["Origin"] != asalRef) emptyMap<String, String>() else dariFrame
         return RequestHeaders.compose(
             web.settings.userAgentString,
             referer,
             asalHalaman,
-            FrameRef.headersFor(url, asalHalaman, incognito), // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
+            frame, // v0.36.48: iframe lintas situs: Referer/Origin milik frame player, bukan halaman utama
             RequestHeaders.cookieGabungan(listOf(cm.getCookie(url)) + asal.map { cm.getCookie(it) }),
         )
     }
