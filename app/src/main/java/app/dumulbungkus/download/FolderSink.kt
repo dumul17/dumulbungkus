@@ -82,13 +82,13 @@ class FolderSink(
                         // Penyedia membuat alias (mis. "folder (1)" karena nama dipakai
                         // berkas): jangan tulis ke sana, hasil akan yatim dari resume/
                         // ledger yang mencari nama rencana. Buang folder kosong alias.
-                        val kembar = nama.kembaranFolder(parent.listFiles().filter { it.uri != created.uri }.associateBy { it.name.orEmpty() }, seg) { it.isDirectory }
                         Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
                         if (runCatching { created.delete() }.getOrDefault(false)) {
                             SafFinal.removed(ctx, created.uri, parent.uri, actual)
                         }
-                        // alias = penyedia menganggap nama itu sudah dipakai; folder beda hurufnya yang dipakai
-                        kembar ?: throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
+                        // v0.36.741: alias bukan bukti penyedia tak membedakan huruf (bisa
+                        // karena berkas penghalang); jangan menebak folder beda huruf
+                        throw (blockingFile(parent, seg)?.let { blockedFailure(it) } ?: failure())
                     } else {
                         // v0.36.666 (O1): folder baru diumumkan sesudah benar-benar dibuat
                         SafFinal.publish(ctx, created.uri, parent.uri, created.name ?: seg, null, null)

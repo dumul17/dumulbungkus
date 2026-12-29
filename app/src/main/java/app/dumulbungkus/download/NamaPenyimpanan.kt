@@ -18,11 +18,8 @@ internal class NamaPenyimpanan(authority: String?) {
     fun <V> cariFolder(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? =
         kids[seg]?.takeIf(isDir) ?: if (longgar) kembaranFolder(kids, seg, isDir) else null
 
-    /**
-     * Folder beda huruf yang tunggal, tanpa melihat penyedia. HANYA untuk sesudah penyedia sendiri menolak membuat [seg]
-     * dengan nama itu (membuat alias `seg (1)`): itu bukti ia tidak membedakan huruf.
-     */
-    fun <V> kembaranFolder(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? =
+    /** Cadangan longgar untuk [cariFolder], penyimpanan bersama saja: folder beda huruf yang tunggal. */
+    private fun <V> kembaranFolder(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? =
         kids.entries.filter { it.key.equals(seg, ignoreCase = true) && isDir(it.value) }.singleOrNull()?.value
 
     private companion object {

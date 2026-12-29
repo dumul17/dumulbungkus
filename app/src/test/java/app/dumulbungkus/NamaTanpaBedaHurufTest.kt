@@ -35,7 +35,6 @@ class NamaTanpaBedaHurufTest {
         val folder = mapOf("Film" to true)
         assertNull(peka.cariFolder(folder, "film") { it })
         assertEquals(true, bersama.cariFolder(folder, "film") { it })
-        assertEquals(true, peka.kembaranFolder(folder, "film") { it })
     }
 
     @Test fun kandidatZipTanpaBedaHurufPersisDulu() {
@@ -77,6 +76,7 @@ class NamaTanpaBedaHurufTest {
     /** Pagar semua pintu: cek "nama sudah dipakai" tidak boleh kembali ke findFile persis. */
     @Test fun tidakAdaLagiCekNamaPersis() {
         val sink = AkarSumber.berkas("download/FolderSink.kt").readText()
+        assertFalse("kembaranFolder" in sink)
         assertFalse("findFile(candidate)" in sink)
         assertFalse("findFile(parts.last())" in sink)
         assertFalse("findFile(finalName)" in sink)

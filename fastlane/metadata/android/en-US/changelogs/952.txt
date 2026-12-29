@@ -1,0 +1,1 @@
+Download folders no longer guess a differently-cased folder when the name is blocked.

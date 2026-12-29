@@ -1,0 +1,1 @@
+Folder unduhan tidak lagi menebak folder beda huruf saat nama terhalang.
