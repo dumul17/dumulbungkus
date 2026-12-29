@@ -48,6 +48,8 @@ data class ZipProgress(
     val overallTotal: Long,
     /** v0.36.24: >= 0 = file ini sudah utuh dan sedang diubah ke MP4 (persen pengubahan); -1 = unduhan biasa. */
     val remuxPercent: Int = -1,
+    /** v0.36.718: false = ada file tanpa ukuran rencana, total keseluruhan tidak bisa dihitung. */
+    val totalPasti: Boolean = true,
 ) {
     val filePercent: Int
         get() = if (fileTotal > 0) (fileBytes * 100 / fileTotal).toInt().coerceIn(0, 100) else 0
@@ -59,7 +61,7 @@ data class ZipProgress(
     // supaya kartu, notifikasi, dan sisa waktu membaca angka yang sama
     private val pakaiFile get() = overallTotal <= 0L && total == 1 && fileTotal > 0
     val shownBytes get() = if (pakaiFile) fileBytes else overallBytes
-    val shownTotal get() = if (pakaiFile) fileTotal else overallTotal
+    val shownTotal get() = if (pakaiFile) fileTotal else if (totalPasti) overallTotal else 0L
     val shownPercent get() = if (shownTotal > 0) (shownBytes * 100 / shownTotal).toInt().coerceIn(0, 100) else 0
 }
 
@@ -278,6 +280,8 @@ class ZipDownloader(
         val buf = ByteArray(64 * 1024)
         val okNames = HashSet<String>() // entry yang utuh; sisanya masuk laporan kalau dibatalkan (v0.35.33)
         val overallTotal = info.files.sumOf { it.size }
+        val pasti = info.files.none { it.size <= 0L }
+        val kirim = { p: ZipProgress -> onProgress(p.copy(totalPasti = pasti)) }
         var completed = 0L
         var lost = 0L // bagian file gagal yang tidak terunduh: dikeluarkan dari total supaya persen dan kecepatan jujur
 
@@ -291,7 +295,7 @@ class ZipDownloader(
                 val f = item.file
                 val name = item.name
                 val entry = Entry(name, f.size)
-                val ctx = Ctx(sink, buf, i + 1, ordered.size, completed, overallTotal - lost, onProgress, allowed) {
+                val ctx = Ctx(sink, buf, i + 1, ordered.size, completed, overallTotal - lost, kirim, allowed) {
                     ensureActive()
                 }
                 if (copyOne(ctx, f, entry)) {
@@ -378,6 +382,8 @@ class ZipDownloader(
         val failed = mutableListOf<FailedFile>()
         val buf = ByteArray(64 * 1024)
         val overallTotal = items.sumOf { it.file.size }
+        val pasti = items.none { it.file.size <= 0L }
+        val kirim = { p: ZipProgress -> onProgress(p.copy(totalPasti = pasti)) }
         var completed = 0L
         var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
         try {
@@ -385,7 +391,7 @@ class ZipDownloader(
                 ensureActive()
                 val f = item.file
                 val entry = Entry(item.name, f.size)
-                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, onProgress, allowed, folder::completeFile, afterComplete) {
+                val ctx = Ctx(folder, buf, i + 1, items.size, completed, overallTotal - lost, kirim, allowed, folder::completeFile, afterComplete) {
                     ensureActive()
                 }
                 val ok = if (folder.alreadyThere(item.name, f)) {
@@ -454,6 +460,8 @@ class ZipDownloader(
         val setAsideOld = LinkedHashSet<String>() // v0.36.580 r4 + v0.36.623: entry lama yang tidak disalin di lintasan utama (HLS/DASH, tanpa bukti validator)
         val total = failed.size
         val overallTotal = failed.sumOf { it.file.size }
+        val pasti = failed.none { it.file.size <= 0L }
+        val kirim = { p: ZipProgress -> onProgress(p.copy(totalPasti = pasti)) }
         var completed = 0L
         var lost = 0L // bagian file gagal yang tidak terunduh (lihat downloadToZip)
         var index = 0
@@ -464,7 +472,7 @@ class ZipDownloader(
             val now = System.currentTimeMillis()
             if (now - lastCopyEmit < 250L) return
             lastCopyEmit = now
-            onProgress(ZipProgress(0, total, "${labels.copyZip} $label", done, size, completed + done, overallTotal - lost))
+            kirim(ZipProgress(0, total, "${labels.copyZip} $label", done, size, completed + done, overallTotal - lost))
         }
 
         // lintasan pertama: periksa saja, tidak menulis apa pun. Entry sesudah yang korup tidak bisa dienumerasi lagi
@@ -487,7 +495,7 @@ class ZipDownloader(
             val state = scan.entries[ff.name] ?: continue
             if (!CompletionProof.probeZipLayak(ff.file.kind.sizeIsEstimate, state.broken, state.done, ff.file.size, state.truncated)) continue
             probeIndex++
-            onProgress(ZipProgress(0, total, labels.checkValidator.format(probeIndex, total, ff.name), 0, 0, completed, overallTotal))
+            kirim(ZipProgress(0, total, labels.checkValidator.format(probeIndex, total, ff.name), 0, 0, completed, overallTotal))
             val (verdict, offline) = when {
                 state.validator == null -> ResumeCheck.ZipProbe.CHANGED to false
                 // Tiga file beruntun belum bisa dicek (online) belum tentu server mati: bisa tiga file
@@ -548,7 +556,7 @@ class ZipDownloader(
                         // jadi zip-slip di zip baru. Bentrok sesudah dibersihkan diberi nomor.
                         val outName = ZipNames.unique(ZipNames.safeEntryPath(name), usedOut) +
                             if (name.endsWith('/') || name.endsWith('\\')) "/" else ""
-                        onProgress(ZipProgress(0, total, "${labels.copyZip} $outName", 0, 0, completed, overallTotal))
+                        kirim(ZipProgress(0, total, "${labels.copyZip} $outName", 0, 0, completed, overallTotal))
                         sink.beginRaw(outName, src.extra) // v0.36.623: extra/komentar validator diteruskan
                         var broken = false
                         while (true) {
@@ -654,7 +662,7 @@ class ZipDownloader(
                             copyProgress(name, entry.done, ff.file.size)
                         }
                     } // ukuran tidak diketahui: bagian lama dibuang, unduh ulang dari awal
-                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
+                    val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, kirim, allowed) { ensureActive() }
                     val salinan = CompletionProof.salinanZip(broken, streamDead, entry.open, entry.done, ff.file.size)
                     val ok = if (salinan == CompletionProof.SalinanZip.SAH) {
                         sink.end()
@@ -688,7 +696,7 @@ class ZipDownloader(
                 ensureActive()
                 index++
                 val entry = Entry(ff.name, ff.file.size)
-                val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, onProgress, allowed) { ensureActive() }
+                val ctx = Ctx(sink, buf, index, total, completed, overallTotal - lost, kirim, allowed) { ensureActive() }
                 if (copyOne(ctx, ff.file, entry)) {
                     okNames += ff.name
                     completed += maxOf(ff.file.size, entry.done)

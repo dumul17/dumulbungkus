@@ -1,0 +1,1 @@
+Batch dengan file tanpa ukuran kini memakai bilah tak tentu, bukan persen tebakan.

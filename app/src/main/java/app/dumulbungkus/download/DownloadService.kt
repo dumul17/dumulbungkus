@@ -312,7 +312,7 @@ class DownloadService : Service() {
             Sessions.markActive(this, p.uri.toString(), p.toFolder, p.link)
         }
         slot.set(
-            DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size })),
+            DownloadUi.Running(ZipProgress(0, total, "", 0, 0, 0, p.info.files.sumOf { it.size }, totalPasti = p.info.files.none { it.size <= 0L })),
         )
         var lastNotify = 0L
         var postedOnLane = false // notifikasi terakhir jalur ini ada di id jalurnya (bukan yang utama)

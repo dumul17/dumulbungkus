@@ -1,0 +1,1 @@
+Batches with unsized files now use an indeterminate bar instead of a guessed percent.
