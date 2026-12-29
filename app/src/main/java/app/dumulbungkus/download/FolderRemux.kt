@@ -108,9 +108,12 @@ internal class FolderRemux(
     private fun sizeOf(d: DocumentFile): Long = maxOf(d.length(), TsRemux.bestSize(ctx, d.uri))
 
     /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
-    private fun freeName(dir: DocumentFile, base: String, ext: String): String =
-        FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 98) { dir.findFile(it) != null }
+    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
+        // v0.36.736 (M4): isi folder dibaca sekali; sisa .part/.ppart ikut memesan nama
+        val used = dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
+        return FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 98) { PartNames.dipakai(it, used) }
             ?: FreeName.stemNumbered(base, ext, 99)
+    }
 
     /**
      * v0.36.25: file `.dash` (MP4 video lalu MP4 suara dari Facebook, berurutan) digabung jadi `nama.mp4` ([TsRemux.muxDash]); `.dash`

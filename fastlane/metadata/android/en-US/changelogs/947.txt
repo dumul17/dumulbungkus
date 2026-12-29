@@ -1,0 +1,1 @@
+Fixes: cancelling a private download no longer removes another file's partial, downloads from found media use their source page, space checks no longer truncate existing files, and convert/paste no longer overwrite partials.

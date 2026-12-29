@@ -58,9 +58,10 @@ class ValidatorBoundaryTest {
         assertEquals(4, outsideHelpers.size)
         // .part tanpa identitas memori yang sama tidak disambung penyamaran.
         assertTrue("if (!ledger && verdict != PartIdentity.Verdict.SAME) return 0L" in src)
-        // Batal-hapus penyamaran hanya menghapus .part milik link itu sendiri.
-        assertTrue("if (!ledger && identityGet(name)?.link != linkKey) continue" in src)
-        assertTrue("PartIdentity.verdict(identityGet(name), now) != PartIdentity.Verdict.SAME" in src)
+        // v0.36.736 (M1): batal-hapus kedua mode lewat satu gerbang identitas utuh, tanpa
+        // cabang yang cuma membandingkan link.
+        assertTrue("if (!PartIdentity.milikFileIni(identityGet(name), tags[name])) continue" in src)
+        assertEquals(emptyList<String>(), src.lines().filter { "identityGet(name)?.link" in it })
         // r2: part penyamaran berakhiran sendiri, tidak pernah menyentuh/menyisihkan
         // .part normal bernama sama (identitas persistennya bisa tertinggal menunjuk
         // byte penyamaran dan menyambungnya sebagai milik link normal).

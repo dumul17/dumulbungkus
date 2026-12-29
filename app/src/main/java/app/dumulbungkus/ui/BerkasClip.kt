@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
 import app.dumulbungkus.core.FreeName
+import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.download.SafFinal
 import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
@@ -69,11 +70,11 @@ internal class PasteResult(val ok: Int, val failed: Int, val skipped: Int, val n
 
 /** v0.36.585: nama bebas di folder tujuan; bentrok jadi "nama (1).ext", "nama (2).ext", dst (tanpa ekstensi: di ekor). */
 internal fun freePasteName(name: String, usedLower: Set<String>): String {
-    if (name.lowercase() !in usedLower) return name
+    if (!PartNames.dipakai(name, usedLower)) return name
     return FreeName.bebas(
         FreeName.kandidat(name, mulai = 1, termasukAsli = false),
         maksCek = 999,
-    ) { it.lowercase() in usedLower } ?: FreeName.numbered(name, 1000)
+    ) { PartNames.dipakai(it, usedLower) } ?: FreeName.numbered(name, 1000)
 }
 
 // v0.36.666 (O1): pengumuman ditunda memakai SafFinal.Pending satu pintu, mime ikut dibawa

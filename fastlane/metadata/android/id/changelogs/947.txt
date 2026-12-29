@@ -1,0 +1,1 @@
+Perbaikan: batal-hapus penyamaran tidak lagi membuang sisa unduhan file lain, unduhan dari Temuan memakai halaman asalnya, cek ruang tidak memotong berkas lama, dan ubah format/tempel tidak menimpa sisa unduhan.

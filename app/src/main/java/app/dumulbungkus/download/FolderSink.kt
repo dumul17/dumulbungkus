@@ -592,16 +592,9 @@ class FolderSink(
             if (parts.isEmpty()) continue
             val dir = existingDir(parts.dropLast(1)) ?: continue
             val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: continue
-            // v0.36.654: batal-hapus penyamaran hanya menghapus .part yang identitas memorinya
-            // memang link ini; .part profil biasa bernama sama tidak ikut terhapus.
-            if (!ledger && identityGet(name)?.link != linkKey) continue
-            // v0.36.724+733 (M1/R1): batal-hapus normal hanya menghapus .part yang
-            // identitas utuhnya (link+path+ukuran) terbukti file ini; tanpa catatan
-            // atau file lain link sama tidak ikut terhapus
-            if (ledger) {
-                val now = tags[name]
-                if (now == null || PartIdentity.verdict(identityGet(name), now) != PartIdentity.Verdict.SAME) continue
-            }
+            // v0.36.736 (M1): batal-hapus kedua mode hanya menghapus .part yang identitas
+            // utuhnya terbukti file ini; penyamaran membaca identitas memori lewat identityGet
+            if (!PartIdentity.milikFileIni(identityGet(name), tags[name])) continue
             // v0.36.662: batal-hapus normal tidak menghapus stok warisan ambigu
             // yang belum terbukti milik jalur normal (bisa sisa privat lama).
             if (legacyQuarantined(name)) continue

@@ -210,7 +210,10 @@ internal class HitDownloads(
             // titipan lama + aliasnya, unduhan antre/jeda ber-URL sama bisa kehilangan cookie.
             val kini = page.context
             val sesiSama = if (incog) kini.incognito && kini.gen == ctx.gen else !kini.incognito
-            if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { asalUrl }, asalUrl), memoryOnly = incog)
+            // v0.36.736 (M2): halaman milik temuan (dibekukan saat terlihat), bukan halaman aktif
+            // saat tombol Unduh diketuk
+            val halaman = h.halaman.ifEmpty { asalUrl }
+            if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { halaman }, halaman), memoryOnly = incog)
             h.queued = true
             dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {

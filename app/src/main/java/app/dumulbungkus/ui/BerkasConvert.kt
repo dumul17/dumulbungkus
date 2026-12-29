@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.dumulbungkus.R
 import app.dumulbungkus.core.FreeName
+import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.media.AudioExtract
 import app.dumulbungkus.media.RemuxLog
@@ -101,7 +102,7 @@ private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "
         }
     } catch (_: Exception) {
     }
-    return FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 998) { it.lowercase() in used }
+    return FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 998) { PartNames.dipakai(it, used) }
         ?: FreeName.stemNumbered(base, ext, 999)
 }
 

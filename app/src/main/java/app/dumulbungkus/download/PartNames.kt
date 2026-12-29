@@ -28,6 +28,14 @@ internal object PartNames {
     fun reservedNames(finalName: String): List<String> =
         listOf(finalName + PART, finalName + PRIVATE_PART, finalName + LEGACY_PRIVATE_PART)
 
+    /**
+     * v0.36.736 (M4): nama final [leaf] tidak boleh dipakai kalau nama itu atau salah satu
+     * sisa unduhannya sudah ada di [usedLower] (nama isi folder, huruf kecil). Penyedia yang
+     * menimpa akan membuka `.part` lama saat kita membuat `.part` bernama sama.
+     */
+    fun dipakai(leaf: String, usedLower: Set<String>): Boolean =
+        leaf.lowercase() in usedLower || reservedNames(leaf).any { it.lowercase() in usedLower }
+
     fun isPart(name: String): Boolean =
         name.endsWith(PART, ignoreCase = true) || name.endsWith(PRIVATE_PART, ignoreCase = true)
 

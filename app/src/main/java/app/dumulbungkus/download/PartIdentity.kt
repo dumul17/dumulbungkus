@@ -89,6 +89,9 @@ object PartIdentity {
         prefs(ctx).edit().remove(from).putString(to, raw).apply()
     }
 
+    /** v0.36.736: gerbang hapus `.part`: tanpa catatan, tanpa tag, atau file lain = jangan dihapus. */
+    fun milikFileIni(saved: Id?, now: Id?): Boolean = now != null && verdict(saved, now) == Verdict.SAME
+
     /** Ukuran 0 (belum diketahui) di salah satu sisi tidak dianggap beda. */
     fun verdict(saved: Id?, now: Id): Verdict = when {
         saved == null -> Verdict.UNKNOWN

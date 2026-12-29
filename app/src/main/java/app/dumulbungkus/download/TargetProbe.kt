@@ -10,6 +10,7 @@ import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.storage.Prefs
 import java.io.FileInputStream
+import java.util.UUID
 
 /**
  * v0.36.211 (Fase 3, murnikan ikatan Android [DownloadFlow], P1): probe tujuan unduhan lewat Storage Access Framework dan
@@ -188,7 +189,8 @@ internal class TargetProbe(private val ctx: Context) {
 
     /** Sisa ruang di penyimpanan tempat [uri] berada (bisa kartu SD), atau null kalau tidak bisa dicek. */
     internal fun freeBytesAt(uri: Uri): Long? = try {
-        resolver.openFileDescriptor(uri, "w")?.use { pfd ->
+        // v0.36.736 (M3): "r" cukup untuk fstatvfs; "w" memotong berkas lama jadi 0 byte
+        resolver.openFileDescriptor(uri, "r")?.use { pfd ->
             val st = Os.fstatvfs(pfd.fileDescriptor)
             st.f_bavail * st.f_frsize
         }
@@ -203,7 +205,7 @@ internal class TargetProbe(private val ctx: Context) {
     internal fun freeBytesAtFolder(tree: Uri): Long? {
         var probe: DocumentFile? = null
         return try {
-            probe = DocumentFile.fromTreeUri(ctx, tree)?.createFile("application/octet-stream", ".dumulbungkus-probe")
+            probe = DocumentFile.fromTreeUri(ctx, tree)?.createFile("application/octet-stream", ".dumulbungkus-probe-" + UUID.randomUUID())
             probe?.let { freeBytesAt(it.uri) }
         } catch (_: Exception) {
             null
