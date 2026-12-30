@@ -698,7 +698,7 @@ internal fun BerkasScreen(
                     onDismiss = { renaming = null },
                     onConfirm = { n ->
                         renaming = null
-                        launchRename(ctx, t, scope, e, n, entries) { newId ->
+                        launchRename(ctx, t, scope, e, n) { newId ->
                             hits = hitsAfterRename(hits, e, n, newId)
                             rev++
                         }

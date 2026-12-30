@@ -83,6 +83,16 @@ class BerkasConfirmTest {
         assertEquals(R.string.berkas_sisa_msg, sisaMsgRes(hasZip = false, hasPart = false))
     }
 
+    @Test fun namaKembarDiFolderIndukTerdeteksi() {
+        val a = f("foto.jpg", "sub")
+        val b = f("liburan.jpg", "sub")
+        assertEquals(true, namaTerpakai(listOf(a, b), a.docId, "Liburan.JPG"))
+        assertEquals(true, namaTerpakai(listOf(a, f("x.mp4.part", "sub")), a.docId, "x.mp4"))
+        assertEquals(false, namaTerpakai(listOf(a, b), a.docId, "Foto.jpg"))
+        assertEquals(false, namaTerpakai(listOf(a, b), a.docId, "baru.jpg"))
+        assertEquals(null, namaTerpakai(null, a.docId, "baru.jpg"))
+    }
+
     // ---- pagar sumber ----
 
     private fun dir(): File = AkarSumber.folder("ui")
@@ -184,8 +194,10 @@ class BerkasConfirmTest {
         val c = confirm()
         val r = c.substringAfter("fun launchRename(").substringBefore("fun launchCreate(")
         val k = c.substringAfter("fun launchCreate(")
-        // ganti nama: kembar hanya diperiksa di tingkat folder yang terbuka (bukan hasil cari rekursif) dan mengabaikan dirinya sendiri
-        assertTrue("e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true" in r)
+        // v0.36.767: ganti nama memeriksa folder induk sebenarnya sebelum rename, juga untuk hasil cari rekursif
+        assertTrue("listDir(ctx, t, e.parentId)" in r)
+        assertTrue("if (taken == false) renameEntry(ctx, t, e, n) else null" in r)
+        assertTrue(r.indexOf("namaTerpakai(siblings, e.docId, n)") < r.indexOf("renameEntry("))
         assertTrue("PartNames.isPart(n)" in r)
         // buat baru: semua nama di folder dihitung, folder induk null = diam
         assertTrue("parent == null -> {}" in k)

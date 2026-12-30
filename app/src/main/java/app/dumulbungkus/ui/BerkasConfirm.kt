@@ -307,9 +307,14 @@ internal fun ConfirmManyDialog(
     )
 }
 
+/** [n] sudah dipakai saudara selain [selfId] (sisa `.part` ikut dihitung); null = isi folder induk tidak terbaca. */
+internal fun namaTerpakai(siblings: List<Entry>?, selfId: String, n: String): Boolean? =
+    siblings?.let { list -> PartNames.dipakai(n, list.filter { it.docId != selfId }.mapTo(HashSet()) { it.name.lowercase() }) }
+
 /**
- * Ganti nama [e] jadi [n] (dialognya sudah ditutup layar): `.part` ditolak, nama kembar di tingkat folder yang terbuka ditolak
- * (hanya bila [e] bukan hasil cari rekursif), selebihnya SAF di [scope]. [onRenamed] menerima id dokumen baru (null = tak ada).
+ * Ganti nama [e] jadi [n] (dialognya sudah ditutup layar): `.part` ditolak, selebihnya di [scope]. Nama kembar diperiksa ke
+ * folder induk [e] yang sebenarnya (juga untuk hasil cari rekursif); induk tidak terbaca = tidak diganti nama.
+ * [onRenamed] menerima id dokumen baru (null = tak ada).
  */
 internal fun launchRename(
     ctx: Context,
@@ -317,16 +322,24 @@ internal fun launchRename(
     scope: CoroutineScope,
     e: Entry,
     n: String,
-    entries: List<Entry>?,
     onRenamed: (String?) -> Unit,
 ) {
     when {
         PartNames.isPart(n) ->
             GlassToast.makeText(ctx, R.string.berkas_name_part, Toast.LENGTH_SHORT).show()
-        e.parentPath.isEmpty() && entries?.any { it.docId != e.docId && it.name.equals(n, ignoreCase = true) } == true ->
-            GlassToast.makeText(ctx, R.string.berkas_name_exists, Toast.LENGTH_SHORT).show()
         else -> scope.launch {
-            val (res, newId) = withContext(Dispatchers.IO) { renameEntry(ctx, t, e, n) }
+            var taken: Boolean? = null
+            val done = withContext(Dispatchers.IO) {
+                val siblings = if (e.parentId.isEmpty()) null else listDir(ctx, t, e.parentId)
+                taken = namaTerpakai(siblings, e.docId, n)
+                if (taken == false) renameEntry(ctx, t, e, n) else null
+            }
+            if (done == null) {
+                val msg = if (taken == true) R.string.berkas_name_exists else R.string.berkas_rename_fail
+                GlassToast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            val (res, newId) = done
             when (res) {
                 OpResult.OK -> onRenamed(newId)
                 OpResult.NO_PERMISSION ->

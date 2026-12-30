@@ -1,0 +1,1 @@
+Berkas: ganti nama dari hasil cari subfolder tidak lagi bisa menimpa berkas lain yang namanya sama di folder itu.

@@ -1,0 +1,1 @@
+Files: renaming a subfolder search result can no longer overwrite another file with the same name in that folder.
