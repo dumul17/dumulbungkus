@@ -179,7 +179,7 @@ internal object AdPrefs {
 
     /**
      * v0.36.541: mode tes daftar host. Bawaan MATI (perilaku lama persis). Nyala: daftar host bawaan tertanam dan daftar unduhan
-     * (Peter Lowe, ABPindo, EasyList, EasyPrivacy), CSS bawaan, kotak FB, scriptlet YouTube, dan selektor collapse dan aturan jaringan tulisan tangan tidak memblokir, supaya mesin adaptif bisa diukur bersih; aturan pengguna, vonis adaptif, dan
+     * (Peter Lowe, ABPindo, EasyList, EasyPrivacy), CSS bawaan, kotak FB, scriptlet YouTube, dan selektor collapse dan aturan jaringan tulisan tangan dan penanda baku penyapu tidak memblokir, supaya mesin adaptif bisa diukur bersih; aturan pengguna, vonis adaptif, dan
      * collapse tetap jalan. Diagnosa menandainya supaya data tes tidak ketuker data biasa.
      */
     @Volatile

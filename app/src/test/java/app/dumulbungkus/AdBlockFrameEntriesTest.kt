@@ -22,6 +22,16 @@ class AdBlockFrameEntriesTest {
         AdFrames.buildFrameEntries("NET;", allow, cosmetic, diag, sweep, wg)
 
     @Test
+    fun penandaBakuFrameIkutMode() {
+        val on = AdFrames.buildFrameEntries("NET;", allow, false, false, true, true, false, false, "", true).last().js
+        val off = AdFrames.buildFrameEntries("NET;", allow, false, false, true, true, false, false, "", false).last().js
+        assertTrue("true ? document.querySelectorAll('ins.adsbygoogle" in on)
+        assertTrue("false ? document.querySelectorAll('ins.adsbygoogle" in off)
+        assertFalse("__PENANDA__" in on)
+        assertFalse("__PENANDA__" in off)
+    }
+
+    @Test
     fun hanyaPenggagalFetchKalauSaklarMati() {
         val e = build()
         assertEquals(listOf("adblock-netfail"), e.map { it.name })

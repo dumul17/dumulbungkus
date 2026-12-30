@@ -35,7 +35,8 @@ class AdScriptsTest {
         assertEquals(1, count(AdNetScripts.NETFAIL_JS, "__RPATHS__")) // v0.36.408
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__CSS__"))
         assertEquals(1, count(AdCollapseScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
-        assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
+        assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__"))
+        assertEquals(1, count(AdCosmeticScripts.SWEEP_JS, "__PENANDA__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {

@@ -24,6 +24,7 @@ class CosmeticJsTest {
         var allowed: Boolean = false,
         var share: Boolean = false,
         var host: String = "a.example",
+        override val listTest: Boolean = false,
     ) : CosmeticJs.Env {
         var rules: Any = Any()
         var cssReads = 0
@@ -50,12 +51,19 @@ class CosmeticJsTest {
 
     @Test fun cssMatiHanyaMenyisakanPenyapu() {
         assertNull(CosmeticJs.build(url, Fake(cosmetic = false)))
-        assertEquals(SWEEP_JS, CosmeticJs.build(url, Fake(cosmetic = false, sweep = true)))
+        assertEquals(SWEEP_JS.replace("__PENANDA__", "true"), CosmeticJs.build(url, Fake(cosmetic = false, sweep = true)))
+    }
+
+    @Test fun penandaBakuIkutModeTes() {
+        val on = CosmeticJs.build(url, Fake(cosmetic = false, sweep = true, listTest = false))!!
+        val off = CosmeticJs.build(url, Fake(cosmetic = false, sweep = true, listTest = true))!!
+        assertTrue("true ? document.querySelectorAll('ins.adsbygoogle" in on)
+        assertTrue("false ? document.querySelectorAll('ins.adsbygoogle" in off)
     }
 
     @Test fun tanpaSelektorPemburuTetapJalan() {
         assertEquals(hunters, CosmeticJs.build(url, Fake()))
-        assertEquals(hunters + SWEEP_JS, CosmeticJs.build(url, Fake(sweep = true)))
+        assertEquals(hunters + SWEEP_JS.replace("__PENANDA__", "true"), CosmeticJs.build(url, Fake(sweep = true)))
     }
 
     @Test fun hasilDipakaiUlangSampaiAturanBerganti() {

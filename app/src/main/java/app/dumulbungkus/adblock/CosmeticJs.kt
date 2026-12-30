@@ -73,7 +73,7 @@ internal object CosmeticJs {
         if (!env.enabled || !pageUrl.startsWith("http", ignoreCase = true)) return null
         val host = env.hostOf(pageUrl)
         if (host.isEmpty() || env.isAllowed(host) || env.isShare(pageUrl)) return null
-        val sweepJs = if (env.sweep) SWEEP_JS else "" // v0.36.67
+        val sweepJs = if (env.sweep) SWEEP_JS.replace("__PENANDA__", if (env.listTest) "false" else "true") else "" // v0.36.67
         if (!env.cosmetic) return sweepJs.ifEmpty { null }
         // v0.36.115: halaman yang sama minta skrip ini tiga kali berturut-turut (onPageStarted, onPageCommitVisible, onPageFinished);
         // hasil terakhir dipakai ulang selama host, saklar sapuan, dan semua sumber aturan masih objek yang sama.

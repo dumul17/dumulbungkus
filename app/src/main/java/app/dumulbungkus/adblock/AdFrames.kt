@@ -223,7 +223,7 @@ internal object AdFrames {
             if (fb) out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }
         if (diagNet) out.add(ScriptEntry(FRAME_DIAGNET, DIAGNET_JS, any)) // v0.36.85: pencatat panggilan JS (diagnostik)
-        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS, any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
+        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS.replace("__PENANDA__", if (fb) "true" else "false"), any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         return out
     }
 

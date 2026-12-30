@@ -289,7 +289,7 @@ internal object AdCosmeticScripts {
     if (S.off || !document.body) return;
     var vw = window.innerWidth || 1, vh = window.innerHeight || 1, i, el, r, q;
     try {
-      q = document.querySelectorAll('ins.adsbygoogle,[id^="google_ads_"],[id^="div-gpt-ad"],[id^="aswift_"],[data-ad-slot],[data-ad-client],[data-ad-unit],[data-google-query-id]');
+      q = __PENANDA__ ? document.querySelectorAll('ins.adsbygoogle,[id^="google_ads_"],[id^="div-gpt-ad"],[id^="aswift_"],[data-ad-slot],[data-ad-client],[data-ad-unit],[data-google-query-id]') : [];
       for (i = 0; i < q.length; i++) hide(q[i], 'penanda');
     } catch (e) {}
     try {
