@@ -160,6 +160,26 @@ internal object SafFinal {
     }.getOrNull() ?: fallback
 
     /**
+     * v0.36.769: nama anak folder [dir]; null = gagal dibaca, bukan folder kosong. Query langsung karena
+     * `DocumentFile.listFiles()` menelan galatnya jadi daftar kosong.
+     */
+    fun namaAnak(ctx: Context, dir: Uri): List<String>? = runCatching {
+        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(dir, DocumentsContract.getDocumentId(dir))
+        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+            val nama = ArrayList<String>()
+            while (c.moveToNext()) c.getString(0)?.let { nama.add(it) }
+            nama
+        }
+    }.getOrNull()
+
+    /** Rename ke [finalName] hanya sah kalau daftar terbaca dan namanya belum dipakai ([NamaPenyimpanan]). */
+    internal fun finalBebas(nama: List<String>?, finalName: String, authority: String?): Boolean =
+        nama != null && NamaPenyimpanan(authority).cari(nama, finalName) { it } == null
+
+    fun finalBebasDi(ctx: Context, dir: Uri, finalName: String): Boolean =
+        finalBebas(namaAnak(ctx, dir), finalName, dir.authority)
+
+    /**
      * v0.36.673 (batch refactor 10, O2): terbitkan `.part` yang sudah ditutup
      * dan lolos periksa pemanggil: rename ke [finalName], baca nama aktual
      * penyedia, umumkan dengan [partActual] sebagai nama lama. Null = rename
@@ -175,6 +195,8 @@ internal object SafFinal {
         partActual: String?,
         bacaAktual: (Uri) -> String? = { actualName(ctx, it, finalName) },
     ): Pair<Uri, String>? {
+        // v0.36.769: tanpa induk (zip lama, baru saja dihapus pemanggil) tidak ada yang bisa didaftar
+        if (parentUri != null && !finalBebasDi(ctx, parentUri, finalName)) return null
         val done = DocumentsContract.renameDocument(ctx.contentResolver, partUri, finalName) ?: return null
         val actual = bacaAktual(done) ?: finalName
         publish(ctx, done, parentUri, actual, mime, partActual)
@@ -191,6 +213,7 @@ internal object SafFinal {
         partActual: String?,
         pending: MutableList<Pending>,
     ): Uri? {
+        if (parentUri != null && !finalBebasDi(ctx, parentUri, finalName)) return null
         val done = DocumentsContract.renameDocument(ctx.contentResolver, partUri, finalName) ?: return null
         pending.add(Pending(done, parentUri, actualName(ctx, done, finalName), mime, oldName = partActual))
         return done
@@ -199,10 +222,11 @@ internal object SafFinal {
     /**
      * Rename `.part` DocumentFile ke [finalName] saja, tanpa mengumumkan:
      * pemanggil yang mengumumkan sesudah urusannya sendiri beres (hapus sumber
-     * remux, catat ledger, rollback bentrok FolderSink). Null = rename gagal.
+     * remux, catat ledger, rollback bentrok FolderSink). Null = rename gagal, atau nama sudah dipakai di [dir] /
+     * daftarnya tidak terbaca.
      */
-    fun renamePart(doc: DocumentFile, finalName: String): String? =
-        if (doc.renameTo(finalName)) doc.name?.takeIf { it.isNotEmpty() } ?: finalName else null
+    fun renamePart(ctx: Context, dir: DocumentFile, doc: DocumentFile, finalName: String): String? =
+        if (finalBebasDi(ctx, dir.uri, finalName) && doc.renameTo(finalName)) doc.name?.takeIf { it.isNotEmpty() } ?: finalName else null
 
     private fun announce(
         ctx: Context,

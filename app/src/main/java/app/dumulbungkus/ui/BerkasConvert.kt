@@ -93,15 +93,8 @@ internal fun sendRemuxLog(ctx: Context, f: RemuxLog.Failure) {
 }
 
 /** Nama `base.mp4` kalau bebas di folder [parent], kalau tidak `base (2).mp4`, `base (3).mp4`, dst. */
-private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "mp4"): String {
-    val used = HashSet<String>()
-    try {
-        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(parent, DocumentsContract.getDocumentId(parent))
-        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { used.add(it.lowercase()) }
-        }
-    } catch (_: Exception) {
-    }
+private fun freeMp4Name(ctx: Context, parent: Uri, base: String, ext: String = "mp4"): String? {
+    val used = SafFinal.namaAnak(ctx, parent)?.mapTo(HashSet()) { it.lowercase() } ?: return null // gagal dibaca, bukan kosong
     return FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 998) { PartNames.dipakai(it, used) }
         ?: FreeName.stemNumbered(base, ext, 999)
 }
@@ -123,6 +116,7 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     }
     // v0.36.64: tidak mengandalkan penyedia dokumen untuk nama kembar (sebagian menimpa): pilih nama bebas sendiri
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'))
+        ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, ctx.getString(R.string.berkas_remux_no_target)), reason = ctx.getString(R.string.berkas_remux_no_target))
     val dst = try {
         DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", SafFinal.partName(outName))
     } catch (ex: SecurityException) {
@@ -166,6 +160,7 @@ internal fun audioEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
     if (e.parentId.isEmpty()) return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_no_parent))
     val parent = DocumentsContract.buildDocumentUriUsingTree(tree, e.parentId)
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'), "m4a")
+        ?: return RemuxOutcome(false, error = ctx.getString(R.string.berkas_audio_fail, ctx.getString(R.string.berkas_remux_no_target)))
     val dst = try {
         DocumentsContract.createDocument(ctx.contentResolver, parent, "application/octet-stream", SafFinal.partName(outName))
     } catch (ex: SecurityException) {

@@ -62,7 +62,10 @@ internal class FolderRemux(
         }
         // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
         // hasilnya diberi nama bebas `nama (2).mp4`, dst.
-        val outName = freeName(dir, name.dropLast(3), "mp4")
+        val outName = freeName(dir, name.dropLast(3), "mp4") ?: run {
+            RemuxLog.fail(ctx, label(name), "isi folder tidak terbaca, .ts dibiarkan")
+            return
+        }
         var made: DocumentFile? = null
         var good = false
         try {
@@ -82,7 +85,7 @@ internal class FolderRemux(
             if (bad != null) RemuxLog.fail(ctx, label(name), bad) // v0.36.457: pemeriksa menolak hasilnya; user diberi tahu, bukan hanya logcat
             // v0.36.584: nama final baru dipakai sesudah isi lengkap; gagal ganti nama = .ts dibiarkan
             val partName = d.name
-            val actualOut = if (bad == null) publish(d, outName) else null
+            val actualOut = if (bad == null) publish(dir, d, outName) else null
             good = actualOut != null
             if (bad == null && !good) RemuxLog.fail(ctx, label(name), "ganti nama .part ke MP4 gagal")
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name) // v0.36.582: sumber hilang diumumkan juga
@@ -117,15 +120,15 @@ internal class FolderRemux(
      * v0.36.584: rename `.part` yang sudah ditutup dan lolos periksa ke [finalName]; null = gagal. Ditulis langsung ke
      * nama final, ukuran di filesystem bisa tertahan 0 (terbukti di HP Android 13) sampai berkas diganti nama.
      */
-    private fun publish(d: DocumentFile, finalName: String): String? = SafFinal.renamePart(d, finalName)
+    private fun publish(dir: DocumentFile, d: DocumentFile, finalName: String): String? = SafFinal.renamePart(ctx, dir, d, finalName)
 
     /** v0.36.457: ukuran [d] yang tidak percaya satu bacaan: `DocumentFile.length()` atau yang terbesar dari [TsRemux.bestSize]. */
     private fun sizeOf(d: DocumentFile): Long = maxOf(d.length(), TsRemux.bestSize(ctx, d.uri))
 
-    /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. */
-    private fun freeName(dir: DocumentFile, base: String, ext: String): String {
+    /** Nama bebas di [dir]: `base.ext`, atau `base (2).ext` dan seterusnya kalau sudah dipakai. Daftar tidak terbaca = gagal. */
+    private fun freeName(dir: DocumentFile, base: String, ext: String): String? {
         // v0.36.736 (M4): isi folder dibaca sekali; sisa .part/.ppart ikut memesan nama
-        val used = dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
+        val used = SafFinal.namaAnak(ctx, dir.uri)?.mapTo(HashSet()) { it.lowercase() } ?: return null
         return FreeName.bebas(FreeName.kandidatStem(base, ext), maksCek = 98) { PartNames.dipakai(it, used) }
             ?: FreeName.stemNumbered(base, ext, 99)
     }
@@ -148,7 +151,7 @@ internal class FolderRemux(
             val parts = DashFile.parts(ctx, src.uri, size)
             if (parts.size < 2) {
                 val mp4 = freeName(dir, base, "mp4")
-                if (src.renameTo(mp4)) {
+                if (mp4 != null && src.renameTo(mp4)) {
                     onPct(100)
                     val actual = src.name?.takeIf { it.isNotEmpty() } ?: mp4
                     retargetLedger(key, actual, size) // v0.36.159; nama aktual (M13)
@@ -158,7 +161,7 @@ internal class FolderRemux(
                 }
                 return
             }
-            val mp4 = freeName(dir, base, "mp4")
+            val mp4 = freeName(dir, base, "mp4") ?: throw java.io.IOException("isi folder tidak terbaca")
             val d = dir.createFile("application/octet-stream", SafFinal.partName(mp4, private)) ?: return
             if (!terbuktiKosong(d)) {
                 RemuxLog.fail(ctx, label(name), ".part baru tidak terbukti kosong")
@@ -171,7 +174,7 @@ internal class FolderRemux(
             val bad = mp4Problem(d)
             if (bad != null) why = bad
             val partName = d.name
-            val actualMp4 = if (bad == null) publish(d, mp4) else null // v0.36.584
+            val actualMp4 = if (bad == null) publish(dir, d, mp4) else null // v0.36.584
             good = actualMp4 != null
             if (bad == null && !good) why = "ganti nama .part ke MP4 gagal"
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name)
@@ -206,7 +209,8 @@ internal class FolderRemux(
         val finals = ArrayList<String>() // v0.36.584: nama final tiap potongan, dipakai sesudah semuanya lengkap
         try {
             for ((i, p) in parts.withIndex()) {
-                val final = if (i == 0) freeName(dir, "$base video", "mp4") else freeName(dir, "$base suara", "m4a")
+                val final = (if (i == 0) freeName(dir, "$base video", "mp4") else freeName(dir, "$base suara", "m4a"))
+                    ?: throw java.io.IOException("isi folder tidak terbaca")
                 finals.add(final)
                 val created = dir.createFile("application/octet-stream", SafFinal.partName(final, private))
                 val d = created ?: throw failure()
@@ -219,7 +223,7 @@ internal class FolderRemux(
             // v0.36.584 r2: terbitkan semuanya dulu, umumkan sesudahnya; gagal di tengah tidak meninggalkan entri hantu
             val published = made.withIndex().map { (i, d) ->
                 val partName = d.name
-                val actual = publish(d, finals[i]) ?: throw java.io.IOException("ganti nama .part gagal: ${label(finals[i])}")
+                val actual = publish(dir, d, finals[i]) ?: throw java.io.IOException("ganti nama .part gagal: ${label(finals[i])}")
                 Triple(d, actual, partName)
             }
             for ((d, actual, partName) in published) SafFinal.publish(ctx, d.uri, dir.uri, actual, null, partName) // v0.36.582

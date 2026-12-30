@@ -2,6 +2,7 @@ package app.dumulbungkus
 
 import app.dumulbungkus.download.PartIdentity
 import app.dumulbungkus.download.PartNames
+import app.dumulbungkus.download.SafFinal
 import app.dumulbungkus.ui.freePasteName
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,6 +20,16 @@ class SweepMedium735Test {
     private fun pemakai(pola: Regex): List<String> = AkarSumber.semuaBerkas().filter { b ->
         b.file.readLines().any { val t = it.trim(); !t.startsWith("//") && !t.startsWith("*") && !t.startsWith("/*") && pola.containsMatchIn(t) }
     }.map { it.jalur }
+
+    /** v0.36.769: rename final hanya kalau daftar terbaca dan nama belum dipakai. */
+    @Test fun renameFinalHanyaKeNamaYangTerbuktiBebas() {
+        val bersama = "com.android.externalstorage.documents"
+        assertTrue(SafFinal.finalBebas(listOf("a.mp4.part"), "a.mp4", bersama))
+        assertFalse(SafFinal.finalBebas(listOf("a.mp4"), "a.mp4", bersama))
+        assertFalse(SafFinal.finalBebas(listOf("A.MP4"), "a.mp4", bersama))
+        assertTrue(SafFinal.finalBebas(listOf("A.MP4"), "a.mp4", "com.termux.documents"))
+        assertFalse("daftar gagal dibaca", SafFinal.finalBebas(null, "a.mp4", bersama))
+    }
 
     // M1
     @Test fun hanyaFileYangSamaBolehDihapus() {

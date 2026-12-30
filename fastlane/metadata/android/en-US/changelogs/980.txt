@@ -1,0 +1,1 @@
+Downloads and conversions no longer rename over an existing file. If the folder cannot be listed, that step fails and existing files are left alone.

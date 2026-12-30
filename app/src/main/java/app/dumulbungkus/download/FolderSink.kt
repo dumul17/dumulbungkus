@@ -111,8 +111,9 @@ class FolderSink(
     private fun child(dir: DocumentFile, name: String): DocumentFile? =
         nama.cari(dir.listFiles().asList(), name) { it.name }
 
+    // v0.36.769: daftar gagal dibaca = berhenti, bukan "semua nama bebas" (nama (lama) bisa menimpa)
     private fun usedLower(dir: DocumentFile): Set<String> =
-        dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
+        SafFinal.namaAnak(ctx, dir.uri)?.mapTo(HashSet()) { it.lowercase() } ?: throw failure()
 
     /** Folder yang sudah ada untuk [parts] (tidak membuat baru), atau null. */
     private fun existingDir(parts: List<String>): DocumentFile? {
@@ -516,9 +517,9 @@ class FolderSink(
         }
         // v0.36.575 (M13): nama aktual sesudah rename yang dilaporkan dan dicatat. Penyedia yang
         // mengubah nama diam-diam dulu membuat ledger/remux mencari nama rencana yang tidak ada.
-        val actual = SafFinal.renamePart(f, target) ?: run {
+        val actual = SafFinal.renamePart(ctx, dir, f, target) ?: run {
             val asideNameBefore = aside?.name
-            if (aside?.renameTo(oldName) == true) {
+            if (aside != null && SafFinal.finalBebasDi(ctx, dir.uri, oldName) && aside.renameTo(oldName)) {
                 SafFinal.publish(ctx, aside.uri, dir.uri, oldName, null, asideNameBefore)
             }
             throw failure()
