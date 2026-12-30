@@ -31,6 +31,7 @@ class SniffHit(val url: String, val kind: SniffKind, val referer: String, val ke
     var size = -1L
     var probed = false
     var hidden = false
+    var listed = false // v0.36.764: alamatnya kena daftar iklan; disembunyikan dari Temuan selama ada temuan lain
     var preparing = false // Unduh sudah diketuk, Cek/pilih kualitas masih jalan (belum masuk antrean)
     var queuedLink: String? = null // link yang diserahkan ke antrean
 

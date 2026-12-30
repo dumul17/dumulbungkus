@@ -79,6 +79,8 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
             return null
         }
         if (kind != null) {
+            // v0.36.764: media dikenali tidak diblokir daftar unduhan (v0.36.44), tapi tetap ditandai supaya tidak memenuhi Temuan
+            val listed = !main && AdBlock.shouldBlock(u, host.pageHost, false, sub = true, host = hostName, method = method)
             // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
             // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
             if (main || !collector.postedHits.contains(u)) {
@@ -88,7 +90,7 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
                     // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
                     // alamat ini (onPageStarted-nya sudah lebih dulu naik generasi); permintaan main-frame halaman yang ditinggalkan dibuang
                     if (view === host.web && (gen == collector.disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(host.web.url, host.web.originalUrl))))) {
-                        collector.addHit(u, kind, ref)
+                        collector.addHit(u, kind, ref, listed)
                         if (host.sniffOn) collector.postedHits.add(u)
                     }
                 }

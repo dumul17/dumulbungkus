@@ -39,7 +39,7 @@ internal class HitListDialog(
     fun show() {
         if (activity.isFinishing) return
         // terbesar dulu (yang ukurannya diketahui), lalu sisanya dari yang terbaru
-        val visible = hits.values.filter { !it.hidden }.reversed()
+        val visible = HitProbe.withoutListed(hits.values.filter { !it.hidden }) { it.listed }.reversed()
         val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
         if (list.isEmpty()) {
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()

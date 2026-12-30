@@ -48,6 +48,12 @@ class BrowserPureMovesTest {
         assertTrue(hide(5_000_000, bad = true))
     }
 
+    /** v0.36.764 */
+    @Test fun temuanIklanDibuangKecualiTidakAdaYangLain() {
+        assertTrue(HitProbe.withoutListed(listOf("video", "iklan")) { it == "iklan" } == listOf("video"))
+        assertTrue(HitProbe.withoutListed(listOf("iklan")) { it == "iklan" } == listOf("iklan"))
+    }
+
     @Test fun fbDashTidakPernahDisembunyikan() {
         assertFalse(HitProbe.shouldHide(HitProbe.Reading(10, true), SniffKind.FBDASH))
         assertFalse(HitProbe.shouldHide(HitProbe.Reading(10, false), SniffKind.FBDASH))

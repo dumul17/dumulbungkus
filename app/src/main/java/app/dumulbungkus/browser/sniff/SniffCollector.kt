@@ -164,12 +164,19 @@ internal class SniffCollector(
         }
     }
 
-    fun addHit(url: String, kind: SniffKind, referer: String) {
+    fun addHit(url: String, kind: SniffKind, referer: String, listed: Boolean = false) {
         if (!page.sniffOn) return
         val key = MediaSniffer.keyOf(url)
-        if (hits.containsKey(key)) return
+        hits[key]?.let {
+            if (listed && !it.listed) {
+                it.listed = true
+                page.refresh()
+            }
+            return
+        }
         val h = SniffHit(url, kind, referer, key, nextSeq(), halaman = page.pageUrl)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
+        h.listed = listed
         hits[key] = h
         // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
         HitBook.trim(hits, postedHits, MAX_HITS, MAX_POSTED) // batas per halaman; terburuknya alamat diposting ulang sekali
@@ -184,7 +191,7 @@ internal class SniffCollector(
                 }
             }
         }
-        if (kind.direct && kind != SniffKind.HLS) {
+        if (kind.direct && kind != SniffKind.HLS && !listed) { // iklan tidak diukur
             // header diambil di sini (utas utama), pengukurannya di latar
             probe(h, page.headersFor(url, referer, h.halaman))
         } else {
