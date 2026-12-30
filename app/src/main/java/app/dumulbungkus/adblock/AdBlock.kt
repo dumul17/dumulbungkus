@@ -247,7 +247,7 @@ object AdBlock {
         override fun keep(): Map<String, Set<String>> = AdPrefs.keep
         override fun wod(): Set<String> = AdPrefs.activeWod()
         override fun bundledHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, BundledHosts.hosts)
-        override fun extraHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, ExtraLists.hosts)
+        override fun extraHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, ExtraLists.hostsCermin)
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
         override fun rulePaths(): List<String> = AdRules.allPaths()
         override fun scriptlets(): List<String> = AdRules.allScriptlets()

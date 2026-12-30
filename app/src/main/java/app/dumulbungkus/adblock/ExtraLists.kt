@@ -20,6 +20,11 @@ internal object ExtraLists {
     var hosts: Set<String> = emptySet()
         private set
 
+    /** v0.36.770: subset [hosts] yang dicerminkan ke JS penggagal fetch (Peter Lowe + ABPindo saja, dibatasi 6000). */
+    @Volatile
+    var hostsCermin: Set<String> = emptySet()
+        private set
+
     private const val EXTRA_FILE = "adhosts-extra.txt"
     private const val EXTRA_URL = "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext"
     private const val EXTRA_MAX = 200_000
@@ -39,7 +44,11 @@ internal object ExtraLists {
             Thread {
                 try {
                     val saved = read(app.filesDir)
-                    if (gen == generation && hosts.isEmpty()) hosts = saved // pembaruan/reset yang selesai lebih dulu tidak ditimpa (v0.36.541)
+                    val kecil = read(app.filesDir, SOURCES.filter { it.cermin })
+                    if (gen == generation && hosts.isEmpty()) {
+                        hostsCermin = kecil
+                        hosts = saved
+                    } // pembaruan/reset yang selesai lebih dulu tidak ditimpa (v0.36.541)
                     CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, "daftar_dimuat", ukuran = saved.size.toLong())
                 } finally {
                     loadingExtra.set(false)
@@ -48,10 +57,10 @@ internal object ExtraLists {
         }
     }
 
-    /** v0.36.92: gabungan semua berkas daftar unduhan (Peter Lowe + ABPindo); yang belum pernah diunduh dilewati. */
-    internal fun read(dir: File): Set<String> {
+    /** v0.36.92: gabungan semua berkas daftar unduhan; yang belum pernah diunduh dilewati. */
+    internal fun read(dir: File, sumber: List<ExtraSource> = SOURCES): Set<String> {
         val all = HashSet<String>()
-        for (src in SOURCES) {
+        for (src in sumber) {
             try {
                 val f = File(dir, src.file)
                 if (f.exists()) f.bufferedReader().useLines { l -> l.mapNotNull { ListParser.parseHostLine(it) }.forEach { all.add(it) } }
@@ -62,11 +71,15 @@ internal object ExtraLists {
     }
 
     /** v0.36.92: satu sumber daftar host unduhan: berkas sendiri di filesDir, pembaca baris sendiri, dan batas bawah jumlah host. */
-    internal class ExtraSource(val name: String, val url: String, val file: String, val min: Int, val parse: (String) -> String?)
+    internal class ExtraSource(val name: String, val url: String, val file: String, val min: Int, val cermin: Boolean = true, val parse: (String) -> String?)
 
     internal val SOURCES = listOf(
         ExtraSource("Peter Lowe", EXTRA_URL, EXTRA_FILE, 500) { ListParser.parseHostLine(it) },
         ExtraSource("ABPindo", ABPINDO_URL, ABPINDO_FILE, 300) { ListParser.parseAbpHostLine(it) },
+        // v0.36.770: EasyList + EasyPrivacy sebagai daftar unduhan bawaan user; mode tes daftar host tetap mematikannya
+        // buat pengembangan owl gaze dari nol. Hanya aturan ||host^ polos yang diambil, sama seperti ABPindo.
+        ExtraSource("EasyList", "https://easylist.to/easylist/easylist.txt", "adhosts-easylist.txt", 10_000, cermin = false) { ListParser.parseAbpHostLine(it) },
+        ExtraSource("EasyPrivacy", "https://easylist.to/easylist/easyprivacy.txt", "adhosts-easyprivacy.txt", 5_000, cermin = false) { ListParser.parseAbpHostLine(it) },
     )
 
     /** v0.36.92: catatan sumber yang gagal pada pembaruan terakhir yang tetap berhasil sebagian (null = semua beres). */
@@ -103,6 +116,7 @@ internal object ExtraLists {
                     }
                 }
                 if (okAny) {
+                    hostsCermin = read(app.filesDir, SOURCES.filter { it.cermin })
                     hosts = read(app.filesDir)
                     CatatanDebug.catat(CatatanDebug.Kategori.ADBLOCK, if (errors.isEmpty()) "perbarui_ok" else "perbarui_sebagian", ukuran = hosts.size.toLong())
                     updateWarning = errors.takeIf { it.isNotEmpty() }?.joinToString("; ")
@@ -133,7 +147,7 @@ internal object ExtraLists {
     }
 
     /**
-     * v0.36.541: reset daftar unduhan Peter Lowe + ABPindo ke keadaan sebelum pernah diunduh (tinggal daftar bawaan tertanam).
+     * v0.36.541: reset daftar unduhan ke keadaan sebelum pernah diunduh (tinggal daftar bawaan tertanam).
      * false kalau pembaruan sedang jalan (berkasnya sedang ditulis); pemanggil memberi tahu pengguna, bukan menunggu.
      */
     fun reset(ctx: Context): Boolean = synchronized(lock) {
@@ -141,6 +155,7 @@ internal object ExtraLists {
         generation++
         resetFiles(ctx.applicationContext.filesDir)
         hosts = emptySet()
+        hostsCermin = emptySet()
         updateWarning = null
         extraTried = true // berkasnya memang sudah tidak ada; jangan dibaca lagi tiap load()
         true

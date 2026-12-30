@@ -1,0 +1,1 @@
+Adblock: EasyList dan EasyPrivacy ikut daftar blokir unduhan. Mode tes daftar host tetap mematikannya buat pengembangan owl gaze.
