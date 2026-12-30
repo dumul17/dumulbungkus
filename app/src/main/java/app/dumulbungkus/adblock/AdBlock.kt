@@ -218,6 +218,7 @@ object AdBlock {
         override val enabled: Boolean get() = this@AdBlock.enabled
         override val cosmetic: Boolean get() = this@AdBlock.cosmetic
         override val sweep: Boolean get() = this@AdBlock.sweep
+        override val listTest: Boolean get() = this@AdBlock.listTest
         override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
         override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
         override fun isShare(url: String): Boolean = SourceRouter.match(url) != null
@@ -253,7 +254,7 @@ object AdBlock {
         override fun ruleHosts(): Set<String> = AdRules.allHosts()
         override fun rulePaths(): List<String> = AdRules.allPaths()
         override fun scriptlets(): List<String> = AdRules.allScriptlets()
-        override val youtubeAds: Boolean get() = this@AdBlock.youtubeAds
+        override val youtubeAds: Boolean get() = this@AdBlock.youtubeAds && !listTest
         override val scoreAktif: Boolean get() = listTest
         override val aturanTangan: Boolean get() = !listTest
     }

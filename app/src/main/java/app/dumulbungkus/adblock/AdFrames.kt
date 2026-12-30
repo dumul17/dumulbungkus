@@ -210,7 +210,7 @@ internal object AdFrames {
      */
     internal fun buildFrameEntries(
         net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false, rumGuard: Boolean = false,
-        keepJson: String = "",
+        keepJson: String = "", fb: Boolean = true,
     ): List<ScriptEntry> {
         val any = setOf("*")
         // v0.36.433: pengecualian sembunyi hanya ditulis kalau ada (kosong = awalan sama persis dengan sebelumnya)
@@ -219,8 +219,8 @@ internal object AdFrames {
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
             out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
-            out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
-            out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
+            if (fb) out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
+            if (fb) out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }
         if (diagNet) out.add(ScriptEntry(FRAME_DIAGNET, DIAGNET_JS, any)) // v0.36.85: pencatat panggilan JS (diagnostik)
         if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS, any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
@@ -240,11 +240,11 @@ internal object AdFrames {
         val workerGuard = env.workerGuard
         val wsGuard = env.wsGuard
         val rumGuard = env.rumGuard
-        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0) or (if (rumGuard) 32 else 0)
+        val flags = (if (cosmetic) 1 else 0) or (if (diagNet) 2 else 0) or (if (sweep) 4 else 0) or (if (workerGuard) 8 else 0) or (if (wsGuard) 16 else 0) or (if (rumGuard) 32 else 0) or (if (env.aturanTangan) 64 else 0)
         val kp = env.keep()
         val c = frameCache
         if (c != null && c.net === net && c.allow === a && c.keep === kp && c.flags == flags) return c.out
-        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard, rumGuard, keepJson(kp))
+        val out = buildFrameEntries(net, JSONArray(a.sorted()).toString(), cosmetic, diagNet, sweep, workerGuard, wsGuard, rumGuard, keepJson(kp), env.aturanTangan)
         frameCache = FrameCache(net, a, kp, flags, out)
         return out
     }

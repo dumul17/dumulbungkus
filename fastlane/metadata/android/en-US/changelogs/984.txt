@@ -1,0 +1,1 @@
+Adblock: test mode is clean of built-in CSS, FB box, and YouTube scriptlet. Broad adaptive keeps working.

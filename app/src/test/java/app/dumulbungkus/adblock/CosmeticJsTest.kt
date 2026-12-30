@@ -127,7 +127,7 @@ class CosmeticJsTest {
             assertFalse("$anggota ketelan komentar", baris.indexOf("//") in 0 until i)
         }
         // jalur tanpa selektor tidak memasang collapse (tidak ada yang dicari)
-        val none = src.substring(src.indexOf("if (sel.isEmpty())"), iCss)
+        val none = src.substring(src.indexOf("if (sel.isEmpty()"), iCss)
         assertFalse(none.contains("collapseJs"))
     }
 

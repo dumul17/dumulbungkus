@@ -12,6 +12,12 @@ class AdPrefsWodTest {
     private val ttl = AdPrefs.WOD_TTL_MS
     private val day = 24L * 60 * 60 * 1000
 
+    @Test fun memoriWodTerpisahPerProfil() {
+        val src = java.io.File("src/main/java/app/dumulbungkus/adblock/AdPrefs.kt").readText()
+        assertTrue("dua map sesi", "wodMapStandar" in src && "wodMapTes" in src)
+        assertTrue("dua kunci prefs", "adblock_wod_sites_tes" in src)
+    }
+
     @Test fun menandaiSitusBaruDenganKedaluwarsaTigaPuluhHari() {
         val m = AdPrefs.withWod(emptyMap(), "sfile.mobi", 1_000)
         assertEquals(mapOf("sfile.mobi" to 1_000 + ttl), m)

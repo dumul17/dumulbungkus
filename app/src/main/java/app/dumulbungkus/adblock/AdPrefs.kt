@@ -43,6 +43,8 @@ internal object AdPrefs {
     private const val KEEP_MAX_PER_HOST = 200
     private const val KEEP_MAX_LEN = 300
     private const val KEY_WOD = "adblock_wod_sites"
+    private const val KEY_WOD_TES = "adblock_wod_sites_tes"
+    private fun wodKey() = if (listTest) KEY_WOD_TES else KEY_WOD
     private const val KEY_WOD_PERSIST = "adblock_wod_persist"
 
     /** v0.36.447: tanda situs spam popup berlaku 30 hari sejak terakhir terbukti; maksimal [WOD_MAX] situs. */
@@ -80,10 +82,16 @@ internal object AdPrefs {
         private set
 
     @Volatile
-    private var wodMap: Map<String, Long> = emptyMap()
+    private var wodMapStandar: Map<String, Long> = emptyMap()
+    @Volatile
+    private var wodMapTes: Map<String, Long> = emptyMap()
+    private val wodMap: Map<String, Long> get() = if (listTest) wodMapTes else wodMapStandar
 
     @Volatile
-    private var wodSites: Set<String> = emptySet()
+    private var wodSitesStandar: Set<String> = emptySet()
+    @Volatile
+    private var wodSitesTes: Set<String> = emptySet()
+    private val wodSites: Set<String> get() = if (listTest) wodSitesTes else wodSitesStandar
 
     /** v0.36.28: sembunyikan elemen iklan dengan CSS (saklar sendiri; ikut mati kalau [enabled] mati). */
     @Volatile
@@ -171,7 +179,7 @@ internal object AdPrefs {
 
     /**
      * v0.36.541: mode tes daftar host. Bawaan MATI (perilaku lama persis). Nyala: daftar host bawaan tertanam dan daftar unduhan
-     * (Peter Lowe + ABPindo) tidak memblokir, supaya mesin adaptif bisa diukur bersih; aturan pengguna, vonis adaptif, dan
+     * (Peter Lowe, ABPindo, EasyList, EasyPrivacy), CSS bawaan, kotak FB, dan scriptlet YouTube tidak memblokir, supaya mesin adaptif bisa diukur bersih; aturan pengguna, vonis adaptif, dan
      * collapse tetap jalan. Diagnosa menandainya supaya data tes tidak ketuker data biasa.
      */
     @Volatile
@@ -179,6 +187,7 @@ internal object AdPrefs {
         private set
 
     /** Baca ulang semua saklar dan izin dari prefs; menimpa memori tiap dipanggil. */
+    @Synchronized
     fun load(ctx: Context) {
         val p = BrowserPrefs.sp(ctx)
         enabled = p.getBoolean(KEY_ON, DEFAULT_ENABLED)
@@ -195,7 +204,7 @@ internal object AdPrefs {
         emptyMode = p.getInt(KEY_EMPTY, DEFAULT_EMPTY_MODE).coerceIn(0, 4)
         wodPersist = p.getBoolean(KEY_WOD_PERSIST, DEFAULT_WOD_PERSIST)
         // mode sesi: tanda di memori proses tidak boleh terhapus oleh pemuatan ulang prefs; yang tersimpan hanya dibaca saat mode 30 hari
-        if (wodPersist) setWodMap(parseWod(p.getString(KEY_WOD, null), System.currentTimeMillis()))
+        if (wodPersist) setWodMap(parseWod(p.getString(wodKey(), null), System.currentTimeMillis()))
         allow = try {
             val a = JSONArray(p.getString(KEY_ALLOW, null) ?: "[]")
             (0 until a.length()).map { a.optString(it) }.filter { it.isNotEmpty() }.toSet()
@@ -285,6 +294,7 @@ internal object AdPrefs {
     // ---------- WOD adaptif (v0.36.447) ----------
 
     /** Situs bertanda yang belum kedaluwarsa; himpunan yang SAMA dikembalikan selama isinya tidak berubah (dipakai [AdFrames] sebagai kunci cache). */
+    @Synchronized
     fun activeWod(now: Long = System.currentTimeMillis()): Set<String> {
         val m = wodMap
         if (m.isNotEmpty() && m.values.any { it <= now }) setWodMap(m.filterValues { it > now })
@@ -292,9 +302,11 @@ internal object AdPrefs {
     }
 
     /** [site] ([AdBlock.wodSite]) bertanda dan belum kedaluwarsa. */
+    @Synchronized
     fun wodMarked(site: String, now: Long = System.currentTimeMillis()): Boolean = (wodMap[site] ?: 0L) > now
 
     /** Tandai atau perpanjang [site]; true = tanda BARU (daftar situs bertanda bertambah, skrip frame perlu dipasang ulang). */
+    @Synchronized
     fun markWod(ctx: Context, site: String, now: Long = System.currentTimeMillis()): Boolean {
         val before = wodMap
         val next = withWod(before, site, now)
@@ -306,12 +318,15 @@ internal object AdPrefs {
     }
 
     /** Hapus semua tanda, di memori dan di prefs (dipanggil lewat Hapus semua riwayat browser). */
+    @Synchronized
     fun clearWod(ctx: Context) {
-        setWodMap(emptyMap())
-        BrowserPrefs.sp(ctx).edit().remove(KEY_WOD).apply()
+        wodMapStandar = emptyMap(); wodMapTes = emptyMap()
+        wodSitesStandar = emptySet(); wodSitesTes = emptySet()
+        BrowserPrefs.sp(ctx).edit().remove(KEY_WOD).remove(KEY_WOD_TES).apply()
     }
 
     /** Ganti mode ingatan. Ke mati: tanda tersimpan dihapus saat itu juga (yang di memori tetap berlaku sampai proses mati); ke nyala: tanda di memori ditulis. */
+    @Synchronized
     fun setWodPersist(ctx: Context, on: Boolean) {
         wodPersist = on
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_WOD_PERSIST, on).apply()
@@ -319,8 +334,8 @@ internal object AdPrefs {
     }
 
     private fun setWodMap(m: Map<String, Long>) {
-        wodMap = m
-        if (m.keys != wodSites) wodSites = m.keys.toSet()
+        if (listTest) { wodMapTes = m; if (m.keys != wodSitesTes) wodSitesTes = m.keys.toSet() }
+        else { wodMapStandar = m; if (m.keys != wodSitesStandar) wodSitesStandar = m.keys.toSet() }
     }
 
     private fun saveWod(ctx: Context) {
@@ -329,9 +344,18 @@ internal object AdPrefs {
         if (wodPersist && m.isNotEmpty()) {
             val o = JSONObject()
             for ((h, t) in m.toSortedMap()) o.put(h, t)
-            e.putString(KEY_WOD, o.toString())
+            e.putString(wodKey(), o.toString())
         } else {
-            e.remove(KEY_WOD)
+            e.remove(wodKey())
+            if (!wodPersist) e.remove(KEY_WOD).remove(KEY_WOD_TES)
+        }
+        if (wodPersist) {
+            val lain = if (listTest) wodMapStandar else wodMapTes
+            if (lain.isNotEmpty()) {
+                val o2 = JSONObject()
+                for ((h, t) in lain.toSortedMap()) o2.put(h, t)
+                e.putString(if (listTest) KEY_WOD else KEY_WOD_TES, o2.toString())
+            }
         }
         e.apply()
     }
@@ -415,9 +439,13 @@ internal object AdPrefs {
         BrowserPrefs.sp(ctx).edit().putBoolean(KEY_YOUTUBE_ADS, on).apply()
     }
 
+    @Synchronized
     fun setListTest(ctx: Context, on: Boolean) {
+        if (on == listTest) return
         listTest = on
-        BrowserPrefs.sp(ctx).edit().putBoolean(KEY_LIST_TEST, on).apply()
+        val sp = BrowserPrefs.sp(ctx)
+        sp.edit().putBoolean(KEY_LIST_TEST, on).apply()
+        if (wodPersist) setWodMap(parseWod(sp.getString(wodKey(), null), System.currentTimeMillis()))
     }
 
     fun setDiagNet(ctx: Context, on: Boolean) {

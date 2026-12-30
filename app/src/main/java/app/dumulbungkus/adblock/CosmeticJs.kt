@@ -19,6 +19,8 @@ internal object CosmeticJs {
         val enabled: Boolean
         val cosmetic: Boolean
         val sweep: Boolean
+        /** v0.36.773: mode tes adaptif, CSS bawaan dan kotak FB mati. */
+        val listTest: Boolean get() = false
         fun hostOf(url: String): String
         fun isAllowed(host: String): Boolean
         fun isShare(url: String): Boolean
@@ -81,24 +83,24 @@ internal object CosmeticJs {
         val g = cssGlobal
         val s = cssSite
         val c = cosmCache
-        if (c != null && c.host == host && c.sweep == env.sweep && c.rules === rid && c.global === g && c.site === s) return c.out
-        val sel = ArrayList<String>(g)
-        for ((d, l) in s) if (host == d || host.endsWith(".$d")) sel.addAll(l)
+        if (c != null && c.host == host && c.sweep == env.sweep && c.listTest == env.listTest && c.rules === rid && c.global === g && c.site === s) return c.out
+        val sel = ArrayList<String>(if (env.listTest) emptyList() else g)
+        if (!env.listTest) for ((d, l) in s) if (host == d || host.endsWith(".$d")) sel.addAll(l)
         sel.addAll(env.ruleCss(host)) // v0.36.60: aturan dari repo dan dari "Tandai iklan"
         // v0.36.507: gambar pihak ketiga yang diblokir lewat aturan path ditandai, lalu ikut CSS dan runtuh slot yang sama
         val paths = env.rulePaths()
         val pathJs = if (paths.isEmpty()) "" else pathHideJs(paths)
         if (paths.isNotEmpty()) sel.add(PATH_HIDE_SEL)
-        val out = if (sel.isEmpty()) {
+        val out = if (sel.isEmpty() && !env.listTest) {
             PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         } else {
             // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
             // v0.36.434: selektor yang sama buat pencatat CSS; v0.36.487: rangkaian ini sempat ketelan komentar sejak v434, collapse tidak pernah terpasang
-            cosmeticJs(sel, css) + collapseJs(sel) + pathJs + PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs
+            cosmeticJs(sel, css) + collapseJs(sel) + pathJs + PUSH_JS + (if (env.listTest) "" else FB_BOX_JS + FB_APPBAR_JS) + sweepJs
         }
-        cosmCache = CosmCache(host, env.sweep, rid, g, s, out)
+        cosmCache = CosmCache(host, env.sweep, env.listTest, rid, g, s, out)
         return out
     }
 
@@ -243,6 +245,7 @@ internal object CosmeticJs {
     private class CosmCache(
         val host: String,
         val sweep: Boolean,
+        val listTest: Boolean,
         val rules: Any,
         val global: List<String>,
         val site: Map<String, List<String>>,
