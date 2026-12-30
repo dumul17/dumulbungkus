@@ -13,8 +13,8 @@ android {
         targetSdk = 34
         // hanya bahasa app (Indonesia + Inggris): membuang ribuan string terjemahan milik library
         resourceConfigurations += listOf("id", "en")
-        versionCode = 978
-        versionName = "0.36.767"
+        versionCode = 979
+        versionName = "0.36.768"
     }
 
     // Kunci tanda tangan tetap (supaya update tidak perlu uninstall, login tidak hilang).

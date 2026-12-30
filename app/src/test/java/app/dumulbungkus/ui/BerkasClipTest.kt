@@ -55,6 +55,14 @@ class BerkasClipTest {
         assertEquals(listOf("COPY", "CUT"), ClipOp.values().map { it.name })
     }
 
+    /** v0.36.768: jalur bawaan hanya untuk nama yang terbukti bebas di tujuan. */
+    @Test fun jalurBawaanHanyaUntukNamaBebas() {
+        assertTrue(bolehBawaan("foto.jpg", emptySet()))
+        assertFalse(bolehBawaan("Foto.jpg", setOf("foto.jpg")))
+        assertFalse(bolehBawaan("v.mp4", setOf("v.mp4.part")))
+        assertFalse("daftar gagal dibaca", bolehBawaan("foto.jpg", null))
+    }
+
     @Test fun namaTempelBebasDanBentrok() {
         assertEquals("video.mp4", freePasteName("video.mp4", emptySet()))
         assertEquals("video (1).mp4", freePasteName("video.mp4", setOf("video.mp4")))

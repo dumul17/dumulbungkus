@@ -1,0 +1,1 @@
+Files: paste no longer overwrites a file with the same name; the copy is named "name (1)". If the destination cannot be listed, that item fails.

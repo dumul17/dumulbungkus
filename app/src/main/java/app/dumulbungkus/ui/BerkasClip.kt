@@ -80,16 +80,26 @@ internal fun freePasteName(name: String, usedLower: Set<String>): String {
 // v0.36.666 (O1): pengumuman ditunda memakai SafFinal.Pending satu pintu, mime ikut dibawa
 // (dulu mime salin/pindah dibuang di announceTree/PendingAnnounce lama).
 
-private fun usedNames(ctx: Context, destParent: Uri): Set<String> {
-    val used = HashSet<String>()
-    runCatching {
-        val kids = DocumentsContract.buildChildDocumentsUriUsingTree(destParent, DocumentsContract.getDocumentId(destParent))
-        ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-            while (c.moveToNext()) c.getString(0)?.let { used.add(it.lowercase()) }
-        }
+/** Nama (huruf kecil) yang sudah ada di [destParent]; null = daftar gagal dibaca, bukan folder kosong. */
+private fun usedNames(ctx: Context, destParent: Uri): Set<String>? = try {
+    val kids = DocumentsContract.buildChildDocumentsUriUsingTree(destParent, DocumentsContract.getDocumentId(destParent))
+    ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
+        val used = HashSet<String>()
+        while (c.moveToNext()) c.getString(0)?.let { used.add(it.lowercase()) }
+        used
     }
-    return used
+} catch (e: SecurityException) {
+    throw e
+} catch (e: Exception) {
+    null
 }
+
+/**
+ * v0.36.768: salin/pindah bawaan penyedia hanya untuk nama yang terbukti bebas. Gagal-saat-nama-ada itu perilaku
+ * penyedia, bukan jaminan API: penyedia yang menimpa akan menghapus file lama.
+ */
+internal fun bolehBawaan(name: String, usedLower: Set<String>?): Boolean =
+    usedLower != null && !PartNames.dipakai(name, usedLower)
 
 /** Umumkan hasil bawaan penyedia; folder ikut isinya satu-satu supaya file media di dalamnya terindeks. */
 internal fun announceTree(ctx: Context, tree: Uri, uri: Uri, parent: Uri?, name: String, mime: String) {
@@ -138,7 +148,7 @@ private fun copyManual(
 ): Uri? {
     val r = ctx.contentResolver
     if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
-        val dirName = freePasteName(name, usedNames(ctx, destParent))
+        val dirName = freePasteName(name, usedNames(ctx, destParent) ?: return null)
         val dir = DocumentsContract.createDocument(r, destParent, mime, dirName) ?: return null
         val isi = listDir(ctx, tree, DocumentsContract.getDocumentId(dir))
         if (isi == null || isi.isNotEmpty()) return null // folder lama: jangan tulis, jangan hapus
@@ -165,7 +175,7 @@ private fun copyManual(
     }
     val src = DocumentsContract.buildDocumentUriUsingTree(tree, srcId)
     val srcSize = documentSize(ctx, src)
-    val finalName = freePasteName(name, usedNames(ctx, destParent))
+    val finalName = freePasteName(name, usedNames(ctx, destParent) ?: return null)
     val dst = DocumentsContract.createDocument(r, destParent, "application/octet-stream", SafFinal.partName(finalName)) ?: return null
     if (!SafFinal.terbuktiKosongUri(ctx, dst)) return null // bukan terbukti kosong: jangan tulis, jangan hapus
     var done: Uri? = null
@@ -233,8 +243,8 @@ private fun moveByCopy(ctx: Context, tree: Uri, item: ClipItem, src: Uri, dest: 
 }
 
 /**
- * Tempel [items] ke folder [destId]. Salin: coba salin bawaan penyedia (cepat), kalau gagal (termasuk nama sudah ada)
- * salin manual dengan nama unik "nama (1)". Potong: coba pindah bawaan penyedia, kalau gagal salin manual lalu hapus asal.
+ * Tempel [items] ke folder [destId]. Salin: nama bebas dicoba salin bawaan penyedia (cepat); nama sudah ada atau bawaan
+ * gagal = salin manual dengan nama unik "nama (1)". Potong: sama, dengan pindah bawaan, lalu salin manual dan hapus asal.
  * Potong ke folder asal sendiri dilewati. Berhenti di izin tulis yang ditolak. Hasilnya memuat [PasteResult.doneIds]:
  * hanya item itu yang boleh keluar dari papan klip. Jalankan di IO.
  */
@@ -262,7 +272,7 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                         it.name, it.mime, gone,
                     )
                 }
-                val moved = if (it.parentId.isEmpty()) {
+                val moved = if (it.parentId.isEmpty() || !bolehBawaan(it.name, usedNames(ctx, dest))) {
                     null
                 } else {
                     try {
@@ -287,7 +297,7 @@ internal fun pasteItems(ctx: Context, tree: Uri, destId: String, op: ClipOp, ite
                 }
             } else {
                 val copied = try {
-                    DocumentsContract.copyDocument(r, src, dest)
+                    if (bolehBawaan(it.name, usedNames(ctx, dest))) DocumentsContract.copyDocument(r, src, dest) else null
                 } catch (e: SecurityException) {
                     throw e
                 } catch (e: Exception) {

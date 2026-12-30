@@ -1,0 +1,1 @@
+Berkas: tempel tidak lagi menimpa file yang namanya sama; hasilnya diberi nama "nama (1)". Kalau isi folder tujuan tidak terbaca, item itu gagal ditempel.
