@@ -1,0 +1,1 @@
+Kartu hasil unduhan disusun sama dengan kartu riwayat: ikon media, sumber, judul, status, dan Tutup di kanan.

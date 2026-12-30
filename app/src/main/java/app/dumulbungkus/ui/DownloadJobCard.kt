@@ -11,6 +11,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -62,28 +63,17 @@ fun DownloadJobCard(
     onPause: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
-    label: String = "", // nama unduhan (judul share atau zip); tampil di atas kartu kalau tidak kosong (v0.35.14)
+    label: String = "", // nama unduhan (judul share atau zip); jadi judul di dalam kartu
     celebrate: Boolean = false, // v0.35.87: hasil yang baru selesai di depan mata: kartu berdenyut, centang membal, getar singkat
-    leading: @Composable () -> Unit = {}, // v0.36.756: ikon di kiri kartu berjalan
-    header: @Composable () -> Unit = {}, // v0.36.756: baris sumber di dalam kartu berjalan
+    leading: @Composable () -> Unit = {}, // v0.36.756: ikon di kiri kartu
+    header: @Composable () -> Unit = {}, // v0.36.756: baris sumber di dalam kartu
+    footer: @Composable () -> Unit = {}, // v0.36.757: aksi tambahan di bawah isi kartu hasil
+    onDismiss: () -> Unit = {}, // v0.36.757: tombol Tutup di kanan kartu hasil
 ) {
     if (!hasJobCard(state)) return
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (label.isNotBlank() && state !is DownloadUi.Running) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        when (state) {
-            is DownloadUi.Running -> ProgressCard(state, label, leading, header, onPause, onCancel)
-            is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
-                DownloadResult(state, canRetry = canRetry, onRetry = onRetry, celebrate = celebrate)
-            else -> Unit
-        }
+    when (state) {
+        is DownloadUi.Running -> ProgressCard(state, label, leading, header, onPause, onCancel)
+        else -> ResultCard(state, label, leading, header, footer, canRetry, onRetry, onDismiss, celebrate)
     }
 }
 
@@ -269,23 +259,38 @@ private fun ProgressCard(
 }
 
 /**
- * Hasil unduhan terakhir: selesai (dengan alasan file gagal, maksimal 5 baris, dan tombol Coba ulang kalau ada yang
- * gagal), dibatalkan, atau galat. [canRetry] false selama Cek berjalan.
+ * Hasil unduhan: selesai (dengan alasan file gagal, maksimal 5 baris, dan Coba ulang kalau ada yang gagal), dibatalkan,
+ * atau galat. v0.36.757: susunannya sama dengan kartu riwayat: ikon, isi, aksi di kanan. [canRetry] false selama Cek
+ * berjalan.
  */
 @Composable
-private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit, celebrate: Boolean = false) {
+private fun ResultCard(
+    d: DownloadUi,
+    label: String,
+    leading: @Composable () -> Unit,
+    header: @Composable () -> Unit,
+    footer: @Composable () -> Unit,
+    canRetry: Boolean,
+    onRetry: () -> Unit,
+    onDismiss: () -> Unit,
+    celebrate: Boolean,
+) {
+    val done = d is DownloadUi.Finished && d.failed == 0
+    val message: String
+    var detail: String? = null
+    var retryText: String? = null
+    var hint: String? = null
+    var color = MaterialTheme.colorScheme.onSurface
     when (d) {
-        is DownloadUi.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ErrorCard(message = d.message, detail = d.detail, pad = CardPad)
+        is DownloadUi.Failed -> {
+            message = d.message
+            detail = d.detail
+            color = MaterialTheme.colorScheme.error
             // zip sumber penggabungan hilang dan rencananya lengkap: user yang memutuskan unduh penuh ulang (v0.35.29)
-            if (d.redo != null && canRetry) {
-                Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-                    Text(stringResource(R.string.btn_redo_full, d.redo.failed.size))
-                }
-            }
+            if (d.redo != null) retryText = stringResource(R.string.btn_redo_full, d.redo.failed.size)
         }
         is DownloadUi.Finished -> {
-            val message = if (d.failed == 0) {
+            message = if (d.failed == 0) {
                 stringResource(
                     when {
                         d.toFolder -> R.string.msg_done_folder
@@ -297,59 +302,34 @@ private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit
             } else {
                 stringResource(if (d.toFolder) R.string.msg_done_failed_folder else R.string.msg_done_failed, d.failed)
             }
+            color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
             val why = d.retry?.failed?.take(5)?.joinToString("\n") { it.label() }
-            val detail = if (why.isNullOrEmpty()) null else stringResource(R.string.detail_fmt, why)
+            if (!why.isNullOrEmpty()) detail = stringResource(R.string.detail_fmt, why)
             val retry = d.retry
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                ResultCard(
-                    message = message,
-                    detail = detail,
-                    color = if (d.failed == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    icon = if (d.failed == 0) R.drawable.ic_check_circle else null,
-                    celebrate = celebrate && d.failed == 0,
-                )
-                if (retry != null && canRetry) {
-                    Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.btn_retry, retry.failed.size))
-                    }
-                    // zip: digabung ke zip baru; folder: dilanjutkan ke folder yang sama
-                    Text(
-                        text = stringResource(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (retry != null) {
+                retryText = stringResource(R.string.btn_retry, retry.failed.size)
+                // zip: digabung ke zip baru; folder: dilanjutkan ke folder yang sama
+                hint = stringResource(if (retry.folder) R.string.retry_hint_folder else R.string.retry_hint)
             }
         }
-        is DownloadUi.Cancelled -> ResultCard(
-            message = stringResource(
-                when {
-                    d.toFolder && d.kept -> R.string.msg_cancelled_folder
-                    d.toFolder -> R.string.msg_cancelled_folder_deleted
-                    d.kept -> R.string.msg_cancelled_kept
-                    else -> R.string.msg_cancelled
-                },
-            ),
-            detail = null,
-            color = MaterialTheme.colorScheme.onSurface,
+        is DownloadUi.Cancelled -> message = stringResource(
+            when {
+                d.toFolder && d.kept -> R.string.msg_cancelled_folder
+                d.toFolder -> R.string.msg_cancelled_folder_deleted
+                d.kept -> R.string.msg_cancelled_kept
+                else -> R.string.msg_cancelled
+            },
         )
-        else -> Unit
+        else -> return
     }
-}
-
-@Composable
-private fun ResultCard(
-    message: String,
-    detail: String?,
-    color: androidx.compose.ui.graphics.Color,
-    icon: Int? = null,
-    celebrate: Boolean = false,
-) {
+    // galat: detail teknis disembunyikan sampai diminta; file gagal langsung tampil
+    var expanded by rememberSaveable { mutableStateOf(d !is DownloadUi.Failed) }
     val haptic = LocalHapticFeedback.current
-    val pop = remember { Animatable(if (celebrate) 0.3f else 1f) }
-    var flash by remember { mutableStateOf(celebrate) }
-    LaunchedEffect(celebrate) {
-        if (celebrate) {
+    val celebrating = celebrate && done
+    val pop = remember { Animatable(if (celebrating) 0.3f else 1f) }
+    var flash by remember { mutableStateOf(celebrating) }
+    LaunchedEffect(celebrating) {
+        if (celebrating) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             flash = false
             pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 260f))
@@ -364,31 +344,59 @@ private fun ResultCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = container),
     ) {
-        if (icon != null) {
-            Row(
-                modifier = Modifier.padding(CardPad),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    painter = painterResource(icon),
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(20.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
-                )
-                Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color)
+        Row(
+            modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leading()
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                header()
+                if (label.isNotBlank()) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (done) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check_circle),
+                            contentDescription = null,
+                            tint = color,
+                            modifier = Modifier.size(16.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+                        )
+                    }
+                    Text(text = message, style = MaterialTheme.typography.bodySmall, color = color)
+                }
+                if (!detail.isNullOrEmpty()) {
+                    if (d is DownloadUi.Failed) {
+                        TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {
+                            Text(stringResource(if (expanded) R.string.compose_detail_hide else R.string.compose_detail_show))
+                        }
+                    }
+                    if (expanded) {
+                        Text(
+                            text = detail.orEmpty(),
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (retryText != null && canRetry) {
+                    TextButton(onClick = onRetry, contentPadding = PaddingValues(0.dp)) { Text(retryText.orEmpty()) }
+                    hint?.let {
+                        Text(text = it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                footer()
             }
-        } else {
-            Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(CardPad))
-        }
-        if (!detail.isNullOrEmpty()) {
-            Text(
-                text = detail,
-                fontFamily = FontFamily.Monospace,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = CardPad, end = CardPad, bottom = CardPad),
-            )
+            IconButton(onClick = onDismiss) {
+                Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.result_dismiss))
+            }
         }
     }
 }

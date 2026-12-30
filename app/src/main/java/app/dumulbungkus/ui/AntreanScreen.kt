@@ -306,8 +306,6 @@ QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
         for (g in if (filter == 1) emptyList() else groups) {
             items(g.results.filter { filter == 0 || it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled || (it.state is DownloadUi.Finished && it.state.failed > 0) }, key = { "r:" + it.id }) { r ->
                 val cs = cardSessions[r.id]
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SourceLabel(g.id)
                     ResultEntry(
                         r = r,
                         fresh = r.id > celebrateAfter,
@@ -322,7 +320,6 @@ QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
                             cs?.let(onResumeSession)
                         },
                     )
-                }
             }
         }
         if (filter == 0 && visibleHistory.isNotEmpty()) {
@@ -540,7 +537,7 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
 /** Id hasil yang sudah dirayakan (sekali per hasil selama proses hidup). */
 private val celebratedIds = HashSet<Long>()
 
-/** Satu hasil unduhan (kartu hasil + Tutup). */
+/** Satu hasil unduhan (kartu hasil; Tutup di kanan). */
 @Composable
 private fun ResultEntry(
     r: ResultItem,
@@ -555,35 +552,37 @@ private fun ResultEntry(
 ) {
     // sekali per hasil: dicatat per proses supaya kartu yang masuk lagi ke layar karena digulir tidak mengulang
     val celebrate = remember(r.id) { fresh && celebratedIds.add(r.id) }
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        DownloadJobCard(
-            state = r.state,
-            canRetry = canRetry,
-            onPause = {},
-            onCancel = {},
-            onRetry = {
-                val st = r.state
-                val plan = if (st is DownloadUi.Finished) st.retry else (st as? DownloadUi.Failed)?.redo
-                plan?.let(onRetry)
-            },
-            label = r.label,
-            celebrate = celebrate,
-        )
-        // v0.35.60: Batal + Simpan progres: Lanjutkan langsung di kartu, jalur yang sama dengan riwayat unduhan
-        if (session != null && (destBusy || zipNeedsZipMode)) {
-            Text(
-                text = stringResource(if (destBusy) R.string.riwayat_dest_busy else R.string.data_sessions_tofolder),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    DownloadJobCard(
+        state = r.state,
+        canRetry = canRetry,
+        onPause = {},
+        onCancel = {},
+        onRetry = {
+            val st = r.state
+            val plan = if (st is DownloadUi.Finished) st.retry else (st as? DownloadUi.Failed)?.redo
+            plan?.let(onRetry)
+        },
+        label = r.label,
+        celebrate = celebrate,
+        leading = { MediaIcon(r.paths) },
+        header = { SourceLabel(r.sourceId) },
+        footer = {
+            // v0.35.60: Batal + Simpan progres: Lanjutkan langsung di kartu, jalur yang sama dengan riwayat unduhan
             if (session != null) {
-                TextButton(onClick = onResume, enabled = canResume) { Text(stringResource(R.string.data_session_resume)) }
+                if (destBusy || zipNeedsZipMode) {
+                    Text(
+                        text = stringResource(if (destBusy) R.string.riwayat_dest_busy else R.string.data_sessions_tofolder),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = onResume, enabled = canResume, contentPadding = PaddingValues(0.dp)) {
+                    Text(stringResource(R.string.data_session_resume))
+                }
             }
-            TextButton(onClick = { DownloadHub.dismissResult(r.id) }) { Text(stringResource(R.string.result_dismiss)) }
-        }
-    }
+        },
+        onDismiss = { DownloadHub.dismissResult(r.id) },
+    )
 }
 
 /** Unduhan yang terputus karena app mati di tengah jalan: Lanjutkan memakai jalur yang sama dengan catatan di Lainnya. */

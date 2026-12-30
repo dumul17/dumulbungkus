@@ -114,6 +114,7 @@ class ResultItem(
     val label: String,
     val sourceId: String,
     val state: DownloadUi,
+    val paths: List<String> = emptyList(), // v0.36.757: path file pesanan, untuk ikon media kartu hasil
 ) {
     @Volatile
     var oldZip: Uri? = null

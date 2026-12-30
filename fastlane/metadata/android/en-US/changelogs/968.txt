@@ -1,0 +1,1 @@
+Download result cards now match the history card layout: media icon, source, title, status, and Close on the right.
