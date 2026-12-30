@@ -20,13 +20,12 @@ import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tab.TabContext
 import app.dumulbungkus.core.SourceRouter
 import app.dumulbungkus.core.ActivityTargets
-import app.dumulbungkus.core.formatSize
 import app.dumulbungkus.storage.SniffHeaders
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.color.MaterialColors
 
 /*
- * v0.36.273 (pecah BrowserActivity): tombol pengintai dan dua spanduk di halaman, dipindah apa adanya dari [BrowserActivity].
+ * v0.36.273 (pecah BrowserActivity): tombol pengintai dan spanduk di halaman, dipindah apa adanya dari [BrowserActivity].
  * Keadaan pengintai dan halaman tetap dipegang activity.
  */
 
@@ -80,63 +79,6 @@ internal class FoundButton(private val activity: AppCompatActivity, onTap: () ->
         foundBadge.visibility = if (n > 0) View.VISIBLE else View.GONE
         found.contentDescription = if (sniffOn) activity.getString(R.string.br_sniffer_on_cd, n) else activity.getString(R.string.br_sniffer_off_cd)
         found.visibility = if (onStart) View.GONE else View.VISIBLE
-    }
-}
-
-/** Spanduk "Unduh" di dasar halaman. */
-internal class DownloadBanner(
-    activity: AppCompatActivity,
-    ink: Int,
-    closeButton: (onClose: () -> Unit) -> ImageButton,
-    onDownload: (SniffHit) -> Unit,
-) {
-    private val hits = BrowserStore.hits
-    private val dismissed = BrowserStore.dismissed
-    private var bannerHit: SniffHit? = null
-
-    private val bannerText = TextView(activity).apply {
-        maxLines = 2
-        ellipsize = TextUtils.TruncateAt.END
-        setTextColor(ink)
-    }
-    private val go = MaterialButton(activity).apply {
-        text = activity.getString(R.string.br_browser_download)
-        setOnClickListener { bannerHit?.let { onDownload(it) } }
-    }
-    private val close = closeButton {
-        bannerHit?.let { dismissed.add(it.key) }
-        update()
-    }
-
-    val view: LinearLayout = LinearLayout(activity).apply {
-        val dp = resources.displayMetrics.density
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding((16 * dp).toInt(), 0, 0, 0)
-        background = GradientDrawable().apply {
-            cornerRadius = 16 * dp
-            setColor(MaterialColors.getColor(activity, com.google.android.material.R.attr.colorSurfaceVariant, Color.DKGRAY))
-        }
-        elevation = 8 * dp
-        visibility = View.GONE
-        addView(bannerText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        addView(go)
-        addView(close)
-    }
-
-    /** Spanduk untuk temuan terbesar yang sudah selesai diukur dan belum ditutup; ukuran tak diketahui dihitung terkecil. */
-    fun update() {
-        val best = hits.values
-            .filter { it.kind.direct && it.probed && !it.hidden && it.key !in dismissed }
-            .maxWithOrNull(compareBy<SniffHit>({ it.size.coerceAtLeast(0L) }, { if (it.kind == SniffKind.HLS) -it.seq else it.seq })) // HLS tak punya ukuran: yang paling awal (biasanya playlist master) menang, bukan playlist anak yang menyusul
-        bannerHit = best
-        if (best == null) {
-            view.visibility = View.GONE
-            return
-        }
-        bannerText.text = "[${best.kind.label}] ${HitNames.name(best)}" +
-            if (best.size > 0) " · ${formatSize(best.size)}" else ""
-        view.visibility = View.VISIBLE
     }
 }
 

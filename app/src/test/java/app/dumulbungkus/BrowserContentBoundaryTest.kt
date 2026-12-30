@@ -11,7 +11,7 @@ import org.junit.Test
  */
 class BrowserContentBoundaryTest {
     // \b: hanya konstruktor, supaya penerus seperti `updateGrabBanner(` tidak ikut terhitung
-    private val parts = listOf("DownloadBanner", "GrabBanner", "PopupBar", "FindBar", "SuggestPanel", "StartPage").map { Regex("\\b$it\\(") }
+    private val parts = listOf("GrabBanner", "PopupBar", "FindBar", "SuggestPanel", "StartPage").map { Regex("\\b$it\\(") }
 
     private fun code(name: String): List<String> {
         val d = AkarSumber.folderOrNull("browser")

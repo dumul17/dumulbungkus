@@ -9,7 +9,6 @@ import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -27,7 +26,6 @@ import com.google.android.material.color.MaterialColors
 internal class PopupBar(
     private val activity: Activity,
     ink: Int,
-    private val banner: () -> View,
     private val blocked: () -> String?,
     private val blockedIncognito: () -> Boolean = { false },
     onOpen: () -> Unit,
@@ -86,14 +84,6 @@ internal class PopupBar(
                 return@runOnUiThread
             }
             text.text = activity.getString(R.string.br_popup_blocked_host, host.ifEmpty { "?" })
-            // di atas spanduk Unduh kalau sedang tampil; kalau tidak, sejajar dengannya
-            (view.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-                val dp = activity.resources.displayMetrics.density
-                val other = banner()
-                lp.bottomMargin = (16 * dp).toInt() +
-                    if (other.visibility == View.VISIBLE) ((maxOf(other.height, (56 * dp).toInt())) + 8 * dp).toInt() else 0
-                view.layoutParams = lp
-            }
             view.visibility = View.VISIBLE
             view.removeCallbacks(autoHide)
             view.postDelayed(autoHide, 8_000)

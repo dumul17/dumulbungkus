@@ -79,7 +79,6 @@ import app.dumulbungkus.browser.shell.SuggestPanel
 import app.dumulbungkus.browser.shell.UrlSuggest
 import app.dumulbungkus.browser.shell.VerticalEntry
 import app.dumulbungkus.browser.shell.ZoomPanel
-import app.dumulbungkus.browser.sniff.DownloadBanner
 import app.dumulbungkus.browser.sniff.FoundButton
 import app.dumulbungkus.browser.sniff.GrabBanner
 import app.dumulbungkus.browser.sniff.HitDownloads
@@ -438,10 +437,8 @@ class BrowserActivity : AppCompatActivity() {
         override val incognito: Boolean get() = curTab().incognito
     })
 
-    private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
 
-    /** v0.36.273: spanduk "Unduh" dan "Ambil file" (dipindah ke [DownloadBanner] dan [GrabBanner]). */
-    private lateinit var downloadBanner: DownloadBanner
+    /** v0.36.273: spanduk "Ambil file" (dipindah ke [GrabBanner]). */
     private lateinit var grabBanner: GrabBanner
 
     /**
@@ -869,14 +866,10 @@ class BrowserActivity : AppCompatActivity() {
                 override fun openBlockedPopup() {
                     this@BrowserActivity.openBlockedPopup()
                 }
-                override fun download(hit: Hit) {
-                    downloads.enqueue(listOf(hit))
-                }
                 override fun headersFor(url: String, referer: String) = this@BrowserActivity.headersFor(url, referer)
             },
             urlBox, ink,
         ) { res, desc, pad, onClick -> iconButton(res, desc, pad, onClick) }.build()
-        downloadBanner = layers.downloadBanner
         grabBanner = layers.grabBanner
         popup = layers.popupBar
         find = layers.findBar
@@ -1215,7 +1208,6 @@ class BrowserActivity : AppCompatActivity() {
         hits.clear()
         collector.resetDisguised() // temuan halaman tab sebelumnya tidak berlaku; halaman ini mencari sendiri saat dimuat
         fbTracks.clear()
-        dismissed.clear()
         sniffOn = t.sniff // pengintai per tab: tab lain tidak ikut menyala
         pageUrl = t.url
         urlBox.setText(t.url)
@@ -1751,7 +1743,6 @@ class BrowserActivity : AppCompatActivity() {
     private fun refresh() {
         updateNav()
         foundButton.update(sniffOn, onStart)
-        downloadBanner.update()
         grabBanner.update(pageUrl)
     }
 
@@ -1762,7 +1753,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun toggleSniff() = setSniff(!sniffOn)
 
-    /** Nyalakan/matikan pengintai untuk tab aktif saja. Mati = daftar temuan, spanduk Unduh, dan pengukuran ukuran dibuang. */
+    /** Nyalakan/matikan pengintai untuk tab aktif saja. Mati = daftar temuan dan pengukuran ukuran dibuang. */
     private fun setSniff(on: Boolean) {
         if (sniffOn == on) return
         sniffOn = on
@@ -1770,7 +1761,6 @@ class BrowserActivity : AppCompatActivity() {
         hits.clear()
         collector.resetDisguised()
         fbTracks.clear()
-        dismissed.clear()
         if (on) {
             BrowserToast.makeText(this, this.getString(R.string.br_browser_sniffer_on_toast), Toast.LENGTH_LONG).show()
             collector.scanDom(null) // video yang sudah ada di halaman

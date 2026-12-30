@@ -9,9 +9,7 @@ import android.widget.FrameLayout
 import android.widget.ImageButton
 import androidx.appcompat.app.AppCompatActivity
 import app.dumulbungkus.R
-import app.dumulbungkus.browser.sniff.DownloadBanner
 import app.dumulbungkus.browser.sniff.GrabBanner
-import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.tab.TabContext
 
 /**
@@ -41,13 +39,10 @@ internal class BrowserContent(
 
         fun openBlockedPopup()
 
-        fun download(hit: SniffHit)
-
         fun headersFor(url: String, referer: String): Map<String, String>
     }
 
     class Built(
-        val downloadBanner: DownloadBanner,
         val grabBanner: GrabBanner,
         val popupBar: PopupBar,
         val findBar: FindBar,
@@ -60,13 +55,11 @@ internal class BrowserContent(
         val dp = act.resources.displayMetrics.density
         lateinit var content: FrameLayout
 
-        // spanduk "Unduh" ala IDM: muncul sendiri di dasar halaman untuk media terbesar yang terdeteksi
         val closeButton = { onClose: () -> Unit -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close), 12, onClose) }
-        val downloadBanner = DownloadBanner(act, ink, closeButton) { host.download(it) }
         // spanduk "Ambil file" di atas halaman: link share yang dikenal ekstraktor dioper ke Cek di Beranda (seperti menu Bagikan)
         val grabBanner = GrabBanner(act, ink, closeButton, pageUrl = { host.pageUrl }, context = { host.context }, headersFor = { url, referer -> host.headersFor(url, referer) })
 
-        val popupBar = PopupBar(act, ink, banner = { downloadBanner.view }, blocked = { host.blockedPopup }, blockedIncognito = { host.blockedPopupIncognito }, onOpen = { host.openBlockedPopup() })
+        val popupBar = PopupBar(act, ink, blocked = { host.blockedPopup }, blockedIncognito = { host.blockedPopupIncognito }, onOpen = { host.openBlockedPopup() })
 
         val findBar = FindBar(act, ink, web = { host.web }) { onClose -> iconButton(R.drawable.ic_close, act.getString(R.string.br_browser_close_find), 12, onClose) }
 
@@ -84,14 +77,7 @@ internal class BrowserContent(
                 },
             )
             addView(
-                downloadBanner.view,
-                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                    gravity = Gravity.BOTTOM
-                    setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
-                },
-            )
-            addView(
-                popupBar.view, // v0.36.80: di atas spanduk Unduh (margin bawahnya diatur di PopupBar.show)
+                popupBar.view, // v0.36.80: spanduk popup di dasar halaman
                 FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     gravity = Gravity.BOTTOM
                     setMargins((16 * dp).toInt(), 0, (16 * dp).toInt(), (16 * dp).toInt())
@@ -110,6 +96,6 @@ internal class BrowserContent(
                 },
             )
         }
-        return Built(downloadBanner, grabBanner, popupBar, findBar, suggestPanel, start, content)
+        return Built(grabBanner, popupBar, findBar, suggestPanel, start, content)
     }
 }

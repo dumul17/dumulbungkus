@@ -20,7 +20,7 @@ import org.json.JSONObject
  *
  * - Riwayat halaman yang dibuka (terbaru di depan, tanpa duplikat alamat, paling banyak [MAX]); disimpan di SharedPreferences
  *   privat milik app, tidak ikut Cadangan.
- * - [ParkedWeb.view]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits], [dismissed]); di memori proses saja.
+ * - [ParkedWeb.view]: WebView yang masih hidup saat browser diminimalkan, beserta temuan ([hits]); di memori proses saja.
  *   Dipakai sekali oleh browser berikutnya yang dibuka dari Beranda; hilang kalau proses app dimatikan atau browser ditutup
  *   lewat X ([reset]).
  * - v0.36.14: daftar tab (alamat, judul, mode desktop) juga disimpan ke SharedPreferences ([saveTabs]) dan dipulihkan
@@ -101,10 +101,10 @@ object BrowserStore {
         var snap: List<String> = emptyList()
 
         /**
-         * Pengintai media (v0.36.16): sengaja mati bawaan di tiap tab, user menyalakannya sendiri lewat tombol mengambang.
-         * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai mati.
+         * Pengintai media (v0.36.16): nyala bawaan sejak v0.36.763; bisa dimatikan per tab lewat menu.
+         * Per tab, di memori saja (tidak ikut [saveTabs]): tab yang dipulihkan mulai dengan pengintai nyala.
          */
-        var sniff = false
+        var sniff = true
 
         /**
          * Tab penyamaran (v0.36.41): tanpa riwayat, tidak ikut disimpan ke disk ([saveTabs]), cookie di profil WebView terpisah
@@ -144,9 +144,6 @@ object BrowserStore {
 
     /** v0.36.25: trek DASH Facebook yang terlihat di halaman ini; video dipasangkan dengan suara terdekat saat diunduh. Utas utama saja. */
     val fbTracks = ArrayList<FbTrack>()
-
-    /** Temuan yang spanduknya sudah ditutup user (per halaman). */
-    val dismissed = HashSet<String>()
 
     /** v0.36.10: kunci share ([SourceRouter.Match.key]) yang spanduk "Ambil file"-nya sudah ditutup user. Utas utama saja. */
     val grabDismissed = HashSet<String>()
@@ -303,7 +300,6 @@ object BrowserStore {
         NetLog.clear()
         hits.clear()
         fbTracks.clear()
-        dismissed.clear()
         grabDismissed.clear()
         tabs.clear()
         closed.clear()

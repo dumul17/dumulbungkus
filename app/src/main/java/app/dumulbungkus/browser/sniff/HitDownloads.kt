@@ -53,7 +53,6 @@ internal class HitDownloads(
 
     private val hits = BrowserStore.hits
     private val fbTracks = BrowserStore.fbTracks
-    private val dismissed = BrowserStore.dismissed // temuan yang spanduknya sudah ditutup user (per halaman)
 
     /** v0.36.7: dialog pilih kualitas HLS yang sedang tampil (ditutup di [dismiss] supaya tidak bocor). */
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
@@ -216,7 +215,6 @@ internal class HitDownloads(
             val halaman = h.halaman.ifEmpty { asalUrl }
             if (sesiSama) SniffHeaders.put(app, h.url, page.headersFor(h.url, h.referer.ifEmpty { halaman }, halaman), memoryOnly = incog)
             h.preparing = true
-            dismissed.add(h.key)
             if (h.kind == SniffKind.FBDASH) {
                 val audio = HitNames.audioFor(fbTracks, h)
                 if (audio == null) {

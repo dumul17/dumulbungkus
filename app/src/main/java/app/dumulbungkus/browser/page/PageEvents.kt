@@ -253,7 +253,6 @@ internal class PageEvents(
         BrowserStore.hits.clear()
         collector.resetDisguised()
         BrowserStore.fbTracks.clear()
-        BrowserStore.dismissed.clear()
         host.refresh()
         host.showUrl(url)
     }
