@@ -51,7 +51,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +98,10 @@ fun AntreanScreen(
     vm: MainViewModel,
     riwayat: Boolean,
     onRiwayat: (Boolean) -> Unit,
+    filter: Int,
+    onFilter: (Int) -> Unit,
+    historyFilter: Int,
+    onHistoryFilter: (Int) -> Unit,
     onRetry: (RetryPlan) -> Unit,
     onResumeZip: () -> Unit,
     onResumeSession: (DlSession) -> Unit,
@@ -185,11 +188,10 @@ fun AntreanScreen(
     val visibleHistory = remember(history, destBusy) { history.filterNot { it in destBusy } }
     val groups = remember(actives, queue, results) { buildGroups(actives, queue, results) }
     // v0.36.759: riwayat per hari, terbaru di atas
-    val historyByDay = remember(visibleHistory) { visibleHistory.sortedByDescending { it.time }.groupBy { dayStart(it.time) }.toList() }
+    val historyByDay = remember(visibleHistory, historyFilter) { visibleHistory.filter { cocokRiwayat(historyFilter, it.status) }.sortedByDescending { it.time }.groupBy { dayStart(it.time) }.toList() }
     // gulir tiap sub-tab diingat sendiri
     val queueScroll = rememberLazyListState()
     val historyScroll = rememberLazyListState()
-    var filter by rememberSaveable { mutableIntStateOf(0) } // 0 semua, 1 sedang diunduh, 2 belum selesai
     val unfinishedResults = results.count {
         it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled ||
             (it.state is DownloadUi.Finished && it.state.failed > 0)
@@ -220,6 +222,13 @@ fun AntreanScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (riwayat) {
+            item(key = "h-filter") {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(R.string.history_filter_all, R.string.status_done, R.string.status_failed).forEachIndexed { i, label ->
+                        FilterChip(selected = historyFilter == i, onClick = { onHistoryFilter(i) }, label = { Text(stringResource(label)) })
+                    }
+                }
+            }
             if (historyByDay.isEmpty()) {
                 item(key = "h-empty") { EmptyState(text = stringResource(R.string.antrean_history_empty)) }
             }
@@ -256,7 +265,7 @@ fun AntreanScreen(
                     stringResource(R.string.antrean_filter_unfinished, filterCounts[2]),
                 )
                 labels.forEachIndexed { i, label ->
-                    FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(label, maxLines = 1) })
+                    FilterChip(selected = filter == i, onClick = { onFilter(i) }, label = { Text(label, maxLines = 1) })
                 }
             }
             if (chipScroll.maxValue > 0 && chipScroll.value < chipScroll.maxValue) {
@@ -675,7 +684,7 @@ private fun DayHeader(day: Long) {
  * Folder: folder yang sama dan link yang sama. Zip: alamat zip yang sama (atau jadi sumber gabungan), atau zip lain
  * dengan link dan struktur folder yang sama yang sudah mencakup semua file riwayat ini.
  */
-private fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDownload>): Set<DlSession> {
+internal fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDownload>): Set<DlSession> {
     if (history.isEmpty() || inFlight.isEmpty()) return emptySet()
     // himpunan path tiap pesanan dibuat sekali dan hanya kalau perlu (share besar bisa ribuan file)
     val paths = inFlight.map { p -> lazy(LazyThreadSafetyMode.NONE) { p.info.files.mapTo(HashSet()) { it.path } } }

@@ -448,12 +448,13 @@ internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: In
 }
 
 @Composable
-private fun HostTabIcon(tab: HostTab, riwayat: Boolean) {
-    val alt = riwayat && tab == HostTab.Antrean
-    Icon(
-        painterResource(if (alt) R.drawable.ic_history else tab.icon),
-        contentDescription = stringResource(if (alt) R.string.antrean_sub_history else tab.label),
-    )
+private fun HostTabIcon(tab: HostTab, riwayat: Boolean, files: Boolean) {
+    val (icon, label) = when {
+        riwayat && tab == HostTab.Antrean -> R.drawable.ic_history to R.string.antrean_sub_history
+        files && tab == HostTab.Beranda -> R.drawable.ic_insert_drive_file to R.string.home_sub_files
+        else -> tab.icon to tab.label
+    }
+    Icon(painterResource(icon), contentDescription = stringResource(label))
 }
 
 /** Jeda maksimal antara dua ketukan Kembali di Beranda supaya dihitung sebagai niat keluar. */
@@ -492,8 +493,25 @@ private fun HostScreen(
     val goTo: (Int) -> Unit = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
     // v0.36.759: sub-tab Antrean | Riwayat; ketuk ikon Antrean saat sudah di sana untuk bolak-balik, ikonnya ikut berganti
     var riwayat by rememberSaveable { mutableStateOf(false) }
+    var antreanFilter by rememberSaveable { mutableIntStateOf(0) } // 0 semua, 1 sedang diunduh, 2 belum selesai
+    var historyFilter by rememberSaveable { mutableIntStateOf(RIWAYAT_ALL) }
+    val showQueue: () -> Unit = {
+        riwayat = false
+        antreanFilter = 0
+    }
+    // v0.36.761: Beranda = ringkasan, atau daftar file kalau ada hasil Cek; ketuk ikon Beranda lagi untuk bolak-balik
+    val homeCheck by vm.check.collectAsStateWithLifecycle()
+    val hasCheck = homeCheck.info != null || homeCheck.loading || homeCheck.error != null || homeCheck.needsWeb
+    var showFiles by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(homeCheck.loading) { if (homeCheck.loading) showFiles = true }
+    val ringkasan = !hasCheck || !showFiles
     val tapTab: (Int) -> Unit = { page ->
-        if (page == HostTab.Antrean.ordinal && pagerState.currentPage == page) riwayat = !riwayat else goTo(page)
+        val again = pagerState.currentPage == page
+        when {
+            again && page == HostTab.Antrean.ordinal -> riwayat = !riwayat
+            again && page == HostTab.Beranda.ordinal && hasCheck -> showFiles = !showFiles
+            else -> goTo(page)
+        }
     }
     // status gulir daftar file dipegang di sini: halaman Beranda dilepas dari komposisi saat pager jauh darinya, jadi
     // kalau dipegang di dalamnya, daftar kembali ke atas tiap kembali dari tab lain
@@ -583,7 +601,7 @@ private fun HostScreen(
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
         vm.tabRequest?.let {
-            if (it.tab == HostTab.Antrean.ordinal) riwayat = false
+            if (it.tab == HostTab.Antrean.ordinal) showQueue()
             pagerState.scrollToPage(it.tab)
             vm.tabRequest = null
         }
@@ -609,7 +627,7 @@ private fun HostScreen(
         val started = running && !wasRunning
         wasRunning = running
         if (started) {
-            riwayat = false
+            showQueue()
             pagerState.scrollToPage(HostTab.Antrean.ordinal)
         }
     }
@@ -712,7 +730,7 @@ private fun HostScreen(
                             // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
                                 // tanpa teks: nama tab jadi contentDescription (TalkBack dan kontrak label tes)
-                                HostTabIcon(tab, riwayat)
+                                HostTabIcon(tab, riwayat, !ringkasan)
                             }
                         },
                     )
@@ -738,7 +756,7 @@ private fun HostScreen(
                         colors = navRailItemColors(),
                         icon = {
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
-                                HostTabIcon(tab, riwayat)
+                                HostTabIcon(tab, riwayat, !ringkasan)
                             }
                         },
                     )
@@ -768,16 +786,31 @@ private fun HostScreen(
                     onHistoryDismiss = { showHistory = false },
                     onDownload = onDownload,
                     onOpenAntrean = {
-                        riwayat = false
+                        showQueue()
                         goTo(HostTab.Antrean.ordinal)
                     },
                     modifier = Modifier.fillMaxSize(),
                     onRelogin = onRelogin,
+                    ringkasan = ringkasan,
+                    onSummaryAntrean = {
+                        riwayat = false
+                        antreanFilter = it
+                        goTo(HostTab.Antrean.ordinal)
+                    },
+                    onSummaryHistory = {
+                        riwayat = true
+                        historyFilter = it
+                        goTo(HostTab.Antrean.ordinal)
+                    },
                 )
                 HostTab.Antrean -> AntreanScreen(
                     vm = vm,
                     riwayat = riwayat,
                     onRiwayat = { riwayat = it },
+                    filter = antreanFilter,
+                    onFilter = { antreanFilter = it },
+                    historyFilter = historyFilter,
+                    onHistoryFilter = { historyFilter = it },
                     onRetry = onRetry,
                     onResumeZip = { flow.showResumeIntro() },
                     onResumeSession = { flow.resumeFromSession(it) },

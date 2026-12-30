@@ -11,7 +11,7 @@
     <string name="bell_fail">Gagal memuat, coba lagi nanti</string>
     <string name="bell_beta_tag">beta</string>
     <string name="back_again">Tekan kembali sekali lagi untuk keluar</string>
-    <string name="link_hint">Tempel link (TeraBox, Google Drive, atau Pixeldrain)</string>
+    <string name="link_hint">Tempel link, kita bungkus</string>
     <string name="btn_paste">Tempel</string>
     <string name="btn_check">Cek</string>
     <string name="link_clear">Hapus link</string>
@@ -156,6 +156,18 @@
     <string name="antrean_filter_unfinished">Belum selesai (%1$d)</string>
     <string name="antrean_filter_empty">Tidak ada unduhan di filter ini.</string>
     <string name="antrean_actions">Aksi</string>
+    <string name="home_sources">TeraBox · Google Drive · Pixeldrain · link file langsung</string>
+    <string name="home_card_running">Sedang diunduh</string>
+    <string name="home_card_unfinished">Belum selesai</string>
+    <string name="home_free_space">Ruang kosong</string>
+    <string name="home_connection">Koneksi</string>
+    <string name="home_schedule">Jadwal unduh</string>
+    <string name="home_net_none">Tidak ada</string>
+    <string name="home_net_wifi">Wi-Fi</string>
+    <string name="home_net_cellular">Data seluler</string>
+    <string name="home_net_other">Lainnya</string>
+    <string name="history_filter_all">Semua</string>
+    <string name="home_sub_files">Hasil cek</string>
     <string name="antrean_sub_history">Riwayat</string>
     <string name="antrean_history_empty">Belum ada riwayat unduhan.</string>
     <string name="antrean_day_today">Hari ini</string>

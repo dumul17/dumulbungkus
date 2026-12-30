@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -75,6 +76,9 @@ fun UnduhScreen(
     onHistoryDismiss: () -> Unit,
     onDownload: () -> Unit,
     onOpenAntrean: () -> Unit,
+    ringkasan: Boolean,
+    onSummaryAntrean: (Int) -> Unit,
+    onSummaryHistory: (Int) -> Unit,
     modifier: Modifier = Modifier,
     onRelogin: () -> Unit = {},
 ) {
@@ -132,10 +136,10 @@ fun UnduhScreen(
 
     // Kembali saat ada file tercentang (mis. semua otomatis tercentang setelah Cek) = batal pilih semua, bukan keluar app.
     // Didaftarkan SEBELUM handler naik-folder di bawah, jadi di dalam sub-folder Kembali tetap naik dulu
-    BackHandler(enabled = tree.selectedCount > 0) { vm.clearSelection() }
+    BackHandler(enabled = !ringkasan && tree.selectedCount > 0) { vm.clearSelection() }
 
     // v0.35.9: Kembali di dalam sub-folder = naik satu tingkat (didaftarkan di sini, jadi menang atas Kembali tab induk)
-    BackHandler(enabled = tree.path.isNotEmpty() && !tree.searching) { vm.goUp() }
+    BackHandler(enabled = !ringkasan && tree.path.isNotEmpty() && !tree.searching) { vm.goUp() }
 
     val offer = vm.clipOffer?.takeIf { it != vm.linkText.trim() && !chk.loading }
     // needsWeb: galat ditahan, halaman web sedang/akan dibuka; baru tampil kalau halaman web ditutup tanpa hasil
@@ -159,9 +163,10 @@ fun UnduhScreen(
         if (!grid) emptyList() else ((if (showUp) listOf<TreeRow?>(null) else emptyList<TreeRow?>()) + tree.rows).chunked(gridCols)
     }
 
+    val summaryState = rememberLazyListState() // gulir ringkasan terpisah dari daftar file
     Column(modifier = modifier) {
         LazyColumn(
-            state = listState,
+            state = if (ringkasan) summaryState else listState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp),
         ) {
@@ -246,68 +251,81 @@ fun UnduhScreen(
                 }
             }
 
-            if (error != null) {
-                headerItem {
-                    ErrorCard(
-                        message = error,
-                        detail = chk.detail,
-                        onRelogin = if (chk.relogin) {
-                            { vm.reloginFor = null; onRelogin() }
-                        } else {
-                            null
-                        },
-                    )
-                }
-            }
-
-            // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir
-            if (chk.info != null) {
-                stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty(), scan = scan, warnings = chk.info?.warnings.orEmpty()) }
-            }
-
-            // daftar isi folder yang sedang dibuka: folder di atas, lalu file; ketuk folder = masuk, ".." = naik
-            if (grid) {
-                items(gridChunks, key = { it.first()?.id ?: ".." }, contentType = { 2 }) { chunk ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        for (cell in chunk) {
-                            Box(modifier = Modifier.weight(1f)) {
-                                if (cell == null) {
-                                    HomeUpCell(onClick = { vm.goUp() })
-                                } else {
-                                    TreeCellItem(
-                                        row = cell,
-                                        onClick = onRowClick,
-                                        onCheck = onRowCheck,
-                                        state = if (cell.isFolder) null else fileStates?.get(cell.key),
-                                        incognito = chk.incognito,
-                                    )
-                                }
-                            }
-                        }
-                        repeat(gridCols - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+            if (ringkasan) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = stringResource(R.string.home_sources),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Ringkasan(sessionsRev = vm.sessionsRev, onAntrean = onSummaryAntrean, onRiwayat = onSummaryHistory)
                     }
                 }
             } else {
-                if (showUp) item(key = "..") { HomeUpRow(onClick = { vm.goUp() }) }
-                items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
-                    TreeRowItem(
-                        row = row,
-                        onClick = onRowClick,
-                        onCheck = onRowCheck,
-                        onPlay = onRowPlay,
-                        state = if (row.isFolder) null else fileStates?.get(row.key),
-                        incognito = chk.incognito,
-                    )
+                if (error != null) {
+                    headerItem {
+                        ErrorCard(
+                            message = error,
+                            detail = chk.detail,
+                            onRelogin = if (chk.relogin) {
+                                { vm.reloginFor = null; onRelogin() }
+                            } else {
+                                null
+                            },
+                        )
+                    }
+                }
+
+                // ringkasan terpilih, Pilih semua, chip jenis, dan kolom cari menempel di atas saat daftar digulir
+                if (chk.info != null) {
+                    stickyHeader(key = "toolbar") { ResultHeader(vm = vm, tree = tree, title = chk.info?.title.orEmpty(), scan = scan, warnings = chk.info?.warnings.orEmpty()) }
+                }
+
+                // daftar isi folder yang sedang dibuka: folder di atas, lalu file; ketuk folder = masuk, ".." = naik
+                if (grid) {
+                    items(gridChunks, key = { it.first()?.id ?: ".." }, contentType = { 2 }) { chunk ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (cell in chunk) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (cell == null) {
+                                        HomeUpCell(onClick = { vm.goUp() })
+                                    } else {
+                                        TreeCellItem(
+                                            row = cell,
+                                            onClick = onRowClick,
+                                            onCheck = onRowCheck,
+                                            state = if (cell.isFolder) null else fileStates?.get(cell.key),
+                                            incognito = chk.incognito,
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(gridCols - chunk.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        }
+                    }
+                } else {
+                    if (showUp) item(key = "..") { HomeUpRow(onClick = { vm.goUp() }) }
+                    items(tree.rows, key = { it.id }, contentType = { if (it.isFolder) 0 else 1 }) { row ->
+                        TreeRowItem(
+                            row = row,
+                            onClick = onRowClick,
+                            onCheck = onRowCheck,
+                            onPlay = onRowPlay,
+                            state = if (row.isFolder) null else fileStates?.get(row.key),
+                            incognito = chk.incognito,
+                        )
+                    }
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }
         }
         // v0.35.62: Opsi dan Download tampil sejak sebelum Cek link supaya Opsi gampang diutak-atik; Download abu-abu
         // (nonaktif) sampai ada file terpilih
-        DownloadBar(
+        if (!ringkasan) DownloadBar(
             count = tree.selectedCount,
             bytes = tree.selectedBytes,
             hasUnknown = tree.selectedUnknown > 0,

@@ -1,0 +1,1 @@
+Home shows a download summary when no link is checked; its cards open Queue or History.

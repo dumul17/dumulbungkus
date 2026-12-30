@@ -11,7 +11,7 @@
     <string name="bell_fail">Couldn\'t load, try again later</string>
     <string name="bell_beta_tag">beta</string>
     <string name="back_again">Press back again to exit</string>
-    <string name="link_hint">Paste a link (TeraBox, Google Drive, or Pixeldrain)</string>
+    <string name="link_hint">Paste a link, we wrap it</string>
     <string name="btn_paste">Paste</string>
     <string name="btn_check">Check</string>
     <string name="link_clear">Clear link</string>
@@ -156,6 +156,18 @@
     <string name="antrean_filter_unfinished">Unfinished (%1$d)</string>
     <string name="antrean_filter_empty">No downloads in this filter.</string>
     <string name="antrean_actions">Actions</string>
+    <string name="home_sources">TeraBox · Google Drive · Pixeldrain · direct file links</string>
+    <string name="home_card_running">Downloading</string>
+    <string name="home_card_unfinished">Unfinished</string>
+    <string name="home_free_space">Free space</string>
+    <string name="home_connection">Connection</string>
+    <string name="home_schedule">Download schedule</string>
+    <string name="home_net_none">None</string>
+    <string name="home_net_wifi">Wi-Fi</string>
+    <string name="home_net_cellular">Mobile data</string>
+    <string name="home_net_other">Other</string>
+    <string name="history_filter_all">All</string>
+    <string name="home_sub_files">Check results</string>
     <string name="antrean_sub_history">History</string>
     <string name="antrean_history_empty">No download history yet.</string>
     <string name="antrean_day_today">Today</string>

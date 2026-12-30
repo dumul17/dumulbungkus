@@ -1,0 +1,1 @@
+Beranda menampilkan ringkasan unduhan saat belum cek link; kartunya membuka Antrean atau Riwayat.
