@@ -372,7 +372,7 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_clear_data_ok">Oke</string>
     <string name="br_dlsettings_title">Setelan unduhan browser</string>
     <string name="br_dlsettings_label">File diunduh bersamaan: %1$d</string>
-    <string name="br_dlsettings_note">Berapa file link langsung (mp4, zip, HLS/.m3u8) yang jalan sekaligus. Berlaku juga untuk Lanjutkan, coba ulang, dan Cek link: jalurnya dipilih saat file masuk antrean. Google Drive dan TeraBox tidak ikut; keduanya tetap satu file per sumber.\n\nKoneksi per file diatur terpisah di Lainnya &gt; Mode unduh. Sekarang: %1$s. Total koneksi = %2$d file x %3$d koneksi = %4$d. Angka besar bisa membuat server menolak (error 403 atau 429) atau menurunkan kecepatan.\n\nBerlaku mulai file berikutnya.</string>
+    <string name="br_dlsettings_note">Berapa file link langsung (mp4, zip, HLS/.m3u8) yang jalan sekaligus. Berlaku untuk unduhan baru dan Cek link; Lanjutkan dan coba ulang boleh memakai jalur bebas mana pun supaya tidak ikut antre. Google Drive dan TeraBox tidak ikut; keduanya tetap satu file per sumber.\n\nKoneksi per file diatur terpisah di Lainnya &gt; Mode unduh. Sekarang: %1$s. Total koneksi = %2$d file x %3$d koneksi = %4$d. Angka besar bisa membuat server menolak (error 403 atau 429) atau menurunkan kecepatan.\n\nBerlaku mulai file berikutnya.</string>
     <string name="br_dlsettings_note_parallel">paralel, %1$d koneksi per file</string>
     <string name="br_dlsettings_note_single">satu koneksi per file</string>
     <string name="br_menu_translate">Terjemahkan</string>

@@ -32,7 +32,7 @@ class RetryOriginTest {
     fun cobaUlangFolderMembawaKonteksAsal() {
         val start = src("StartFlow.kt")
         assertTrue("originLink(plan.link" in start)
-        assertTrue("ctx = ResumeCtx(link, info, title, plan.incognito)" in start)
+        assertTrue("ctx = ResumeCtx(link, info, title, plan.incognito, lanjutan = true)" in start)
         // service mengisi asal rencana dari pesanan yang barusan jalan
         assertTrue("link = p.link, title = p.label" in src("DownloadService.kt"))
     }
@@ -152,7 +152,7 @@ class RetryOriginTest {
         assertTrue("link = ctx?.link.orEmpty(), title = ctx?.title.orEmpty(), incognito = ctx?.incognito == true" in resumeFolder)
         // M4: dialog pilihan Lanjutkan membekukan centangan saat dialog dibuat, gabungan dari info beku itu
         val resumeFlow = src("ResumeFlow.kt")
-        assertTrue("ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito)" in resumeFlow)
+        assertTrue("ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito, lanjutan = true)" in resumeFlow)
         assertTrue("DownloadHub.unionInfo(it.info, d.session.paths)" in resumeFlow)
         assertTrue("!checkState.incognito && Sessions.sameLink(session.link, checkState.currentLink)" in resumeFlow)
         // M4: tombol Download membekukan identitas; AutoZip mengutamakan bekunya atas Cek sekarang

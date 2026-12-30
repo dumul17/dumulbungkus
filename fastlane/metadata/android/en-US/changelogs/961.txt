@@ -1,0 +1,1 @@
+Resuming direct-link downloads now uses any free lane; new downloads still follow the simultaneous-files slider.

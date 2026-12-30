@@ -16,6 +16,8 @@ class ResumeCtx(
     val title: String,
     /** v0.36.655: identitas beku satu unduhan; true = asal Grab penyamaran, tidak dicatat permanen. */
     val incognito: Boolean = false,
+    /** v0.36.750: true hanya dari titik Lanjutkan/coba ulang eksplisit; unduhan baru juga memakai ResumeCtx. */
+    val lanjutan: Boolean = false,
 )
 
 /**
@@ -64,6 +66,6 @@ object ResumeJob {
         val keep = wanted.toHashSet()
         val files = info.files.filter { it.path in keep }
         val sel = info.copy(files = files, all = info.all ?: info.files)
-        return Selection(ResumeCtx(session.link, sel, info.title), hit, wanted.size)
+        return Selection(ResumeCtx(session.link, sel, info.title, lanjutan = true), hit, wanted.size)
     }
 }

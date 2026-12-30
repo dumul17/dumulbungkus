@@ -343,6 +343,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      */
     var resumeCtx: ResumeCtx? = null
 
+    /** v0.36.750: Pilih ulang tetap Lanjutkan; tandai konteks beku supaya boleh ambil jalur bebas. */
+    fun tandaiLanjutan() {
+        resumeCtx = resumeCtx?.let { ResumeCtx(it.link, it.info, it.title, it.incognito, lanjutan = true) }
+    }
+
     /** v0.36.655 (M4): bekukan identitas unduhan segar (link+centangan+penyamaran) saat tombol Download ditekan. */
     fun freezeDownloadIdentity(selected: ShareInfo, title: String) {
         resumeCtx = ResumeCtx(currentLink, selected, title, checkIncognito)

@@ -98,7 +98,7 @@ internal class SubmitFlow(
         var pendInfo = info
         var pendItems = items
         if (DirectLanes.allDirect(info.files)) {
-            val lane = DirectLanePick.pick(this.ctx)
+            val lane = DirectLanePick.pick(this.ctx, lanjutan = ctx?.lanjutan == true || retry != null)
             pendInfo = info.copy(files = info.files.map { it.copy(source = lane) })
             pendItems = items?.map { FailedFile(it.name, it.file.copy(source = lane), it.reason) }
         }

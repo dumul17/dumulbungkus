@@ -372,7 +372,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_clear_data_ok">OK</string>
     <string name="br_dlsettings_title">Browser download settings</string>
     <string name="br_dlsettings_label">Files downloaded at once: %1$d</string>
-    <string name="br_dlsettings_note">How many direct-link files (mp4, zip, HLS/.m3u8) run at once. This also applies to Resume, retry, and Check link: the lane is chosen when the file enters the queue. Google Drive and TeraBox are not included; each stays at one file per source.\n\nConnections per file are set separately in More &gt; Download mode. Currently: %1$s. Total connections = %2$d files x %3$d connections = %4$d. Large numbers can make the server refuse (error 403 or 429) or slow things down.\n\nApplies from the next file on.</string>
+    <string name="br_dlsettings_note">How many direct-link files (mp4, zip, HLS/.m3u8) run at once. This applies to new downloads and Check link; Resume and retries may use any free lane so they do not queue behind it. Google Drive and TeraBox are not included; each stays at one file per source.\n\nConnections per file are set separately in More &gt; Download mode. Currently: %1$s. Total connections = %2$d files x %3$d connections = %4$d. Large numbers can make the server refuse (error 403 or 429) or slow things down.\n\nApplies from the next file on.</string>
     <string name="br_dlsettings_note_parallel">parallel, %1$d connections per file</string>
     <string name="br_dlsettings_note_single">one connection per file</string>
     <string name="br_menu_translate">Translate</string>

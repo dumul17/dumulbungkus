@@ -124,7 +124,7 @@ internal class ResumeFlow(
         val both = if (Sessions.sameLink(session.link, checkState.currentLink)) checkState.unionCount(session.paths) else null
         // v0.36.655: bekukan centangan sekarang; Grab/Cek lain selagi dialog menggantung tidak mengganti identitasnya
         val frozen = checkState.selectedInfo()?.let {
-            ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito)
+            ResumeCtx(checkState.currentLink, it, it.title, checkState.incognito, lanjutan = true)
         }
         dialogs.offer(PendingDialog.ResumeChoice(old, session, checkState.selectedCount, both, frozen)) // v0.36.661
     }
@@ -144,7 +144,7 @@ internal class ResumeFlow(
                 // v0.36.655: gabungan dari info beku dialog, bukan pohon Cek yang mungkin sudah link lain
                 val frozen = d.ctx
                 val union = frozen?.let {
-                    ResumeCtx(it.link, DownloadHub.unionInfo(it.info, d.session.paths), it.title, it.incognito)
+                    ResumeCtx(it.link, DownloadHub.unionInfo(it.info, d.session.paths), it.title, it.incognito, lanjutan = true)
                 }
                 folderResume.continueResume(d.old, d.session.keepFolders, union)
             }

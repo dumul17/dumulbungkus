@@ -94,7 +94,7 @@ internal class StartFlow(
         // bukan dibaca ulang dari Cek Beranda sesudah pemilih/dialog. Tanpa ctx beku, rencana coba ulang adalah
         // identitasnya sendiri; unduhan segar tanpa ctx (jalur lama) membekukan Cek saat ini satu kesatuan.
         var frozen = ctx ?: retry?.let {
-            ResumeCtx(it.link, ShareInfo(it.title, it.failed.map { f -> f.file }), it.title, it.incognito)
+            ResumeCtx(it.link, ShareInfo(it.title, it.failed.map { f -> f.file }), it.title, it.incognito, lanjutan = true)
         }
         if (mine == null) {
             retryState.redoName = null
@@ -211,7 +211,7 @@ internal class StartFlow(
             val title = plan.title.ifBlank { session?.title.orEmpty() }
             val info = ShareInfo(title = title, files = plan.failed.map { it.file })
             // retry=plan supaya tanda penyamaran ikut lewat dialog MP4/bentrok/Wi-Fi sampai SubmitFlow
-            gate.begin(plan.source, info, retry = plan, toFolder = true, items = plan.failed, ctx = ResumeCtx(link, info, title, plan.incognito), incognito = plan.incognito)
+            gate.begin(plan.source, info, retry = plan, toFolder = true, items = plan.failed, ctx = ResumeCtx(link, info, title, plan.incognito, lanjutan = true), incognito = plan.incognito)
         }
     }
 

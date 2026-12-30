@@ -248,7 +248,10 @@ class ComposeHostActivity : ComponentActivity() {
         // "Pilih ulang": link masih sama = lanjut ke folder catatan, apa pun toggle "Simpan ke folder" (v0.35.42)
         val re = vm.reselect
         vm.reselect = null
-        if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) vm.resumeFolder = re.old
+        if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) {
+            vm.resumeFolder = re.old
+            vm.tandaiLanjutan()
+        }
         vm.pendingName = ZipNames.fileName(info)
         if (flow.needsNotificationPermission()) {
             askNotification.launch(Manifest.permission.POST_NOTIFICATIONS)
