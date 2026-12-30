@@ -26,6 +26,7 @@ class ThemeContrastTest {
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Terang))
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.HijauDaun))
         assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.HijauDaunTerang))
+        assertEquals(emptyList<String>(), ThemeContrast.peringatan(ThemePalette.Og447))
     }
 
     @Test fun teksTerangDiLatarTerangDiperingatkan() {

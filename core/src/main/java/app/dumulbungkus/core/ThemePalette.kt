@@ -169,6 +169,32 @@ data class ThemePalette(
             ok = 0xFF1E6B2E, warn = 0xFF8A5A00, fail = 0xFFB3261E,
         )
 
+        /**
+         * v0.36.751: stok tema "OG 447" — gelap ala GitHub yang jadi bawaan sampai sebelum hijau daun:
+         * latar biru-hitam #0D1117 pekat, permukaan #151B23, aksen hijau #3FB950, tombol #238636.
+         * Token yang dulu tidak ada (tertiary, kaca, gradien merek) dipetakan dari warna OG terdekat.
+         */
+        val Og447 = ThemePalette(
+            backgroundTop = 0xFF0D1117, background = 0xFF0D1117, backgroundBottom = 0xFF0D1117,
+            surface = 0xFF151B23, surfaceVariant = 0xFF212830, surfaceHigh = 0xFF262D37,
+            surfaceHighest = 0xFF2D3541, surfaceLowest = 0xFF010409,
+            primary = 0xFF3FB950, onPrimary = 0xFF04260F,
+            primaryContainer = 0xFF238636, onPrimaryContainer = 0xFFFFFFFF,
+            secondary = 0xFF56D364, onSecondary = 0xFF04260F,
+            secondaryContainer = 0xFF1B4721, onSecondaryContainer = 0xFFAFF5B4,
+            tertiary = 0xFFE3B341, onTertiary = 0xFF2B1D00,
+            tertiaryContainer = 0xFF4D3800, onTertiaryContainer = 0xFFFFE1A8,
+            error = 0xFFF85149, onError = 0xFF3A0010,
+            errorContainer = 0xFF5C1A26, onErrorContainer = 0xFFFFD9DE,
+            onBackground = 0xFFE6EDF3, onSurface = 0xFFE6EDF3, onSurfaceVariant = 0xFF9198A1,
+            outline = 0xFF6E7681, outlineVariant = 0xFF3D444D,
+            accentA = 0xFF3FB950, accentB = 0xFF238636,
+            brandSoft = 0xFF56D364, brandEnd = 0xFF3FB950,
+            glassBase = 0xFF151B23, glassSheen = 0x00000000,
+            toastTop = 0xFF151B23, toastBottom = 0xFF0D1117, barBase = 0xFF151B23,
+            ok = 0xFF3FB950, warn = 0xFFE3B341, fail = 0xFFF85149,
+        )
+
         /** Bangun dari peta nama -> ARGB; kunci yang tidak ada jatuh ke [Bawaan] per kunci, kunci tak dikenal diabaikan. */
         fun fromMap(m: Map<String, Long>): ThemePalette {
             val d = Bawaan

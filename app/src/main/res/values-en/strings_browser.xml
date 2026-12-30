@@ -544,6 +544,7 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_tema_name_light">Bungkus Light</string>
     <string name="br_tema_name_leaf">Leaf Green</string>
     <string name="br_tema_name_leaf_light">Leaf Green Light</string>
+    <string name="br_tema_name_og">OG 447</string>
     <string name="br_tema_name_dark">Bungkus Dark</string>
     <string name="br_tema_write_fail">could not write the file</string>
     <string name="br_backup_empty_password">empty password</string>

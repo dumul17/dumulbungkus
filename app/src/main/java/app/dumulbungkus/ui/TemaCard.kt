@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -54,7 +55,10 @@ import kotlinx.coroutines.withContext
  * SELURUH impor dengan menyebut kuncinya ([ThemeJson.parse]); kontras yang buruk hanya diperingatkan di pratinjau, tidak memblokir.
  * Diterapkan tanpa restart: [TemaAktif] adalah state Compose.
  */
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@OptIn(
+    androidx.compose.material3.ExperimentalMaterial3Api::class,
+    androidx.compose.foundation.layout.ExperimentalLayoutApi::class,
+)
 @Composable
 internal fun TemaCard() {
     val ctx = LocalContext.current
@@ -172,6 +176,7 @@ internal fun TemaCard() {
     val stok = listOf(
         Triple("Hijau Daun", R.string.br_tema_name_leaf, ThemePalette.HijauDaun),
         Triple("Hijau Daun Terang", R.string.br_tema_name_leaf_light, ThemePalette.HijauDaunTerang),
+        Triple("OG 447", R.string.br_tema_name_og, ThemePalette.Og447),
     )
     val stokAktifEntri = stok.firstOrNull { (nama, _, palet) -> !TemaAktif.bawaan && TemaAktif.nama == nama && TemaAktif.palet == palet }
     val stokAktif = stokAktifEntri?.first
@@ -220,7 +225,7 @@ internal fun TemaCard() {
             LainnyaPanah(rincianStok)
         }
         LainnyaRincian(rincianStok) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for ((nama, labelRes, palet) in stok) {
                     val label = stringResource(labelRes)
                     FilterChip(
