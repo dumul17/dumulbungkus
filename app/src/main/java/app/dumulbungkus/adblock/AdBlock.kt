@@ -142,6 +142,7 @@ object AdBlock {
         override fun bundledHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, BundledHosts.hosts)
         override fun extraHosts(): Set<String> = BlockPolicy.listOrEmpty(listTest, ExtraLists.hosts)
         override fun scoreAktif(): Boolean = listTest
+        override fun aturanTanganAktif(): Boolean = !listTest
     }
 
     /**
@@ -254,6 +255,7 @@ object AdBlock {
         override fun scriptlets(): List<String> = AdRules.allScriptlets()
         override val youtubeAds: Boolean get() = this@AdBlock.youtubeAds
         override val scoreAktif: Boolean get() = listTest
+        override val aturanTangan: Boolean get() = !listTest
     }
 
     /** Pasang atau segarkan pemburu di semua frame [w]; aturannya ada di [AdFrames.install] (dipindah v0.36.300). */

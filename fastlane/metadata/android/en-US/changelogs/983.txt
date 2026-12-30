@@ -1,0 +1,1 @@
+Adblock: host-list test mode is clean of hand-written network rules, adaptive works from zero. Own rules and NEVER stay active.

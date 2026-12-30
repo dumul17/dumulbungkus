@@ -23,6 +23,7 @@ class BlockPolicyTest {
         val bundled: Set<String> = emptySet(),
         val extra: Set<String> = emptySet(),
         val skor: Boolean = true,
+        val tangan: Boolean = true,
     ) : BlockPolicy.Env {
         val calls = ArrayList<String>()
         override fun hostOf(url: String): String {
@@ -37,6 +38,7 @@ class BlockPolicyTest {
         override fun bundledHosts(): Set<String> = bundled
         override fun extraHosts(): Set<String> { calls.add("extra"); return extra }
         override fun scoreAktif(): Boolean = skor
+        override fun aturanTanganAktif(): Boolean = tangan
     }
 
     private fun block(
@@ -165,6 +167,7 @@ class BlockPolicyTest {
 
     @Test fun berkasIklanMilikSitusSendiriHanyaUntukSumberDayaHalaman() {
         assertTrue(block("https://news.example.com/pagead.js", sub = true))
+        assertFalse("mode tes tanpa aturan tangan", block("https://news.example.com/pagead.js", sub = true, env = Env(tangan = false)))
         assertFalse(block("https://news.example.com/pagead.js", sub = false)) // navigasi/popup tidak ditahan
         assertFalse(block("https://news.example.com/pagead.js", sub = true, env = Env(allowed = setOf("news.example.com"))))
         assertTrue(block("https://news.example.com/pagead.js", page = "", sub = true))

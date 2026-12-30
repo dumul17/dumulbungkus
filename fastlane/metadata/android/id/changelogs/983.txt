@@ -1,0 +1,1 @@
+Adblock: mode tes daftar host bersih dari aturan tangan network, adaptif kerja dari nol. Aturan sendiri dan NEVER tetap aktif.

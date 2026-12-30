@@ -16,6 +16,7 @@ class AdFramesRulesTest {
     @Test fun ambangSkorIkutMode() {
         assertTrue(AdFrames.rulesJson(false).contains("\"block\":101"))
         assertTrue(AdFrames.rulesJson(true).contains("\"block\":70"))
+        assertTrue(AdFrames.rulesJson(true, false).contains("\"lab\":[]"))
     }
 
     @Test fun jsonListMeloloskanKutipDanGarisMiring() {

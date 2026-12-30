@@ -33,6 +33,7 @@ class SwKonteksTest {
         override fun bundledHosts(): Set<String> = bundled
         override fun extraHosts(): Set<String> = emptySet()
         override fun scoreAktif(): Boolean = true
+        override fun aturanTanganAktif(): Boolean = true
     }
 
     private class EmptyEnv(val allowed: Set<String> = emptySet()) : BlockedResponses.Env {

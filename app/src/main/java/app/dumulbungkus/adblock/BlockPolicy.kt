@@ -35,6 +35,9 @@ internal object BlockPolicy {
 
         /** v0.36.771: skor adaptif hanya memblokir di mode tes; mode standar skor cuma indikator. */
         fun scoreAktif(): Boolean
+
+        /** v0.36.772: aturan tangan network hanya di mode standar; mode tes adaptif dari nol. */
+        fun aturanTanganAktif(): Boolean
     }
 
     /**
@@ -200,22 +203,22 @@ internal object BlockPolicy {
         val low = LowPath.of(url)
         // v0.36.81: berkas iklan baku milik situs sendiri (tidak lewat pemeriksaan "satu situs" di bawah)
         // hanya sumber daya halaman ([sub]): tautan yang diketuk user (navigasi/popup) ke path semacam ini tidak ditahan
-        if (sub && ownAdPath(low) && (pageHost.isEmpty() || !env.isAllowed(pageHost))) return true
+        if (env.aturanTanganAktif() && sub && ownAdPath(low) && (pageHost.isEmpty() || !env.isAllowed(pageHost))) return true
         val h = host ?: env.hostOf(url)
         // v0.36.59: pola path jaringan iklan yang berganti-ganti domain (hanya pihak ketiga); berlaku juga untuk media
-        if (pathHit(low) || env.rulesPathHit(low.text, low.end)) {
+        if ((env.aturanTanganAktif() && pathHit(low)) || env.rulesPathHit(low.text, low.end)) {
             if (h.isNotEmpty() && (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))) return true
         }
         // v0.36.84: SDK iklan video IMA (mode ketat, hanya pihak ketiga)
-        if (strictVideo && (h == "imasdk.googleapis.com" || h.endsWith(".imasdk.googleapis.com")) &&
+        if (env.aturanTanganAktif() && strictVideo && (h == "imasdk.googleapis.com" || h.endsWith(".imasdk.googleapis.com")) &&
             (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))
         ) return true
         // v0.36.83: pelacak per path di host campuran, dan subdomain bernama ads./track./pixel./...; hanya pihak ketiga
-        if (h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h, env))) &&
+        if (env.aturanTanganAktif() && h.isNotEmpty() && (hostPathHit(url, h) || (sub && !media && trackLabel(h, env))) &&
             (pageHost.isEmpty() || (!Site.same(h, pageHost) && !env.isAllowed(pageHost)))
         ) return true
         // v0.36.510: pasangan query server iklan; hanya sumber daya halaman non-media pihak ketiga, halaman harus diketahui
-        if (sub && !media && h.isNotEmpty() && pageHost.isNotEmpty() && queryPairHit(url) &&
+        if (env.aturanTanganAktif() && sub && !media && h.isNotEmpty() && pageHost.isNotEmpty() && queryPairHit(url) &&
             !Site.same(h, pageHost) && !env.isAllowed(pageHost) && !env.isNever(h)
         ) return true
         // v0.36.60: aturan dari repo ([AdRules]) dan dari pengguna ("Tandai iklan"): berlaku juga untuk media, karena disaring tangan
@@ -224,7 +227,7 @@ internal object BlockPolicy {
         // v0.36.429 (adblock adaptif, patch 3): host di luar semua daftar jatuh ke vonis skor, sama dengan cermin NETFAIL_JS. Hanya sumber daya halaman
         // ([sub]) dan bukan media: tautan yang diketuk (navigasi/popup) dan temuan pengintai tidak ikut. Daftar host tetap menang lebih dulu.
         // v0.36.430 (adblock adaptif, patch 6): domain telemetri/RUM/replay, hanya kalau saklarnya nyala; sebelum vonis skor karena lebih pasti
-        if (rum && sub && !media && rumBlocks(h, pageHost, env)) return true
+        if (env.aturanTanganAktif() && rum && sub && !media && rumBlocks(h, pageHost, env)) return true
         if (!hostListed(h, media, env)) return sub && !media && env.scoreAktif() && scoreBlocks(url, h, pageHost, method, env)
         if (pageHost.isNotEmpty()) {
             if (Site.same(h, pageHost)) return false // situsnya sendiri

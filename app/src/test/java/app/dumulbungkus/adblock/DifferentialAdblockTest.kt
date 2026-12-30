@@ -72,6 +72,7 @@ class DifferentialAdblockTest {
         override fun ruleHosts(): Set<String> = k.rules
         override fun bundledHosts(): Set<String> = k.bundled
         override fun scoreAktif(): Boolean = true
+        override fun aturanTanganAktif(): Boolean = true
 
         // extraBesar: daftar unduhan >6000 host (yang dibuang dari JS, AdFrames.NETFAIL_EXTRA_MAX)
         override fun extraHosts(): Set<String> =

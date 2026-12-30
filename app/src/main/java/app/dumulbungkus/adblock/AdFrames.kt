@@ -50,6 +50,8 @@ internal object AdFrames {
         val youtubeAds: Boolean get() = false
         /** v0.36.771: cermin skor JS hanya memblokir di mode tes. */
         val scoreAktif: Boolean get() = false
+        /** v0.36.772: aturan tangan JS hanya di mode standar. */
+        val aturanTangan: Boolean get() = true
     }
 
     private const val NETFAIL_EXTRA_MAX = 6000
@@ -84,22 +86,23 @@ internal object AdFrames {
      * untuk label dan skor), kata+bobot skor ([AdScore]), berkas iklan situs sendiri ([BlockPolicy.OWN_AD_TAIL]/[BlockPolicy.OWN_AD_PART]),
      * platform multi-tenant dan akhiran dua tingkat untuk aproksimasi `Site`. Urutan daftar diurut supaya JSON stabil.
      */
-    internal fun rulesJson(scoreAktif: Boolean = true): String {
+    internal fun rulesJson(scoreAktif: Boolean = true, tangan: Boolean = true): String {
         val w = listOf(AdScore.W_FIRST, AdScore.W_INNER, AdScore.W_DOMAIN, AdScore.W_PATH_STRONG, AdScore.W_PATH, AdScore.CAP_PATH, AdScore.W_QUERY, AdScore.CAP_QUERY, AdScore.W_POST, AdScore.MEDIA_DROP)
         val sc = "{\"host\":" + jsonList(AdScore.HOST_LIST.sorted()) + ",\"ps\":" + jsonList(AdScore.PATH_STRONG_LIST.sorted()) +
             ",\"p\":" + jsonList(AdScore.PATH_LIST.sorted()) + ",\"q\":" + jsonList(AdScore.QUERY_LIST.sorted()) +
             ",\"m\":" + jsonList(AdScore.MEDIA_LIST.sorted()) + ",\"w\":" + w.joinToString(",", "[", "]") + ",\"block\":" + (if (scoreAktif) AdScore.BLOCK else 101) + "}"
-        return "{\"lab\":" + jsonList(BlockPolicy.TRACK_LABELS.sorted()) +
+        return "{\"lab\":" + jsonList(if (tangan) BlockPolicy.TRACK_LABELS.sorted() else emptyList()) +
             ",\"nev\":[" + jsonList(ListParser.NEVER.sorted()) + "," + jsonList(ListParser.NEVER_EXACT.sorted()) + "]" +
             ",\"sc\":" + sc +
-            ",\"rum\":" + jsonList(BlockPolicy.RUM_HOSTS.sorted()) +
-            ",\"own\":[" + jsonList(BlockPolicy.OWN_AD_TAIL.sorted()) + "," + jsonList(BlockPolicy.OWN_AD_PART.sorted()) + "]" +
-            ",\"qp\":" + BlockPolicy.QUERY_PAIRS.joinToString(",", "[", "]") { jsonList(listOf(it.first, it.second)) } +
+            ",\"rum\":" + jsonList(if (tangan) BlockPolicy.RUM_HOSTS.sorted() else emptyList()) +
+            ",\"own\":[" + jsonList(if (tangan) BlockPolicy.OWN_AD_TAIL.sorted() else emptyList()) + "," + jsonList(if (tangan) BlockPolicy.OWN_AD_PART.sorted() else emptyList()) + "]" +
+            ",\"qp\":" + (if (tangan) BlockPolicy.QUERY_PAIRS else emptyList()).joinToString(",", "[", "]") { jsonList(listOf(it.first, it.second)) } +
             ",\"plat\":" + jsonList(BlockPolicy.platforms().sorted()) + ",\"sld\":" + jsonList(NF_SLD) + ",\"sldId\":" + jsonList(NF_SLD_ID) + "}"
     }
 
-    private val nfRulesJson: String by lazy { rulesJson(true) }
-    private val nfRulesJsonStandar: String by lazy { rulesJson(false) }
+    private val nfRulesJson: String by lazy { rulesJson(true, true) }
+    private val nfRulesJsonStandar: String by lazy { rulesJson(false, true) }
+    private val nfRulesJsonTes: String by lazy { rulesJson(true, false) }
 
     /**
      * v0.36.408 (adblock adaptif 2c): aturan PATH dari repo dan pengguna ([AdRules.allPaths]) untuk penggagal transport. Berubah tiap aturan
@@ -117,11 +120,12 @@ internal object AdFrames {
         hostsJson: String, hostPathJson: String, tailsJson: String, rulePathsJson: String,
         scriptletsJson: String = "[]", // v0.36.447: tanpa situs bertanda = nol aturan (dulu WOD di semua situs)
         scoreAktif: Boolean = true,
+        tangan: Boolean = true,
     ): String =
         NETFAIL_JS.replace("__HOSTS__", hostsJson)
-            .replace("__HP__", hostPathJson)
-            .replace("__TAILS__", tailsJson)
-            .replace("__RULES__", if (scoreAktif) nfRulesJson else nfRulesJsonStandar)
+            .replace("__HP__", if (tangan) hostPathJson else "[]")
+            .replace("__TAILS__", if (tangan) tailsJson else "[[],[]]")
+            .replace("__RULES__", if (!tangan) nfRulesJsonTes else if (scoreAktif) nfRulesJson else nfRulesJsonStandar)
             .replace("__RPATHS__", rulePathsJson) +
             // v0.36.442: mesin scriptlet ([Scriptlets]) ditempel SESUDAH semua penggantian di atas (dan memakai `__dumulChal` dari awal NETFAIL_JS), jadi
             // teks pengguna di path aturan tidak bisa menyentuh penandanya dan daftar entri skrip frame tidak bertambah
@@ -136,6 +140,7 @@ internal object AdFrames {
     private var nfSlets: List<String>? = null
     private var nfYoutube: Boolean? = null
     private var nfScore: Boolean? = null
+    private var nfTangan: Boolean? = null
     private var nfJs = ""
 
     /**
@@ -155,10 +160,11 @@ internal object AdFrames {
         val us = env.scriptlets() // v0.36.454: scriptlet pengguna; juga hanya dibaca mesin scriptlet
         val yt = env.youtubeAds // v0.36.502: saklar opt-in iklan YouTube; juga hanya dibaca mesin scriptlet
         val sc = env.scoreAktif
-        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod || us !== nfSlets || yt !== nfYoutube || sc !== nfScore) {
+        val tg = env.aturanTangan
+        if (h !== nfHosts || ex !== nfExtra || ru !== nfRules || rp !== nfRulePaths || wd !== nfWod || us !== nfSlets || yt !== nfYoutube || sc !== nfScore || tg !== nfTangan) {
             val arr = JSONArray()
             for (x in netFailHosts(h, ru, ex)) arr.put(x)
-            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.merge(Scriptlets.adaptive(wd) + Scriptlets.youtubeAds(yt), Scriptlets.userRules(us))), sc)
+            nfJs = assembleNetFail(arr.toString(), nfPathJson.first, nfPathJson.second, rulePathsJson(rp), Scriptlets.json(Scriptlets.merge(Scriptlets.adaptive(wd) + Scriptlets.youtubeAds(yt), Scriptlets.userRules(us))), sc, tg)
             nfHosts = h
             nfExtra = ex
             nfRules = ru
@@ -167,6 +173,7 @@ internal object AdFrames {
             nfSlets = us
             nfYoutube = yt
             nfScore = sc
+            nfTangan = tg
         }
         return nfJs
     }
