@@ -137,6 +137,27 @@ object TsRemux {
         }
     }
 
+    private const val HEAD_BYTES = 1024 * 1024
+
+    /**
+     * v0.36.762: baca awal [src] lalu [RemuxCheck.sourceProblem]. Dipanggil SEBELUM tujuan dibuat. Null = boleh lanjut;
+     * sumber yang tidak bisa dibaca juga null, galatnya dilaporkan [remux] seperti biasa.
+     */
+    fun sourceProblem(ctx: Context, src: Uri): String? = try {
+        ctx.contentResolver.openInputStream(src)?.use { ins ->
+            val buf = ByteArray(HEAD_BYTES)
+            var got = 0
+            while (got < buf.size) {
+                val r = ins.read(buf, got, buf.size - got)
+                if (r < 0) break
+                got += r
+            }
+            RemuxCheck.sourceProblem(buf.copyOf(got))
+        }
+    } catch (_: Exception) {
+        null
+    }
+
     /**
      * v0.36.367: periksa ruang SEBELUM tujuan dibuat dan sebelum apa pun dibaca. [near] = dokumen di folder tujuan (mis. sumber
      * `.ts` itu sendiri: folder yang sama berarti volume yang sama). Null = cukup atau tidak bisa dicek.

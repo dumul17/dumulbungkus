@@ -55,6 +55,11 @@ internal class FolderRemux(
             RemuxLog.add(ctx, "otomatis: ${label(name)} tidak ditemukan atau kosong, dilewati")
             return
         }
+        // v0.36.762: bukan video = dilewati diam-diam (tanpa .part, tanpa dialog gagal); file dibiarkan
+        TsRemux.sourceProblem(ctx, src.uri)?.let {
+            RemuxLog.add(ctx, "otomatis: ${label(name)} dilewati, $it")
+            return
+        }
         // v0.36.64: MP4 bernama sama (video lain yang nama .ts-nya kembar) tidak ditimpa dan tidak melewati pengubahan:
         // hasilnya diberi nama bebas `nama (2).mp4`, dst.
         val outName = freeName(dir, name.dropLast(3), "mp4")

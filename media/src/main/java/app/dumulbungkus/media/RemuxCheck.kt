@@ -48,6 +48,23 @@ object RemuxCheck {
     fun videoProblem(videoWritten: Long, written: Long): String? =
         if (videoWritten > 0L) null else "tidak ada sampel video yang terbaca (tertulis $written sampel suara)"
 
+    /**
+     * v0.36.762: sumber `.ts` harus benar-benar berisi video sebelum diproses. Ekstensi saja tidak cukup (TypeScript,
+     * halaman HTML, gambar iklan). Sah = ada 0x47 beruntun tiap 188/192 byte (sampah di depan boleh, TS yang disamarkan
+     * gambar tetap lolos), atau isinya ternyata MP4 (`ftyp`). Null = sah; selain itu alasan penolakan.
+     */
+    fun sourceProblem(head: ByteArray): String? {
+        if (head.size >= 8 && String(head, 4, 4, Charsets.ISO_8859_1) == "ftyp") return null
+        for (step in intArrayOf(188, 192)) {
+            for (start in 0 until head.size - step * 4) {
+                if ((0..4).all { head[start + it * step] == SYNC }) return null
+            }
+        }
+        return "isi file bukan video (pola MPEG-TS tidak ditemukan)"
+    }
+
+    private const val SYNC: Byte = 0x47
+
     /** Berkas sementara isi sampel ([actual] byte) harus sepanjang [expected] byte yang dihitung penulis. */
     fun tmpProblem(actual: Long, expected: Long): String? =
         if (actual == expected) null else "berkas sementara $actual byte, seharusnya $expected"

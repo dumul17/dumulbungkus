@@ -118,6 +118,9 @@ internal fun remuxEntry(ctx: Context, tree: Uri, e: Entry, job: Job?, onPct: (In
             space = Pair(it.needed, it.free),
         )
     }
+    TsRemux.sourceProblem(ctx, docUri(tree, e))?.let {
+        return RemuxOutcome(false, error = ctx.getString(R.string.berkas_remux_fail, it), reason = it)
+    }
     // v0.36.64: tidak mengandalkan penyedia dokumen untuk nama kembar (sebagian menimpa): pilih nama bebas sendiri
     val outName = freeMp4Name(ctx, parent, e.name.substringBeforeLast('.'))
     val dst = try {

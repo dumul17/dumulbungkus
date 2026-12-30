@@ -23,6 +23,18 @@ class RemuxCheckTest {
         assertNotNull(RemuxCheck.videoProblem(0, 0))
     }
 
+    /** v0.36.762: hanya isi video yang boleh masuk remux. */
+    @Test fun sourceMustLookLikeVideo() {
+        fun ts(junk: Int, step: Int) = ByteArray(junk + step * 8) { i -> if (i >= junk && (i - junk) % step == 0) 0x47 else 0 }
+        assertNull(RemuxCheck.sourceProblem(ts(0, 188)))
+        assertNull(RemuxCheck.sourceProblem(ts(500, 188))) // sampah di depan (samaran gambar)
+        assertNull(RemuxCheck.sourceProblem(ts(0, 192)))
+        assertNull(RemuxCheck.sourceProblem("\u0000\u0000\u0000 ftypisom".toByteArray()))
+        assertNotNull(RemuxCheck.sourceProblem("export const a: number = 1\n".repeat(100).toByteArray()))
+        assertNotNull(RemuxCheck.sourceProblem("<html>G</html>".repeat(200).toByteArray()))
+        assertNotNull(RemuxCheck.sourceProblem(ByteArray(0)))
+    }
+
     @Test fun copyMustBeComplete() {
         assertNull(RemuxCheck.copyProblem(10, 10))
         assertNotNull(RemuxCheck.copyProblem(9, 10))
