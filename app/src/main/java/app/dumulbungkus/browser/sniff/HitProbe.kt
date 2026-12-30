@@ -25,15 +25,8 @@ internal object HitProbe {
         return Reading(size, bad)
     }
 
-    /**
-     * v0.36.764: buang temuan dari host iklan ([listed]). Kalau SEMUANYA kena daftar, tampilkan apa adanya: daftar unduhan
-     * kadang memuat CDN video asli, jadi video target tidak boleh hilang total.
-     */
-    fun <T> withoutListed(list: List<T>, listed: (T) -> Boolean): List<T> = list.filterNot(listed).ifEmpty { list }
-
     /** v0.36.765: isi daftar dan lencana: tanpa yang disembunyikan, tanpa anak playlist induk, tanpa iklan. */
-    fun shown(all: Collection<SniffHit>): List<SniffHit> =
-        withoutListed(all.filter { !it.hidden && !it.child }) { it.listed }
+    fun shown(all: Collection<SniffHit>): List<SniffHit> = all.filter { !it.hidden && !it.child && !it.listed }
 
     /** Temuan disembunyikan kalau balasannya halaman web atau ukurannya terlalu kecil; FBDASH selalu tampil supaya galat (mis. 403) kelihatan saat Unduh. */
     fun shouldHide(r: Reading, kind: SniffKind): Boolean = (r.bad || r.size in 1 until MIN_SIZE) && kind != SniffKind.FBDASH

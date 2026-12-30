@@ -37,6 +37,9 @@ internal class SniffCollector(
         fun headersFor(url: String, referer: String, halaman: String = referer): Map<String, String>
         fun refresh()
         fun stopPickAd()
+
+        /** v0.36.766: [url] kena adblock di halaman ini. */
+        fun iklan(url: String): Boolean
     }
 
     private val hits = BrowserStore.hits
@@ -138,7 +141,7 @@ internal class SniffCollector(
     fun checkDisguised() {
         if (disguiseDone || !page.sniffOn) return
         disguiseDone = true
-        if (hits.values.any { it.kind == SniffKind.HLS }) return
+        if (hits.values.any { it.kind == SniffKind.HLS && !it.listed }) return
         val groups = DisguisedHls.snapshot()
         if (groups.first.isEmpty() && groups.second.isEmpty()) return
         val gen = disguiseGen
@@ -170,16 +173,12 @@ internal class SniffCollector(
         }
     }
 
-    fun addHit(url: String, kind: SniffKind, referer: String, listed: Boolean = false) {
+    fun addHit(url: String, kind: SniffKind, referer: String) {
         if (!page.sniffOn) return
         val key = MediaSniffer.keyOf(url)
-        hits[key]?.let {
-            if (listed && !it.listed) {
-                it.listed = true
-                page.refresh()
-            }
-            return
-        }
+        if (key in hits) return
+        // v0.36.766: dinilai di sini, satu pintu untuk semua sumber temuan (jaringan, laporan frame, pindaian DOM, HLS samaran)
+        val listed = page.iklan(url)
         val h = SniffHit(url, kind, referer, key, nextSeq(), halaman = page.pageUrl)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         h.listed = listed

@@ -1,0 +1,1 @@
+The media sniffer no longer loosens adblock, and ad media is not listed. If a site's real video is missing, allow that site in Adblock.

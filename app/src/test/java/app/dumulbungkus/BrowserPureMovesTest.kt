@@ -1,5 +1,6 @@
 package app.dumulbungkus
 
+import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.browser.sniff.HitProbe
 import app.dumulbungkus.browser.sniff.PopupAuth
 import app.dumulbungkus.browser.sniff.SniffKind
@@ -48,10 +49,13 @@ class BrowserPureMovesTest {
         assertTrue(hide(5_000_000, bad = true))
     }
 
-    /** v0.36.764 */
-    @Test fun temuanIklanDibuangKecualiTidakAdaYangLain() {
-        assertTrue(HitProbe.withoutListed(listOf("video", "iklan")) { it == "iklan" } == listOf("video"))
-        assertTrue(HitProbe.withoutListed(listOf("iklan")) { it == "iklan" } == listOf("iklan"))
+    /** v0.36.766 */
+    @Test fun temuanIklanTidakTampilWalauCumaItu() {
+        fun hit(u: String, iklan: Boolean) = SniffHit(u, SniffKind.VIDEO, "", u, 1, halaman = "").also { it.listed = iklan }
+        val video = hit("https://a.example/v.mp4", false)
+        val iklan = hit("https://b.example/i.mp4", true)
+        assertTrue(HitProbe.shown(listOf(video, iklan)) == listOf(video))
+        assertTrue(HitProbe.shown(listOf(iklan)).isEmpty())
     }
 
     @Test fun fbDashTidakPernahDisembunyikan() {

@@ -539,6 +539,7 @@ class BrowserActivity : AppCompatActivity() {
         override fun headersFor(url: String, referer: String, halaman: String) = this@BrowserActivity.headersFor(url, referer, halaman)
         override fun refresh() = this@BrowserActivity.refresh()
         override fun stopPickAd() = adPicker.stop()
+        override fun iklan(url: String) = AdBlock.shouldBlock(url, this@BrowserActivity.pageHost, sub = true)
     })
 
     /** v0.36.283: jalur permintaan WebView (adblock + pengintai media), dipindah dari [Client]; dideklarasikan sesudah [collector]. */

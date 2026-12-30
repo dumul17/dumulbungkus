@@ -35,7 +35,7 @@ class SniffHit(val url: String, val kind: SniffKind, val referer: String, val ke
     var quality = "" // v0.36.765: "1080p" (anak playlist induk)
     var qualities = "" // v0.36.765: daftar resolusi di playlist induk
     var child = false // v0.36.765: kualitas milik playlist induk yang juga ada di Temuan, tidak ditampilkan
-    var listed = false // v0.36.764: alamatnya kena daftar iklan; disembunyikan dari Temuan selama ada temuan lain
+    var listed = false // v0.36.764: alamatnya kena adblock; tidak tampil di Temuan
     var preparing = false // Unduh sudah diketuk, Cek/pilih kualitas masih jalan (belum masuk antrean)
     var queuedLink: String? = null // link yang diserahkan ke antrean
 

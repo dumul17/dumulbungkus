@@ -39,9 +39,9 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         val sniff = host.sniffOn
         val kind = if (sniff) MediaSniffer.classify(u) else null
         val hostName = if (main) "" else AdBlock.hostOfUri(uri)
-        // v0.36.44: permintaan yang dikenali pengintai sebagai media (saat pengintai nyala) tidak diblokir daftar unduhan
+        // v0.36.766: vonis adblock tidak bergantung pengintai (kelonggaran media v0.36.44 dicabut: pengintai kini nyala bawaan)
         val method = r.method.orEmpty() // v0.36.429: dibaca vonis skor (POST menguatkan), jadi dihitung sebelum vonis
-        val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, kind != null, sub = true, host = hostName, method = method)
+        val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, false, sub = true, host = hostName, method = method)
         val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, host.pageHost, hostName) // v0.36.71: permintaan iklan milik situs sendiri
         // v0.36.396: skor bayangan sesudah vonis final; hanya dicatat di NetLog, tidak dibaca balik oleh keputusan/balasan di bawah
         // (vonis skor v0.36.429 hidup di BlockPolicy.decide, bukan di sini)
@@ -79,8 +79,6 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
             return null
         }
         if (kind != null) {
-            // v0.36.764: media dikenali tidak diblokir daftar unduhan (v0.36.44), tapi tetap ditandai supaya tidak memenuhi Temuan
-            val listed = !main && AdBlock.shouldBlock(u, host.pageHost, false, sub = true, host = hostName, method = method)
             // v0.36.113: alamat yang sudah masuk daftar halaman ini tidak diposting lagi ke utas utama (pemutar meminta Range ke file yang
             // sama berkali-kali). Ditandai di utas utama, setelah addHit benar-benar menerimanya; dikosongkan di resetDisguised.
             if (main || !collector.postedHits.contains(u)) {
@@ -90,7 +88,7 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
                     // v0.36.118: main-frame juga dijaga: lolos kalau generasinya masih sama, atau kalau WebView memang sedang membuka
                     // alamat ini (onPageStarted-nya sudah lebih dulu naik generasi); permintaan main-frame halaman yang ditinggalkan dibuang
                     if (view === host.web && (gen == collector.disguiseGen || (main && FrameGuard.mainRequestCurrent(u, listOf(host.web.url, host.web.originalUrl))))) {
-                        collector.addHit(u, kind, ref, listed)
+                        collector.addHit(u, kind, ref)
                         if (host.sniffOn) collector.postedHits.add(u)
                     }
                 }
