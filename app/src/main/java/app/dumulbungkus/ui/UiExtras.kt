@@ -49,7 +49,7 @@ internal val CardPad = 10.dp
 
 @Composable
 fun GradientProgress(progress: Float?, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    val track = MaterialTheme.colorScheme.surfaceContainerHighest
+    val track = MaterialTheme.colorScheme.outlineVariant
     val transition = rememberInfiniteTransition(label = "gp")
     val sweep by transition.animateFloat(
         initialValue = 0f,
