@@ -31,7 +31,7 @@ internal object AdCollapseScripts {
   var MEDIAQ = 'video,audio,object,embed,input,select,textarea,form,canvas';
   var q = '';
   (function () {
-    var ok = ['[id^="google_ads_"]', '[id^="aswift_"]'], frag = null;
+    var ok = __HAND__, frag = null;
     try { frag = document.createDocumentFragment(); } catch (e) {}
     for (var i = 0; i < SEL.length; i++) {
       try { if (frag) { frag.querySelector(SEL[i]); ok.push(SEL[i]); } } catch (e) {}
@@ -256,7 +256,7 @@ internal object AdCollapseScripts {
   // v0.36.417: label iklan BUATAN CSS (::before/::after, tanpa simpul teks) jadi pemicu. Kandidat sempit (kelas/id bertoken reserved, nativeads,
   // ol_big, pushdown, anchor; v0.36.519 + kelas persis adsinfo), label cocok LABEL, isi hanya slot + perabot slot (tombol tutup, teks pendek),
   // dan harus lolos dua pindai berurutan.
-  var PSQ = '[class*="reserved"],[class*="nativeads"],[class*="ol_big"],[class*="pushdown"],[class*="anchor"],[class~="adsinfo"],[id*="pushdown"],[id*="anchor"]';
+  var PSQ = __PSQ__;
   var CLOSE = /(close|tutup|dismiss|closebtn|btnclose|closeiklan)/i;
   var PROSE = /^(P|H[1-6]|BLOCKQUOTE|FIGURE|FIGCAPTION|TIME|LI)${'$'}/;
   function pseudoLabel(el) {
@@ -583,7 +583,7 @@ internal object AdCollapseScripts {
   // http/gambar besar/formulir/prosa, dua pindai berurutan, kept menang, masuk pbox (revive/Undo ikut).
   function scanAdsSlot(vw, vh) {
     var list;
-    try { list = document.body.querySelectorAll('[class*="ads-slot"]'); } catch (e) { return; }
+    try { list = document.body.querySelectorAll(__SLOT__); } catch (e) { return; }
     var lim = Math.min(list.length, 60);
     for (var i = 0; i < lim; i++) {
       var el = list[i];
@@ -929,8 +929,8 @@ internal object AdCollapseScripts {
   }
   function scan() {
     if (S.off || !document.body) return;
-    var list;
-    try { list = document.querySelectorAll(q); } catch (e) { return; }
+    var list = [];
+    if (q) { try { list = document.querySelectorAll(q); } catch (e) {} }
     revive();
     var lim = Math.min(list.length, 300);
     for (var i = 0; i < lim; i++) {

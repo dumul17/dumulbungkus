@@ -72,14 +72,28 @@ class CosmeticJsTest {
     private val q = { s: String -> "\"" + s + "\"" }
 
     @Test fun collapseJsMengisiDaftarSelektorSekali() {
-        val js = CosmeticJs.collapseJs(listOf(".ad-slot", "ins.adsbygoogle", "[data-ad-slot]"), q)
+        val js = CosmeticJs.collapseJs(listOf(".ad-slot", "ins.adsbygoogle", "[data-ad-slot]"), quote = q)
         assertTrue(js.contains("var SEL = [\".ad-slot\",\"ins.adsbygoogle\",\"[data-ad-slot]\"];"))
         assertFalse(js.contains("__SEL__"))
-        assertTrue(CosmeticJs.collapseJs(emptyList(), q).contains("var SEL = [];"))
+        assertTrue(CosmeticJs.collapseJs(emptyList(), quote = q).contains("var SEL = [];"))
+    }
+
+    @Test fun selektorTanganIkutSaklarDanPindaiTetapJalan() {
+        val on = CosmeticJs.collapseJs(emptyList(), hand = true, quote = q)
+        val off = CosmeticJs.collapseJs(emptyList(), hand = false, quote = q)
+        for (s in listOf("[id^=\"google_ads_\"]", "[id^=\"aswift_\"]", "[class*=\"nativeads\"]",
+                "[class*=\"ol_big\"]", "[class*=\"pushdown\"]", "[class~=\"adsinfo\"]", "[class*=\"ads-slot\"]", "[class*=\"reserved\"]", "[class*=\"anchor\"]", "[id*=\"pushdown\"]", "[id*=\"anchor\"]")) {
+            assertTrue(s, s in on)
+            assertFalse(s, s in off)
+        }
+        assertFalse("[class*=\"adsinfo\"]" in on)
+        val scan = off.substringAfter("function scan() {").substringBefore("function again()")
+        assertTrue("query dijaga", "if (q) {" in scan)
+        assertFalse("scan tidak boleh keluar", "catch (e) { return; }" in scan)
     }
 
     @Test fun selektorYangMemuatPenandaTidakDiganti() {
-        val js = CosmeticJs.collapseJs(listOf("__SEL__", ".a"), q)
+        val js = CosmeticJs.collapseJs(listOf("__SEL__", ".a"), quote = q)
         assertEquals(1, js.split("__SEL__").size - 1) // hanya kutipan isi selektor itu sendiri, bukan penanda skrip
         assertTrue(js.contains("var SEL = [\"__SEL__\",\".a\"];"))
     }
@@ -115,13 +129,13 @@ class CosmeticJsTest {
     @Test fun collapseJsHanyaDiJalurBerSelektorSesudahCssDanSebelumPenyapu() {
         val src = checkNotNull(AkarSumber.folderOrNull("adblock")) { "sumber tidak ketemu" }.let { java.io.File(it, "CosmeticJs.kt").readText() }
         val iCss = src.indexOf("cosmeticJs(sel, css)")
-        val iCol = src.indexOf("collapseJs(sel)")
+        val iCol = src.indexOf("collapseJs(sel")
         val iSweep = src.indexOf("+ sweepJs", iCol)
         assertTrue("urutan CSS, collapse, penyapu", iCss in 0 until iCol && iCol < iSweep)
         // v0.36.487: urutan teks saja tidak cukup, rangkaian sempat ketelan komentar // sejak v434 dan pagar tetap hijau;
         // tiap anggota rangkaian harus kode di barisnya, bukan sesudah //
         val baris = src.substring(iCss, src.indexOf('\n', iSweep))
-        for (anggota in listOf("collapseJs(sel)", "PUSH_JS", "FB_BOX_JS", "FB_APPBAR_JS", "sweepJs")) {
+        for (anggota in listOf("collapseJs(sel", "PUSH_JS", "FB_BOX_JS", "FB_APPBAR_JS", "sweepJs")) {
             val i = baris.indexOf(anggota)
             assertTrue("$anggota ada di rangkaian", i >= 0)
             assertFalse("$anggota ketelan komentar", baris.indexOf("//") in 0 until i)

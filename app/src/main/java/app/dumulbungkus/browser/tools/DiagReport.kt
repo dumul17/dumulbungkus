@@ -69,7 +69,7 @@ internal object DiagReport {
     ): String {
         val sb = StringBuilder()
         sb.append("Halaman: ").append(url?.let { redact(it) }).append('\n')
-        if (listTest) sb.append("MODE TES DAFTAR HOST: daftar bawaan + Peter Lowe/ABPindo/EasyList/EasyPrivacy dan CSS bawaan/FB/YouTube tidak memblokir; aturan pengguna/adaptif/collapse tetap jalan\n")
+        if (listTest) sb.append("MODE TES DAFTAR HOST: daftar bawaan + Peter Lowe/ABPindo/EasyList/EasyPrivacy dan CSS bawaan/FB/YouTube/selektor collapse/aturan jaringan tulisan tangan tidak memblokir; aturan pengguna/adaptif/collapse tetap jalan\n")
         sb.append("--- watchdog beranda FB ---\n").append(redact(fbReport)).append('\n')
         sb.append(jsReport?.let { capJs(redact(it)) } ?: "(JS tidak membalas)").append('\n')
         sb.append("--- navigasi halaman utama (terbaru; g=ketukan r=lompatan server L=pada tautan) ---\n").append(redact(navReport)).append('\n')

@@ -98,7 +98,7 @@ internal object CosmeticJs {
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
             // v0.36.434: selektor yang sama buat pencatat CSS; v0.36.487: rangkaian ini sempat ketelan komentar sejak v434, collapse tidak pernah terpasang
-            cosmeticJs(sel, css) + collapseJs(sel) + pathJs + PUSH_JS + (if (env.listTest) "" else FB_BOX_JS + FB_APPBAR_JS) + sweepJs
+            cosmeticJs(sel, css) + collapseJs(sel, hand = !env.listTest) + pathJs + PUSH_JS + (if (env.listTest) "" else FB_BOX_JS + FB_APPBAR_JS) + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, env.listTest, rid, g, s, out)
         return out
@@ -118,8 +118,15 @@ internal object CosmeticJs {
             if (m.value == "__SEL__") sel.joinToString(",", "[", "]") { quote(it) } else quote(css)
         }
 
-    internal fun collapseJs(sel: List<String>, quote: (String) -> String = { JSONObject.quote(it) }): String =
-        COLLAPSE_JS.replace("__SEL__", sel.joinToString(",", "[", "]") { quote(it) })
+    internal fun collapseJs(sel: List<String>, hand: Boolean = true, quote: (String) -> String = { JSONObject.quote(it) }): String =
+        Regex("__SEL__|__HAND__|__PSQ__|__SLOT__").replace(COLLAPSE_JS) { m ->
+            when (m.value) {
+                "__SEL__" -> sel.joinToString(",", "[", "]") { quote(it) }
+                "__HAND__" -> if (hand) "['[id^=\"google_ads_\"]', '[id^=\"aswift_\"]']" else "[]"
+                "__PSQ__" -> if (hand) "'[class*=\"reserved\"],[class*=\"nativeads\"],[class*=\"ol_big\"],[class*=\"pushdown\"],[class*=\"anchor\"],[class~=\"adsinfo\"],[id*=\"pushdown\"],[id*=\"anchor\"]'" else "''"
+                else -> if (hand) "'[class*=\"ads-slot\"]'" else "'[data-dumul-none]'"
+            }
+        }
 
     internal const val PATH_HIDE_SEL = "[data-dumul-ad]"
 

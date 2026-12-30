@@ -164,7 +164,7 @@ class AdScriptsTest {
         assertTrue("liveText mengabaikan perabot", "!furniture(v)" in s)
         assertTrue("parallax lewat pagar tinggi", "rc.height > vh * 1.5" in s)
         val fn = s.substringAfter("function scanAdsSlot(vw, vh)").substringBefore("function sideLabels(el)")
-        assertTrue("kelas ads-slot", "[class*=\"ads-slot\"]" in fn)
+        assertTrue("kelas ads-slot", "__SLOT__" in fn)
         assertTrue("di luar artikel", "el.closest('article')" in fn)
         assertTrue("isi dinilai pseudoWalk", "pseudoWalk(el)" in fn && "r.txt > 60" in fn)
         assertTrue("dua pindai", "__dumulPend2" in fn)
@@ -434,7 +434,7 @@ class AdScriptsTest {
     @Test fun labelCssJadiPemicuDenganKandidatSempitDanDuaPindai() {
         val s = AdCollapseScripts.COLLAPSE_JS
         assertTrue(s.contains("function scanPseudo("))
-        assertTrue("kandidat sempit, bukan semua div", s.contains("[class*=\"nativeads\"]") && s.contains("[class*=\"ol_big\"]") && s.contains("[class*=\"pushdown\"]"))
+        assertTrue("kandidat sempit, bukan semua div", s.contains("__PSQ__"))
         assertTrue("batas kandidat", s.contains("Math.min(list.length, 120)"))
         assertTrue("label dibaca dari ::before/::after", s.contains("'::after' : '::before'"))
         assertTrue("wajib ada slot", s.contains("!r.slot"))
@@ -452,7 +452,7 @@ class AdScriptsTest {
     // srcdoc terisi menolak + menghidupkan lagi, pengecualian pengguna menang, dua pindai tetap.
     @Test fun slotSrcdocKosongBerlabelAdRuntuhSempit() {
         val s = AdCollapseScripts.COLLAPSE_JS
-        assertTrue("kandidat kelas persis adsinfo", s.contains("[class~=\"adsinfo\"]") && !s.contains("[class*=\"adsinfo\"]"))
+        assertTrue("kandidat kelas persis adsinfo", s.contains("__PSQ__"))
         assertTrue("srcdoc kosong dinilai dari dokumennya", s.contains("function srcdocKosong(f)") && s.contains("f.hasAttribute('srcdoc')") && s.contains("d.body.querySelector('a[href],img"))
         assertTrue("srcdoc terisi menolak", s.contains("st.why = 'srcdoc terisi'"))
         assertTrue("srcdoc kemudian terisi menghidupkan lagi", s.contains("if (!srcdocKosong(fr[f]) && !pb.__dumulHidup) plive = true;"))
