@@ -63,7 +63,7 @@ internal class FoundButton(private val activity: AppCompatActivity, onTap: () ->
     val view: View get() = found
 
     fun update(sniffOn: Boolean, onStart: Boolean) {
-        val n = if (sniffOn) HitProbe.withoutListed(hits.values.filter { !it.hidden }) { it.listed }.size else 0
+        val n = if (sniffOn) HitProbe.shown(hits.values).size else 0
         fun color(attr: Int, fallback: Int) = MaterialColors.getColor(activity, attr, fallback)
         // nyala = warna utama + ikon terang; mati = warna permukaan + ikon biasa, agak pudar
         foundBg.setColor(

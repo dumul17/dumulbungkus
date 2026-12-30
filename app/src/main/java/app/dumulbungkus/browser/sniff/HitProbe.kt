@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser.sniff
 
+import app.dumulbungkus.browser.tab.SniffHit
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.ProbeReading
 
@@ -29,6 +30,10 @@ internal object HitProbe {
      * kadang memuat CDN video asli, jadi video target tidak boleh hilang total.
      */
     fun <T> withoutListed(list: List<T>, listed: (T) -> Boolean): List<T> = list.filterNot(listed).ifEmpty { list }
+
+    /** v0.36.765: isi daftar dan lencana: tanpa yang disembunyikan, tanpa anak playlist induk, tanpa iklan. */
+    fun shown(all: Collection<SniffHit>): List<SniffHit> =
+        withoutListed(all.filter { !it.hidden && !it.child }) { it.listed }
 
     /** Temuan disembunyikan kalau balasannya halaman web atau ukurannya terlalu kecil; FBDASH selalu tampil supaya galat (mis. 403) kelihatan saat Unduh. */
     fun shouldHide(r: Reading, kind: SniffKind): Boolean = (r.bad || r.size in 1 until MIN_SIZE) && kind != SniffKind.FBDASH

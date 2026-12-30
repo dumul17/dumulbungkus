@@ -1,5 +1,6 @@
 package app.dumulbungkus.browser.sniff
 import app.dumulbungkus.core.RequestSpec
+import app.dumulbungkus.core.MediaName
 
 import android.webkit.WebView
 import androidx.appcompat.app.AppCompatActivity
@@ -13,6 +14,7 @@ import app.dumulbungkus.browser.tools.HitBook
 import app.dumulbungkus.browser.tools.PageQuota
 import app.dumulbungkus.extract.DisguisedHls
 import app.dumulbungkus.media.FbDash
+import app.dumulbungkus.media.HlsParser
 import okhttp3.OkHttpClient
 import org.json.JSONArray
 import org.json.JSONTokener
@@ -92,11 +94,15 @@ internal class SniffCollector(
         postedHits.clear() // selalu dipanggil bersama hits.clear(): halaman/tab/pengintai berganti, semua alamat boleh masuk lagi
         DisguisedHls.reset()
         adVideoKeys.clear()
+        childQuality.clear()
         page.stopPickAd() // v0.36.63
     }
 
     // v0.36.57: video iklan (spanduk video berulang tanpa suara): dikenali dari elemennya, lalu disembunyikan dari Temuan dan spanduk
     private val adVideoKeys = HashSet<String>()
+
+    /** v0.36.765: kunci playlist kualitas -> resolusinya, dari playlist induk halaman ini. Utas utama saja. */
+    private val childQuality = HashMap<String, String>()
 
     /**
      * Pindai elemen `<video>` di halaman utama dan iframe satu-situs (iklan sering di iframe about:blank buatan skrip) mencari yang
@@ -177,6 +183,11 @@ internal class SniffCollector(
         val h = SniffHit(url, kind, referer, key, nextSeq(), halaman = page.pageUrl)
         if (key in adVideoKeys) h.hidden = true // v0.36.57: sudah dikenali sebagai video iklan
         h.listed = listed
+        h.pageTitle = MediaName.title(page.web.title.orEmpty())
+        childQuality[key]?.let {
+            h.child = true
+            h.quality = it
+        }
         hits[key] = h
         // v0.36.116: temuan yang terbuang juga dikeluarkan dari postedHits, kalau tidak alamat itu tak bisa masuk lagi di halaman ini
         HitBook.trim(hits, postedHits, MAX_HITS, MAX_POSTED) // batas per halaman; terburuknya alamat diposting ulang sekali
@@ -197,7 +208,45 @@ internal class SniffCollector(
         } else {
             h.probed = true // stream (HLS/DASH): tidak diukur, playlist-nya cuma beberapa KB (jangan sampai disembunyikan sebagai "terlalu kecil")
         }
+        if (kind == SniffKind.HLS && !listed) readMaster(h, page.headersFor(url, referer, h.halaman))
         page.refresh()
+    }
+
+    /** v0.36.765: baca playlist [h]; kalau induk, catat resolusinya dan lipat playlist kualitasnya ke induk. */
+    private fun readMaster(h: SniffHit, headers: Map<String, String>) {
+        if (!quota.takeProbe()) return
+        val gen = disguiseGen
+        try {
+            probePool.execute {
+                if (gen != disguiseGen || activity.isFinishing || activity.isDestroyed) return@execute
+                val variants = try {
+                    val req = RequestSpec(h.url, owned = headers, identity = RequestSpec.Identity.AFTER_OWNED, browserDownload = true).build()
+                    probeClient.newCall(req).execute().use { r ->
+                        val text = if (r.isSuccessful) r.peekBody(MAX_MASTER).string() else ""
+                        if (HlsParser.isPlaylist(text)) HlsParser.parseMaster(text, r.request.url.toString()) else null
+                    }
+                } catch (_: Exception) {
+                    null // gagal dibaca: temuan tampil apa adanya
+                } ?: return@execute
+                activity.runOnUiThread {
+                    if (gen != disguiseGen || activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                    h.qualities = variants.filter { it.height > 0 }.map { it.height }.distinct().sortedDescending().joinToString("/") { "${it}p" }
+                    for (v in variants) {
+                        val key = MediaSniffer.keyOf(v.url)
+                        if (key == h.key) continue
+                        val q = if (v.height > 0) "${v.height}p" else ""
+                        childQuality[key] = q
+                        hits[key]?.let {
+                            it.child = true
+                            it.quality = q
+                        }
+                    }
+                    page.refresh()
+                }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            // activity sedang ditutup
+        }
     }
 
     /** Ukur [h] dengan satu permintaan `Range: bytes=0-0`. Balasan halaman web atau file sangat kecil (iklan, pelacak) disembunyikan. */
@@ -267,6 +316,7 @@ internal class SniffCollector(
 
     private companion object {
         const val MAX_HITS = 100
+        const val MAX_MASTER = 256L * 1024
         const val MAX_POSTED = 600 // v0.36.116: batas postedHits per halaman
 
         /** v0.36.102: pengukuran Range paling banyak per halaman (sisanya tampil tanpa ukuran). */

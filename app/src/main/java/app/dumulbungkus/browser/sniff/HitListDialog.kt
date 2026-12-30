@@ -39,8 +39,9 @@ internal class HitListDialog(
     fun show() {
         if (activity.isFinishing) return
         // terbesar dulu (yang ukurannya diketahui), lalu sisanya dari yang terbaru
-        val visible = HitProbe.withoutListed(hits.values.filter { !it.hidden }) { it.listed }.reversed()
-        val list = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
+        val visible = HitProbe.shown(hits.values).reversed()
+        val bySize = visible.filter { it.size > 0 }.sortedByDescending { it.size } + visible.filter { it.size <= 0 }
+        val list = bySize.sortedBy { if (it.kind == SniffKind.AUDIO) 1 else 0 } // v0.36.765: video dulu, lalu audio
         if (list.isEmpty()) {
             BrowserToast.makeText(activity, activity.getString(R.string.br_hit_none_detected), Toast.LENGTH_LONG).show()
             return
@@ -51,7 +52,7 @@ internal class HitListDialog(
             activity,
             list,
             incognito,
-            { "[${it.kind.label}] ${HitNames.name(it)}" },
+            { HitNames.row(it) },
         ) { h, t ->
             val sz = if (h.size > 0) " · ${formatSize(h.size)}" else ""
             val ms = t?.durationMs ?: 0L
@@ -63,7 +64,8 @@ internal class HitListDialog(
                 !h.kind.direct -> activity.getString(R.string.br_hit_not_downloadable)
                 else -> ""
             }
-            "${PageHost.of(h.url)}$sz$dur$cost$why$note"
+            val res = if (h.qualities.isEmpty()) "" else " · ${h.qualities}"
+            "${h.kind.label} · ${PageHost.of(h.url)}$res$sz$dur$cost$why$note"
         }
         // ketuk = centang; yang sudah di antrean tidak ikut tercentang. Tombol Unduh memasukkan semua yang tercentang ke antrean
         val checked = BooleanArray(list.size)

@@ -47,4 +47,17 @@ class HitNamesTest {
         other.title = "diabaikan"
         assertEquals("film satu.mp4", HitNames.name(other))
     }
+
+    /** v0.36.765 */
+    @Test fun namaDariJudulHalaman() {
+        val hls = SniffHit("https://x/index.m3u8", SniffKind.HLS, "", "k", 1).apply { pageTitle = "Judul"; quality = "720p" }
+        assertEquals("VIDEO 720p · Judul", HitNames.row(hls))
+        val file = SniffHit("https://x/lagu%20satu.mp3", SniffKind.AUDIO, "", "a", 2).apply { pageTitle = "Judul" }
+        assertEquals("AUDIO · lagu satu.mp3", HitNames.row(file))
+        val link = app.dumulbungkus.core.MediaName.mark("https://x/index.mp4", "Judul (720p)")
+        assertEquals("Judul (720p).mp4", app.dumulbungkus.core.MediaName.apply(link, "index.mp4"))
+        val marked = app.dumulbungkus.core.HlsMark.mark("https://x/v.m3u8", "Judul (720p)")
+        assertEquals(true, app.dumulbungkus.core.HlsMark.isMarked(marked))
+        assertEquals("Judul (720p)", app.dumulbungkus.core.MediaName.ofHls(marked))
+    }
 }

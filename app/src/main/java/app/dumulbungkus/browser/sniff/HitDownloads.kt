@@ -14,6 +14,7 @@ import app.dumulbungkus.browser.tools.PageHost
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DirectLinks
 import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.MediaName
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Site
 import app.dumulbungkus.download.DownloadHub
@@ -247,7 +248,12 @@ internal class HitDownloads(
                         link = picked
                     }
                     // attachment listener hanya untuk file biasa satu ini; HLS/DASH tetap lewat Cek
-                    val info = if (attachment != null && todo.size == 1 && (h.kind == SniffKind.VIDEO || h.kind == SniffKind.AUDIO)) {
+                    val fromListener = attachment != null && todo.size == 1 && (h.kind == SniffKind.VIDEO || h.kind == SniffKind.AUDIO)
+                    // v0.36.765: file biasa bernama generik memakai judul halaman
+                    if (!fromListener && h.kind != SniffKind.HLS && h.kind != SniffKind.FBDASH && HitNames.usesTitle(h)) {
+                        link = MediaName.mark(h.url, MediaName.stem(h.pageTitle, h.quality))
+                    }
+                    val info = if (fromListener) {
                         attachment
                     } else {
                         extractor.fetch(link)
@@ -273,15 +279,20 @@ internal class HitDownloads(
      * yang bisa diunduh, langsung dipakai). Playlist media: apa adanya. Null = user membatalkan. Galat dilempar ke pemanggil.
      */
     private suspend fun chooseHls(app: android.content.Context, h: SniffHit, extractor: DirectExtractor, incog: Boolean): String? {
-        val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url)
+        val choices = extractor.hlsChoices(h.url) ?: return HlsMark.mark(h.url, hlsName(h, h.quality))
         val picked = if (choices.size == 1) choices[0] else askQuality(h, choices) ?: return null
         // Hanya kualitas terpilih yang dialiaskan ke pemilik master; ini pilihan eksplisit yang akan diantrekan,
         // jadi force: alias lama ke pemilik lain dipindah (master tanpa header = alias lama diputus), tetapi entri
         // langsung di alamat varian tetap dipertahankan. Header disaring per tujuan saat unduh, varian lintas
         // situs tidak menerima cookie master.
         SniffHeaders.rememberAlias(app, h.url, picked.variant.url, memoryOnly = incog, force = true)
-        return HlsMark.mark(picked.variant.url)
+        val height = picked.variant.height
+        val tag = if (picked.kind != "video") picked.kind else if (height > 0) "${height}p" else h.quality
+        return HlsMark.mark(picked.variant.url, hlsName(h, tag))
     }
+
+    /** Nama file HLS: judul halaman + resolusi; "" = biarkan ekstraktor menamai dari alamat. */
+    private fun hlsName(h: SniffHit, tag: String): String = if (h.pageTitle.isEmpty()) "" else MediaName.stem(h.pageTitle, tag)
 
     /**
      * v0.36.7: dialog pilih kualitas (terbaik di atas, sudah terpilih). Null = Batal atau dialog tertutup. Kalau browser sedang
@@ -293,7 +304,7 @@ internal class HitDownloads(
             var chosen = 0
             val labels = choices.map { it.label() }.toTypedArray()
             val dialog = MaterialAlertDialogBuilder(activity)
-                .setTitle(activity.getString(R.string.br_hit_choose_quality, MediaSniffer.displayName(h.url)))
+                .setTitle(activity.getString(R.string.br_hit_choose_quality, HitNames.name(h)))
                 .setSingleChoiceItems(labels, 0) { _, i -> chosen = i }
                 .setPositiveButton(activity.getString(R.string.br_browser_download)) { _, _ -> if (cont.isActive) cont.resume(choices[chosen]) }
                 .setNegativeButton(activity.getString(R.string.br_browser_cancel), null)

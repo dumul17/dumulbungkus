@@ -9,6 +9,7 @@ import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.DashMark
 import app.dumulbungkus.core.DownloadSource
 import app.dumulbungkus.core.HlsMark
+import app.dumulbungkus.core.MediaName
 import app.dumulbungkus.core.MediaKind
 import app.dumulbungkus.core.OwnedHeaders
 import app.dumulbungkus.core.RemoteFile
@@ -146,7 +147,7 @@ class DirectExtractor(
             if (got != null && HlsParser.isPlaylist(got.first)) return@withContext fetchHls(u, got, scope)
         }
 
-        val name = pickName(u, p)
+        val name = MediaName.apply(url, pickName(u, p))
         val unknown = p.size <= 0L
         val file = RemoteFile(
             path = "/$name",
@@ -317,7 +318,7 @@ class DirectExtractor(
         val owner = snap.owner ?: url
         val (text, finalUrl) = preloaded ?: getText(url, OwnedHeaders(headers, owner).forUrl(url), scope)
         if (!HlsParser.isPlaylist(text)) throw FriendlyException(R.string.err_not_hls)
-        val base = hlsBaseName(u)
+        val base = MediaName.ofHls(u.toString()).ifEmpty { hlsBaseName(u) }
 
         // v0.36.678: dasar relatif = final redirect, pemilik header = asal; dipisah di tipe sesi
         val sesi = PlaylistSession.open(text, relativeBase = finalUrl, headerOwner = owner)
@@ -329,7 +330,7 @@ class DirectExtractor(
                 path = "/$name",
                 name = name,
                 size = 0L, // playlist media tidak menyebut laju bit: ukuran baru ketahuan setelah diunduh
-                dlink = HlsMark.mark(url), // r2: alamat asal, supaya SniffHeaders per URL persis tetap ketemu dan token redirect tidak disimpan
+                dlink = HlsMark.mark(url, MediaName.ofHls(u.toString())), // r2: alamat asal, supaya SniffHeaders per URL persis tetap ketemu dan token redirect tidak disimpan
                 source = laneId,
                 sizeUnknown = true,
             )
