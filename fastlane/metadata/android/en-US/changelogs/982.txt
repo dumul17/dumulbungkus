@@ -1,0 +1,1 @@
+Adblock: in standard mode the adaptive score is only an indicator and does not block. It only blocks in host-list test mode.

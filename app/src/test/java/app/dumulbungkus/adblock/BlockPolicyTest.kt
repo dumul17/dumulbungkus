@@ -22,6 +22,7 @@ class BlockPolicyTest {
         val rules: Set<String> = emptySet(),
         val bundled: Set<String> = emptySet(),
         val extra: Set<String> = emptySet(),
+        val skor: Boolean = true,
     ) : BlockPolicy.Env {
         val calls = ArrayList<String>()
         override fun hostOf(url: String): String {
@@ -35,6 +36,7 @@ class BlockPolicyTest {
         override fun ruleHosts(): Set<String> = rules
         override fun bundledHosts(): Set<String> = bundled
         override fun extraHosts(): Set<String> { calls.add("extra"); return extra }
+        override fun scoreAktif(): Boolean = skor
     }
 
     private fun block(
@@ -212,6 +214,7 @@ class BlockPolicyTest {
 
     @Test fun skorDiAtasAtauTepatDiAmbangDiblokirUntukSumberDayaPihakKetiga() {
         assertTrue(block("https://metrics.example.org/collect", sub = true)) // 50 + 35 = 85
+        assertFalse("mode standar skor cuma indikator", block("https://metrics.example.org/collect", sub = true, env = Env(skor = false)))
         assertTrue(block("https://px.example.org/event", sub = true)) // 50 + 20 = 70, tepat di ambang
     }
 

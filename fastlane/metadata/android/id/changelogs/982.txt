@@ -1,0 +1,1 @@
+Adblock: di mode standar skor adaptif cuma indikator, tidak ikut memblokir. Skor hanya memblokir di mode tes daftar host.

@@ -249,7 +249,7 @@ class AdScoreTest {
         val akhir = src.drop(awal).indexOfFirst { it == "    }" } + awal
         for ((i, baris) in src.withIndex()) if ("AdScore" in baris) assertTrue("AdScore dibaca di luar scoreBlocks: $baris", i in awal..akhir)
         assertEquals("scoreBlocks dipanggil sekali (plus definisinya)", 2, src.count { "scoreBlocks(" in it })
-        assertTrue("hanya sumber daya halaman non-media", src.any { "return sub && !media && scoreBlocks(url, h, pageHost, method, env)" in it })
+        assertTrue("hanya sumber daya halaman non-media", src.any { "return sub && !media && env.scoreAktif() && scoreBlocks(url, h, pageHost, method, env)" in it })
     }
 
     @Test fun requestTapMenghitungVonisDuluBaruSkorBayanganDanMengirimMetode() {

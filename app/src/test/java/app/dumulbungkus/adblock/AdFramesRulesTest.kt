@@ -13,6 +13,11 @@ import org.junit.Test
 class AdFramesRulesTest {
     private val json = AdFrames.rulesJson()
 
+    @Test fun ambangSkorIkutMode() {
+        assertTrue(AdFrames.rulesJson(false).contains("\"block\":101"))
+        assertTrue(AdFrames.rulesJson(true).contains("\"block\":70"))
+    }
+
     @Test fun jsonListMeloloskanKutipDanGarisMiring() {
         assertEquals("[]", AdFrames.jsonList(emptyList()))
         assertEquals("[\"a\",\"b\"]", AdFrames.jsonList(listOf("a", "b")))

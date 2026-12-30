@@ -32,6 +32,9 @@ internal object BlockPolicy {
 
         /** Daftar host unduhan; hanya dibaca kalau bukan media. */
         fun extraHosts(): Set<String>
+
+        /** v0.36.771: skor adaptif hanya memblokir di mode tes; mode standar skor cuma indikator. */
+        fun scoreAktif(): Boolean
     }
 
     /**
@@ -222,7 +225,7 @@ internal object BlockPolicy {
         // ([sub]) dan bukan media: tautan yang diketuk (navigasi/popup) dan temuan pengintai tidak ikut. Daftar host tetap menang lebih dulu.
         // v0.36.430 (adblock adaptif, patch 6): domain telemetri/RUM/replay, hanya kalau saklarnya nyala; sebelum vonis skor karena lebih pasti
         if (rum && sub && !media && rumBlocks(h, pageHost, env)) return true
-        if (!hostListed(h, media, env)) return sub && !media && scoreBlocks(url, h, pageHost, method, env)
+        if (!hostListed(h, media, env)) return sub && !media && env.scoreAktif() && scoreBlocks(url, h, pageHost, method, env)
         if (pageHost.isNotEmpty()) {
             if (Site.same(h, pageHost)) return false // situsnya sendiri
             if (env.isAllowed(pageHost)) return false
