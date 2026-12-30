@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -558,13 +559,13 @@ internal fun SessionKind(folder: Boolean, name: String = "") {
 }
 
 @Composable
-internal fun Section(content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(pad: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth().glass(RoundedCornerShape(12.dp)),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent),
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(pad),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             content = content,
         )

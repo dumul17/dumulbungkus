@@ -58,6 +58,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -263,7 +264,7 @@ fun AntreanScreen(
                     val paused = (cur as? DownloadUi.Running)?.paused == true
                     if (filter == 1 && paused || filter == 2 && !paused) return@item
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(CardPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MediaIcon(a.pending.info.files.map { it.path })
                             Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
@@ -294,7 +295,7 @@ fun AntreanScreen(
                                 label = a.pending.label,
                             )
                         } else {
-                            PreparingCard(label = a.pending.label)
+                            PreparingCard(label = a.pending.label, pad = 0.dp)
                         }
                     }
                     }
@@ -303,10 +304,7 @@ fun AntreanScreen(
         }
         for (g in if (filter == 1) emptyList() else groups) {
             items(g.queued, key = { "q:" + it.id }) { q ->
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    SourceLabel(g.id)
-                    QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
-                }
+QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
             }
         }
         for (g in if (filter == 1) emptyList() else groups) {
@@ -481,12 +479,13 @@ private fun PreparingCard(
     title: String = stringResource(R.string.progress_prepare),
     stage: String? = null,
     onCancel: (() -> Unit)? = null,
+    pad: Dp = CardPad,
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(pad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             if (label.isNotBlank()) {
                 Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -514,11 +513,12 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+            modifier = Modifier.padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(files.map { it.path })
             Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SourceLabel(item.sourceId)
                 Text(
                     text = p.label.ifBlank { stringResource(R.string.queue_unnamed) },
                     style = MaterialTheme.typography.bodyMedium,
@@ -596,7 +596,7 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
     }
-    Section {
+    Section(pad = CardPad) {
         Text(text = stringResource(R.string.antrean_interrupted_title), style = MaterialTheme.typography.titleMedium)
         SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName)
         Text(
@@ -719,7 +719,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+            modifier = Modifier.padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(s.paths)
@@ -823,7 +823,7 @@ private fun ScheduleHoldCard() {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(modifier = Modifier.padding(CardPad), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = stringResource(R.string.sched_hold_title),
                 style = MaterialTheme.typography.titleMedium,

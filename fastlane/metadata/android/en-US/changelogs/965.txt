@@ -1,0 +1,1 @@
+Active download cards are tighter and the progress track no longer sinks into the card.

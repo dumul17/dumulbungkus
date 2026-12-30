@@ -37,6 +37,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.dumulbungkus.download.Bandwidth
@@ -89,7 +90,7 @@ fun hasJobCard(state: DownloadUi): Boolean =
 
 /** Pesan galat ramah; detail teknisnya (kalau ada) bisa dibuka-tutup. */
 @Composable
-internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)? = null) {
+internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)? = null, pad: Dp = 16.dp) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -99,10 +100,10 @@ internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)
             text = message,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(pad),
         )
         if (onRelogin != null) {
-            Button(onClick = onRelogin, modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+            Button(onClick = onRelogin, modifier = Modifier.padding(start = pad, end = pad, bottom = 8.dp)) {
                 Text(stringResource(R.string.relogin_button))
             }
         }
@@ -116,7 +117,7 @@ internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                    modifier = Modifier.padding(start = pad, end = pad, bottom = pad),
                 )
             }
         }
@@ -224,7 +225,7 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
             }
             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 if (!preparing) {
-                    IconButton(onClick = onPause, enabled = !remuxing) {
+                    IconButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.size(36.dp)) {
                         Icon(
                             painterResource(if (state.paused) R.drawable.ic_play_arrow else R.drawable.ic_pause),
                             contentDescription = stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause),
@@ -232,7 +233,7 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
                         )
                     }
                 }
-                IconButton(onClick = onCancel) {
+                IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
                     Icon(
                         painterResource(R.drawable.ic_close),
                         contentDescription = stringResource(R.string.btn_cancel),
@@ -252,7 +253,7 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
 private fun DownloadResult(d: DownloadUi, canRetry: Boolean, onRetry: () -> Unit, celebrate: Boolean = false) {
     when (d) {
         is DownloadUi.Failed -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ErrorCard(message = d.message, detail = d.detail)
+            ErrorCard(message = d.message, detail = d.detail, pad = CardPad)
             // zip sumber penggabungan hilang dan rencananya lengkap: user yang memutuskan unduh penuh ulang (v0.35.29)
             if (d.redo != null && canRetry) {
                 Button(onClick = onRetry, modifier = Modifier.fillMaxWidth()) {
@@ -342,7 +343,7 @@ private fun ResultCard(
     ) {
         if (icon != null) {
             Row(
-                modifier = Modifier.padding(16.dp),
+                modifier = Modifier.padding(CardPad),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -355,7 +356,7 @@ private fun ResultCard(
                 Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color)
             }
         } else {
-            Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(16.dp))
+            Text(text = message, style = MaterialTheme.typography.bodyMedium, color = color, modifier = Modifier.padding(CardPad))
         }
         if (!detail.isNullOrEmpty()) {
             Text(
@@ -363,7 +364,7 @@ private fun ResultCard(
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
+                modifier = Modifier.padding(start = CardPad, end = CardPad, bottom = CardPad),
             )
         }
     }

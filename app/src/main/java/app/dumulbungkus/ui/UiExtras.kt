@@ -45,9 +45,11 @@ import kotlin.math.min
  * Bilah progres bergradien (v0.35.85): isinya hijau ke kuning pisang (kepala bilah paling kuning) dengan kilau tipis yang
  * lewat pelan. [progress] null = tak tentu: satu segmen meluncur bolak-balik. Semua animasi dibaca di tahap gambar saja.
  */
+internal val CardPad = 10.dp
+
 @Composable
 fun GradientProgress(progress: Float?, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    val track = MaterialTheme.colorScheme.background
+    val track = MaterialTheme.colorScheme.surfaceContainerHighest
     val transition = rememberInfiniteTransition(label = "gp")
     val sweep by transition.animateFloat(
         initialValue = 0f,
