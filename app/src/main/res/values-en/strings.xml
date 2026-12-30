@@ -151,6 +151,11 @@
     <string name="tab_beranda">Home</string>
     <string name="tab_antrean">Queue</string>
     <string name="tab_lainnya">More</string>
+    <string name="antrean_filter_all">All (%1$d)</string>
+    <string name="antrean_filter_running">Downloading (%1$d)</string>
+    <string name="antrean_filter_unfinished">Unfinished (%1$d)</string>
+    <string name="antrean_filter_empty">No downloads in this filter.</string>
+    <string name="antrean_actions">Actions</string>
     <string name="antrean_empty">No downloads yet. Check a link and pick files on Home, then tap Download. Progress, results, and Retry appear here.</string>
     <string name="antrean_interrupted_title">Download interrupted</string>
     <string name="antrean_interrupted_desc">The app was closed or updated while this download was running. Resume by checking its link again and completing the rest: parts that provably still match are skipped or continued, and anything unproven is downloaded again.</string>
@@ -170,9 +175,6 @@
     <string name="queue_clear">Cancel all waiting</string>
     <string name="results_clear">Clear all results</string>
     <string name="result_dismiss">Close</string>
-    <string name="antrean_sum_running">%d running</string>
-    <string name="antrean_sum_queued">%d queued</string>
-    <string name="antrean_sum_done">%d done</string>
     <string name="notif_queued">+%d queued</string>
     <string name="resume_goto_home">Go to Home</string>
     <string name="compose_placeholder_lainnya">Settings and About aren\'t here yet.</string>

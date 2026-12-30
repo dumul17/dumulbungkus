@@ -1,0 +1,1 @@
+Tab Antrean jadi satu kolom tanpa laci per sumber: filter Semua/Sedang diunduh/Belum selesai, label sumber di kartu, ikon media, menu aksi, riwayat terpisah.

@@ -1,0 +1,1 @@
+Queue is now one column without per-source drawers: All/Downloading/Unfinished filters, source labels on cards, media icons, action menus, separate history.

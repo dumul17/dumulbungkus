@@ -538,17 +538,16 @@ private fun AccountCard(
  */
 @Composable
 internal fun SessionKind(folder: Boolean, name: String = "") {
-    val color = if (folder) MaterialTheme.colorScheme.primary else Color(0xFFB69CFF)
+    val color = MaterialTheme.colorScheme.primary
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             painter = painterResource(if (folder) R.drawable.ic_folder else R.drawable.ic_archive),
-            contentDescription = null,
+            contentDescription = stringResource(if (folder) R.string.data_session_kind_folder else R.string.data_session_kind_zip),
             tint = color,
             modifier = Modifier.size(18.dp),
         )
-        val kind = stringResource(if (folder) R.string.data_session_kind_folder else R.string.data_session_kind_zip)
-        Text(
-            text = if (name.isBlank()) kind else "$kind \u00b7 $name",
+        if (name.isNotBlank()) Text(
+            text = name,
             style = MaterialTheme.typography.labelMedium,
             color = color,
             maxLines = 1,

@@ -74,7 +74,7 @@ fun DownloadJobCard(
             )
         }
         when (state) {
-            is DownloadUi.Running -> ProgressCard(state = state, onPause = onPause, onCancel = onCancel)
+            is DownloadUi.Running -> ProgressCard(state = state, label = label, onPause = onPause, onCancel = onCancel)
             is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
                 DownloadResult(state, canRetry = canRetry, onRetry = onRetry, celebrate = celebrate)
             else -> Unit
@@ -128,7 +128,7 @@ internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)
  * dan Jeda belum ada (sama dengan UI lama).
  */
 @Composable
-private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCancel: () -> Unit) {
+private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -> Unit, onCancel: () -> Unit) {
     val ctx = LocalContext.current
     val p = state.progress
     val preparing = p.index == 0
@@ -138,7 +138,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = when {
                     preparing -> stringResource(R.string.progress_prepare)
@@ -196,7 +196,8 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                     color = Cyber.Warn,
                 )
             }
-            if (p.name.isNotEmpty()) {
+            // v0.36.752: nama file yang sama dengan label kartu tidak diulang
+            if (p.name.isNotEmpty() && !label.endsWith(p.name)) {
                 Text(
                     text = p.name,
                     style = MaterialTheme.typography.bodyMedium,
@@ -205,7 +206,8 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (determinate && !remuxing) {
+            // v0.36.752: unduhan satu file cukup baris total; rincian file hanya untuk banyak file
+            if (determinate && !remuxing && (p.total > 1 || p.shownTotal <= 0L)) {
                 Text(
                     text = if (p.fileTotal > 0) {
                         stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal))
@@ -216,7 +218,7 @@ private fun ProgressCard(state: DownloadUi.Running, onPause: () -> Unit, onCance
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
                 if (!preparing) {
                     OutlinedButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.weight(1f)) {
                         Text(stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause))

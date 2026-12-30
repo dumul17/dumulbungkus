@@ -1,11 +1,7 @@
 package app.dumulbungkus.ui
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
 import androidx.compose.animation.core.tween
@@ -18,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -32,6 +30,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -45,6 +46,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,18 +177,44 @@ fun AntreanScreen(
         )
     }
     val scheduleHold by DownloadHub.scheduleHold.collectAsStateWithLifecycle() // v0.36.128
-    val groups = remember(actives, queue, results, history) { buildGroups(actives, queue, results, history) }
-    val anyActive = groups.any { it.active != null }
-    // lipatan yang diubah user menang; bawaan: terbuka kalau sumbernya sedang aktif, atau kalau tidak ada yang berjalan
-    val toggled = remember { mutableStateMapOf<String, Boolean>() }
+    val visibleHistory = remember(history, destBusy) { history.filterNot { it in destBusy } }
+    val groups = remember(actives, queue, results, visibleHistory) { buildGroups(actives, queue, results, visibleHistory) }
+    var filter by rememberSaveable { mutableIntStateOf(0) } // 0 semua, 1 sedang diunduh, 2 belum selesai
+    val unfinishedResults = results.count {
+        it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled ||
+            (it.state is DownloadUi.Finished && it.state.failed > 0)
+    }
+    val filterCounts = listOf(
+        actives.size + queue.size + results.size + interrupted.size,
+        actives.size,
+        queue.size + unfinishedResults + interrupted.size,
+    )
     // v0.35.87: hanya hasil yang selesai selagi layar ini terbuka yang dirayakan (id lebih besar dari yang sudah ada saat masuk)
     val celebrateAfter = remember { results.maxOfOrNull { it.id } ?: -1L }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        item(key = "filter") {
+            val chipScroll = rememberScrollState()
+            Box {
+            Row(modifier = Modifier.horizontalScroll(chipScroll).padding(end = 18.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val labels = listOf(
+                    stringResource(R.string.antrean_filter_all, filterCounts[0]),
+                    stringResource(R.string.antrean_filter_running, filterCounts[1]),
+                    stringResource(R.string.antrean_filter_unfinished, filterCounts[2]),
+                )
+                labels.forEachIndexed { i, label ->
+                    FilterChip(selected = filter == i, onClick = { filter = i }, label = { Text(label, maxLines = 1) })
+                }
+            }
+            if (chipScroll.maxValue > 0 && chipScroll.value < chipScroll.maxValue) {
+                Text("›", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterEnd))
+            }
+            }
+        }
         if (scheduleHold) {
             item(key = "schedule-hold") { ScheduleHoldCard() }
         }
@@ -200,7 +228,7 @@ fun AntreanScreen(
                 )
             }
         }
-        items(interrupted, key = { "i:" + it.folder + ":" + it.zipUri + ":" + it.time }) { s ->
+        items(if (filter == 1) emptyList() else interrupted, key = { "i:" + it.folder + ":" + it.zipUri + ":" + it.time }) { s ->
             InterruptedCard(
                 s = s,
                 canResume = prep == null && !chk.loading && (s.folder || !toFolder),
@@ -212,110 +240,121 @@ fun AntreanScreen(
                 },
             )
         }
-        for (g in groups) {
-            val open = toggled[g.id] ?: (g.active != null || !anyActive)
-            item(key = "h:" + g.id) {
-                // label sumber inti "Link langsung" (dan jalurnya) diterjemahkan di sini; label inti tidak diubah
-                val lane = g.id.removePrefix("direct").toIntOrNull()
-                GroupHeader(
-                    label = when {
-                        g.id == "direct" -> stringResource(R.string.br_direct_link_label)
-                        lane != null && lane >= 2 -> stringResource(R.string.br_direct_link_lane_label, lane)
-                        else -> Sources.byId(g.id)?.label ?: g.id
-                    },
-                    summary = groupSummary(ctx, g),
-                    open = open,
-                    accent = if (g.active != null) Cyber.Ok else if (g.queued.isNotEmpty()) Cyber.Warn else null,
-                    onToggle = { toggled[g.id] = !open },
-                )
-            }
-            if (!open) continue
+        // v0.36.752: satu kolom tanpa laci per sumber; sumber jadi label kecil di tiap kartu
+        for (g in if (filter == 2) emptyList() else groups) {
             val a = g.active
             if (a != null) {
                 item(key = "a:" + a.id) {
                     val slot = DownloadHub.slotFor(a.sourceId)
                     val st by slot.state.collectAsStateWithLifecycle()
                     val cur = st
-                    if (cur is DownloadUi.Running) {
-                        DownloadJobCard(
-                            state = cur,
-                            canRetry = false,
-                            onPause = { slot.requestPaused(!slot.paused) },
-                            onCancel = { onCancelActive(a.id) }, // v0.35.26: dialog konfirmasi di DownloadFlow, satu pintu untuk zip dan folder
-                            onRetry = {},
-                            label = a.pending.label,
-                        )
-                    } else {
-                        // item sudah diambil service tapi progres pertama belum masuk
-                        PreparingCard(label = a.pending.label)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            MediaIcon(a.pending.info.files.map { it.path })
+                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
+                                SourceLabel(g.id)
+                                var dest by remember(a.id) { mutableStateOf("") }
+                                LaunchedEffect(a.id) {
+                                    dest = a.pending.finalName ?: withContext(Dispatchers.IO) {
+                                        val u = a.pending.uri
+                                        runCatching {
+                                            (if (a.pending.toFolder) DocumentFile.fromTreeUri(ctx, u)
+                                            else DocumentFile.fromSingleUri(ctx, u))?.name
+                                        }.getOrNull().orEmpty()
+                                    }
+                                }
+                                if (dest.isNotBlank() && dest.removeSuffix(".zip") != a.pending.label) {
+                                    SessionKind(a.pending.toFolder, dest)
+                                }
+                            }
+                            // v0.36.752: kartu aktif tanpa menu ⋮; Jeda/Batal tombol utama di kartu, menu hanya mendobelkan
+                        }
+                        if (cur is DownloadUi.Running) {
+                            DownloadJobCard(
+                                state = cur,
+                                canRetry = false,
+                                onPause = { slot.requestPaused(!slot.paused) },
+                                onCancel = { onCancelActive(a.id) },
+                                onRetry = {},
+                                label = a.pending.label,
+                            )
+                        } else {
+                            PreparingCard(label = a.pending.label)
+                        }
                     }
                 }
             }
+        }
+        for (g in if (filter == 1) emptyList() else groups) {
             items(g.queued, key = { "q:" + it.id }) { q ->
-                QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
-            }
-            items(g.results, key = { "r:" + it.id }) { r ->
-                val cs = cardSessions[r.id]
-                ResultEntry(
-                    r = r,
-                    fresh = r.id > celebrateAfter,
-                    canRetry = !chk.loading,
-                    onRetry = { plan -> onRetry(plan) },
-                    session = cs,
-                    canResume = cs != null && !chk.loading && (cs.folder || !toFolder) && cs !in destBusy,
-                    destBusy = cs != null && cs in destBusy,
-                    zipNeedsZipMode = cs != null && !cs.folder && toFolder,
-                    // kartunya ditutup begitu Lanjutkan diketuk (unduhan baru punya kartunya sendiri); kalau Lanjutkan batal
-                    // di tengah jalan, sesinya muncul lagi di daftar riwayat
-                    onResume = {
-                        DownloadHub.dismissResult(r.id)
-                        cs?.let(onResumeSession)
-                    },
-                )
-            }
-            // v0.35.58: riwayat unduhan sumber ini, tertutup bawaan (Lanjutkan dan Hapus lewat ikon)
-            val hist = g.history
-            if (hist.isNotEmpty()) {
-                val hOpen = histOpen[g.id] ?: false
-                item(key = "hh:" + g.id) {
-                    HistoryHeader(count = hist.size, open = hOpen, onToggle = { histOpen[g.id] = !hOpen })
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SourceLabel(g.id)
+                    QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
                 }
-                if (hOpen) {
-                    val showAll = histAll[g.id] ?: false
-                    val shown = if (showAll) hist else hist.take(HISTORY_PREVIEW)
-                    itemsIndexed(shown, key = { i, _ -> "hs:" + g.id + ":" + i }) { _, h ->
+            }
+        }
+        for (g in if (filter == 1) emptyList() else groups) {
+            items(g.results.filter { filter == 0 || it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled || (it.state is DownloadUi.Finished && it.state.failed > 0) }, key = { "r:" + it.id }) { r ->
+                val cs = cardSessions[r.id]
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SourceLabel(g.id)
+                    ResultEntry(
+                        r = r,
+                        fresh = r.id > celebrateAfter,
+                        canRetry = !chk.loading,
+                        onRetry = { plan -> onRetry(plan) },
+                        session = cs,
+                        canResume = cs != null && !chk.loading && (cs.folder || !toFolder) && cs !in destBusy,
+                        destBusy = cs != null && cs in destBusy,
+                        zipNeedsZipMode = cs != null && !cs.folder && toFolder,
+                        onResume = {
+                            DownloadHub.dismissResult(r.id)
+                            cs?.let(onResumeSession)
+                        },
+                    )
+                }
+            }
+        }
+        if (filter == 0 && visibleHistory.isNotEmpty()) {
+            val hOpen = histOpen["all"] ?: false
+            item(key = "hh:all") {
+                HistoryHeader(count = visibleHistory.size, open = hOpen, onToggle = { histOpen["all"] = !hOpen })
+            }
+            if (hOpen) {
+                val showAll = histAll["all"] ?: false
+                val shown = if (showAll) visibleHistory else visibleHistory.take(HISTORY_PREVIEW)
+                itemsIndexed(shown, key = { i, _ -> "hs:all:" + i }) { _, h ->
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        SourceLabel(h.source)
                         RiwayatRow(
                             s = h,
-                            // v0.35.59: boleh saat ada unduhan lain (masuk antrean); nonaktif hanya kalau tujuannya sendiri sedang
-                            // jalan atau antre. Zip hanya dilanjutkan dari mode zip.
-                            canResume = !chk.loading && (h.folder || !toFolder) && h !in destBusy,
-                            destBusy = h in destBusy,
+                            canResume = !chk.loading && (h.folder || !toFolder),
                             gone = h in gone,
                             onResume = { onResumeSession(h) },
                             onRemove = { askRemove = h },
                         )
                     }
-                    if (hist.size > HISTORY_PREVIEW) {
-                        item(key = "hm:" + g.id) {
-                            TextButton(onClick = { histAll[g.id] = !showAll }) {
-                                Text(
-                                    if (showAll) {
-                                        stringResource(R.string.data_sessions_less)
-                                    } else {
-                                        stringResource(R.string.data_sessions_more, hist.size)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    if (toFolder && hist.any { !it.folder }) {
-                        item(key = "hn:" + g.id) {
+                }
+                if (visibleHistory.size > HISTORY_PREVIEW) {
+                    item(key = "hm:all") {
+                        TextButton(onClick = { histAll["all"] = !showAll }) {
                             Text(
-                                text = stringResource(R.string.data_sessions_tofolder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                if (showAll) {
+                                    stringResource(R.string.data_sessions_less)
+                                } else {
+                                    stringResource(R.string.data_sessions_more, visibleHistory.size)
+                                },
                             )
                         }
+                    }
+                }
+                if (toFolder && visibleHistory.any { !it.folder }) {
+                    item(key = "hn:all") {
+                        Text(
+                            text = stringResource(R.string.data_sessions_tofolder),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -325,7 +364,10 @@ fun AntreanScreen(
                 EmptyState(text = stringResource(R.string.antrean_empty))
             }
         }
-        if (queue.size >= 2 || results.size >= 2) {
+        if (filter != 0 && filterCounts[filter] == 0 && prep == null && !(groups.isEmpty() && interrupted.isEmpty())) {
+            item(key = "filter-empty") { EmptyState(text = stringResource(R.string.antrean_filter_empty)) }
+        }
+        if (filter == 0 && (queue.size >= 2 || results.size >= 2)) {
             item(key = "bulk") {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (queue.size >= 2) {
@@ -384,52 +426,39 @@ private fun buildGroups(
         .sortedByDescending { it.active != null }
 }
 
-/** "1 jalan, 3 antri, 2 selesai" (bagian yang kosong dilewati). */
-private fun groupSummary(ctx: Context, g: SourceGroup): String {
-    val parts = ArrayList<String>(3)
-    if (g.active != null) parts.add(ctx.getString(R.string.antrean_sum_running, 1))
-    if (g.queued.isNotEmpty()) parts.add(ctx.getString(R.string.antrean_sum_queued, g.queued.size))
-    if (g.results.isNotEmpty()) parts.add(ctx.getString(R.string.antrean_sum_done, g.results.size))
-    return parts.joinToString(", ")
+/** v0.36.752: ikon media; isi campuran atau tak dikenal memakai ikon folder generik. */
+@Composable
+private fun MediaIcon(paths: List<String>) {
+    fun category(name: String): Int? = when (name.substringAfterLast('.', "").lowercase()) {
+        "mp4", "mkv", "webm", "mov", "ts", "m3u8" -> R.drawable.ic_videocam
+        "mp3", "flac", "opus", "ogg", "m4a", "wav" -> R.drawable.ic_audiotrack
+        "jpg", "jpeg", "png", "webp", "gif" -> R.drawable.ic_image
+        "zip", "rar", "7z" -> R.drawable.ic_archive
+        else -> null
+    }
+    val kinds = paths.mapNotNull(::category).toSet()
+    val icon = if (kinds.size == 1) kinds.single() else R.drawable.ic_folder
+    Box(
+        modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+    }
 }
 
-/** Id hasil yang sudah dirayakan (sekali per hasil selama proses hidup). */
-private val celebratedIds = HashSet<Long>()
-
-/** Header sumber (v0.35.87): kartu bundar dengan inisial sumber, ringkasan, panah yang berputar, dan garis aksen di kiri. */
+/** v0.36.752: label sumber kecil di atas kartu, pengganti laci per sumber. */
 @Composable
-private fun GroupHeader(label: String, summary: String, open: Boolean, accent: Color?, onToggle: () -> Unit) {
-    val rot by animateFloatAsState(if (open) 0f else -90f, tween(200), label = "group-chevron")
-    val primary = MaterialTheme.colorScheme.secondary
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .glass(RoundedCornerShape(14.dp))
-            .drawBehind { if (accent != null) drawRect(accent, size = Size(3.dp.toPx(), size.height)) }
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(
-            modifier = Modifier.size(36.dp).background(primary.copy(alpha = 0.15f), CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(text = label.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = primary)
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(text = label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-            if (summary.isNotEmpty()) {
-                Text(text = summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Icon(
-            painter = painterResource(R.drawable.ic_arrow_drop_down),
-            contentDescription = null,
-            tint = primary,
-            modifier = Modifier.size(24.dp).rotate(rot),
-        )
-    }
+private fun SourceLabel(id: String) {
+    val lane = id.removePrefix("direct").toIntOrNull()
+    Text(
+        text = when {
+            id == "direct" -> stringResource(R.string.br_direct_link_label)
+            lane != null && lane >= 2 -> stringResource(R.string.br_direct_link_lane_label, lane)
+            else -> Sources.byId(id)?.label ?: id
+        },
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary,
+    )
 }
 
 /** Item yang sudah diambil service tapi belum punya progres. */
@@ -444,7 +473,7 @@ private fun PreparingCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (label.isNotBlank()) {
                 Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -472,10 +501,11 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 8.dp),
+            modifier = Modifier.padding(start = 12.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MediaIcon(files.map { it.path })
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = p.label.ifBlank { stringResource(R.string.queue_unnamed) },
                     style = MaterialTheme.typography.bodyMedium,
@@ -497,6 +527,9 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
         }
     }
 }
+
+/** Id hasil yang sudah dirayakan (sekali per hasil selama proses hidup). */
+private val celebratedIds = HashSet<Long>()
 
 /** Satu hasil unduhan (kartu hasil + Tutup). */
 @Composable
@@ -552,7 +585,7 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
     }
     Section {
         Text(text = stringResource(R.string.antrean_interrupted_title), style = MaterialTheme.typography.titleMedium)
-        SessionKind(s.folder, s.zipName)
+        SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName)
         Text(
             text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
             style = MaterialTheme.typography.bodyMedium,
@@ -663,7 +696,7 @@ private fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDow
 
 /** Satu riwayat unduhan: jenis, judul, jumlah file dan kapan; Lanjutkan dan Hapus berupa ikon (v0.35.58). */
 @Composable
-private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, gone: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
     val replaced = s.replacedBy.isNotEmpty()
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
@@ -676,9 +709,10 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, gone
             modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            MediaIcon(s.paths)
+            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, s.zipName) }
+                    Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
                     if (!replaced) StatusChip(s, gone)
                 }
                 Text(
@@ -698,21 +732,26 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, destBusy: Boolean, gone
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else if (destBusy) {
-                    Text(
-                        text = stringResource(R.string.riwayat_dest_busy),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
+                }
+            }
+            var menu by remember { mutableStateOf(false) }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.antrean_actions))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!replaced) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.data_session_resume)) },
+                            enabled = canResume,
+                            onClick = { menu = false; onResume() },
+                        )
+                    }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.data_session_remove)) },
+                        onClick = { menu = false; onRemove() },
                     )
                 }
-            }
-            if (!replaced) {
-                IconButton(onClick = onResume, enabled = canResume) {
-                    Icon(painterResource(R.drawable.ic_play_arrow), contentDescription = stringResource(R.string.data_session_resume))
-                }
-            }
-            IconButton(onClick = onRemove) {
-                Icon(painterResource(R.drawable.ic_delete), contentDescription = stringResource(R.string.data_session_remove))
             }
         }
     }
