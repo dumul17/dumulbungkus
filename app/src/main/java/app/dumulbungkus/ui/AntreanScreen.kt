@@ -4,8 +4,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.background
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -15,7 +13,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import android.widget.Toast
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +28,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import java.util.Calendar
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
@@ -46,7 +48,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -54,7 +55,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -97,6 +97,8 @@ import androidx.compose.foundation.border
 @Composable
 fun AntreanScreen(
     vm: MainViewModel,
+    riwayat: Boolean,
+    onRiwayat: (Boolean) -> Unit,
     onRetry: (RetryPlan) -> Unit,
     onResumeZip: () -> Unit,
     onResumeSession: (DlSession) -> Unit,
@@ -162,8 +164,6 @@ fun AntreanScreen(
     LaunchedEffect(allSessions, resumeRev) {
         gone = withContext(Dispatchers.IO) { allSessions.filter { it.replacedBy.isEmpty() && targetGone(ctx, it) }.toSet() }
     }
-    val histOpen = remember { mutableStateMapOf<String, Boolean>() }
-    val histAll = remember { mutableStateMapOf<String, Boolean>() }
     var askRemove by remember { mutableStateOf<DlSession?>(null) }
     askRemove?.let { s ->
         AlertDialog(
@@ -183,7 +183,12 @@ fun AntreanScreen(
     }
     val scheduleHold by DownloadHub.scheduleHold.collectAsStateWithLifecycle() // v0.36.128
     val visibleHistory = remember(history, destBusy) { history.filterNot { it in destBusy } }
-    val groups = remember(actives, queue, results, visibleHistory) { buildGroups(actives, queue, results, visibleHistory) }
+    val groups = remember(actives, queue, results) { buildGroups(actives, queue, results) }
+    // v0.36.759: riwayat per hari, terbaru di atas
+    val historyByDay = remember(visibleHistory) { visibleHistory.sortedByDescending { it.time }.groupBy { dayStart(it.time) }.toList() }
+    // gulir tiap sub-tab diingat sendiri
+    val queueScroll = rememberLazyListState()
+    val historyScroll = rememberLazyListState()
     var filter by rememberSaveable { mutableIntStateOf(0) } // 0 semua, 1 sedang diunduh, 2 belum selesai
     val unfinishedResults = results.count {
         it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled ||
@@ -206,11 +211,41 @@ fun AntreanScreen(
     // v0.35.87: hanya hasil yang selesai selagi layar ini terbuka yang dirayakan (id lebih besar dari yang sudah ada saat masuk)
     val celebrateAfter = remember { results.maxOfOrNull { it.id } ?: -1L }
 
+    Column(modifier = modifier) {
+    SubTabs(riwayat = riwayat, onRiwayat = onRiwayat)
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        state = if (riwayat) historyScroll else queueScroll,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        if (riwayat) {
+            if (historyByDay.isEmpty()) {
+                item(key = "h-empty") { EmptyState(text = stringResource(R.string.antrean_history_empty)) }
+            }
+            historyByDay.forEach { (day, sessions) ->
+                item(key = "hd:$day") { DayHeader(day) }
+                itemsIndexed(sessions, key = { i, _ -> "hs:$day:$i" }) { _, h ->
+                    RiwayatRow(
+                        s = h,
+                        canResume = !chk.loading && (h.folder || !toFolder),
+                        gone = h in gone,
+                        onResume = { onResumeSession(h) },
+                        onRemove = { askRemove = h },
+                    )
+                }
+            }
+            if (toFolder && visibleHistory.any { !it.folder }) {
+                item(key = "hn") {
+                    Text(
+                        text = stringResource(R.string.data_sessions_tofolder),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            return@LazyColumn
+        }
         item(key = "filter") {
             val chipScroll = rememberScrollState()
             Box {
@@ -326,47 +361,6 @@ QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
                     )
             }
         }
-        if (filter == 0 && visibleHistory.isNotEmpty()) {
-            val hOpen = histOpen["all"] ?: false
-            item(key = "hh:all") {
-                HistoryHeader(count = visibleHistory.size, open = hOpen, onToggle = { histOpen["all"] = !hOpen })
-            }
-            if (hOpen) {
-                val showAll = histAll["all"] ?: false
-                val shown = if (showAll) visibleHistory else visibleHistory.take(HISTORY_PREVIEW)
-                itemsIndexed(shown, key = { i, _ -> "hs:all:" + i }) { _, h ->
-                    RiwayatRow(
-                            s = h,
-                            canResume = !chk.loading && (h.folder || !toFolder),
-                            gone = h in gone,
-                            onResume = { onResumeSession(h) },
-                            onRemove = { askRemove = h },
-                        )
-                }
-                if (visibleHistory.size > HISTORY_PREVIEW) {
-                    item(key = "hm:all") {
-                        TextButton(onClick = { histAll["all"] = !showAll }) {
-                            Text(
-                                if (showAll) {
-                                    stringResource(R.string.data_sessions_less)
-                                } else {
-                                    stringResource(R.string.data_sessions_more, visibleHistory.size)
-                                },
-                            )
-                        }
-                    }
-                }
-                if (toFolder && visibleHistory.any { !it.folder }) {
-                    item(key = "hn:all") {
-                        Text(
-                            text = stringResource(R.string.data_sessions_tofolder),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
         if (groups.isEmpty() && interrupted.isEmpty() && prep == null) {
             item(key = "empty") {
                 EmptyState(text = stringResource(R.string.antrean_empty))
@@ -393,6 +387,7 @@ QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
             }
         }
     }
+    }
 }
 
 /** Isi Antrean untuk satu sumber: yang berjalan, yang menunggu, dan hasilnya (terbaru di atas). */
@@ -401,7 +396,6 @@ private class SourceGroup(
     val active: QueueItem?,
     val queued: List<QueueItem>,
     val results: List<ResultItem>,
-    val history: List<DlSession> = emptyList(), // v0.35.58: riwayat unduhan (catatan Lanjutkan) sumber ini
 )
 
 /** Kelompokkan per sumber: yang sedang aktif paling atas, lalu urutan sumber terdaftar, lalu sumber lain. */
@@ -409,18 +403,16 @@ private fun buildGroups(
     actives: Map<String, QueueItem>,
     queue: List<QueueItem>,
     results: List<ResultItem>,
-    history: List<DlSession>,
 ): List<SourceGroup> {
     val ids = LinkedHashSet<String>()
     for (src in Sources.all) {
         val used = actives.containsKey(src.id) || queue.any { it.sourceId == src.id } ||
-            results.any { it.sourceId == src.id } || history.any { it.source == src.id }
+            results.any { it.sourceId == src.id }
         if (used) ids.add(src.id)
     }
     actives.keys.forEach { ids.add(it) }
     queue.forEach { ids.add(it.sourceId) }
     results.forEach { ids.add(it.sourceId) }
-    history.forEach { ids.add(it.source) }
     return ids
         .map { id ->
             SourceGroup(
@@ -428,7 +420,6 @@ private fun buildGroups(
                 active = actives[id],
                 queued = queue.filter { it.sourceId == id },
                 results = results.filter { it.sourceId == id }.asReversed(),
-                history = history.filter { it.source == id },
             )
         }
         .sortedByDescending { it.active != null }
@@ -628,49 +619,54 @@ private fun InterruptedCard(s: DlSession, canResume: Boolean, needZip: Boolean, 
     }
 }
 
-/** Berapa riwayat unduhan yang langsung tampil per sumber; sisanya lewat "Tampilkan semua". */
-private const val HISTORY_PREVIEW = 3
-
-/** Header lipat "Riwayat unduhan (N)" di bawah satu sumber (v0.35.87: jumlah di pil hijau, panah berputar). */
+/** v0.36.759: pil kecil Antrean | Riwayat, menempel di atas daftar. Pindahnya lewat ketuk; geser tetap milik tab utama. */
 @Composable
-private fun HistoryHeader(count: Int, open: Boolean, onToggle: () -> Unit) {
-    val rot by animateFloatAsState(if (open) 0f else -90f, tween(200), label = "history-chevron")
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_history),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp),
-        )
-        Text(
-            text = stringResource(R.string.data_sessions_list_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = count.toString(),
-            style = MaterialTheme.typography.labelMedium.tabular(),
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+private fun SubTabs(riwayat: Boolean, onRiwayat: (Boolean) -> Unit) {
+    Box(modifier = Modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
             modifier = Modifier
-                .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(10.dp))
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-        Icon(
-            painter = painterResource(R.drawable.ic_arrow_drop_down),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.secondary,
-            modifier = Modifier.size(24.dp).rotate(rot),
-        )
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(50))
+                .padding(3.dp),
+        ) {
+            listOf(false to R.string.tab_antrean, true to R.string.antrean_sub_history).forEach { (value, label) ->
+                val on = value == riwayat
+                Text(
+                    text = stringResource(label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (on) MaterialTheme.colorScheme.primary else Color.Transparent)
+                        .selectable(selected = on, role = Role.Tab, onClick = { onRiwayat(value) })
+                        .padding(horizontal = 18.dp, vertical = 6.dp),
+                )
+            }
+        }
     }
+}
+
+/** Awal hari (waktu lokal) dari [time]. */
+private fun dayStart(time: Long): Long = Calendar.getInstance().run {
+    timeInMillis = time
+    set(Calendar.HOUR_OF_DAY, 0)
+    set(Calendar.MINUTE, 0)
+    set(Calendar.SECOND, 0)
+    set(Calendar.MILLISECOND, 0)
+    timeInMillis
+}
+
+@Composable
+private fun DayHeader(day: Long) {
+    val ctx = LocalContext.current
+    Text(
+        text = when {
+            DateUtils.isToday(day) -> stringResource(R.string.antrean_day_today)
+            DateUtils.isToday(day + DateUtils.DAY_IN_MILLIS) -> stringResource(R.string.antrean_day_yesterday)
+            else -> DateUtils.formatDateTime(ctx, day, DateUtils.FORMAT_SHOW_DATE)
+        },
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /**
@@ -723,28 +719,40 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
         ) {
             MediaIcon(s.paths)
             Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SourceLabel(s.source)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
-                    if (!replaced) StatusChip(s, gone)
-                }
                 Text(
                     text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
                     style = MaterialTheme.typography.bodyMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = stringResource(R.string.data_session_info, s.paths.size, ago),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SourceLabel(s.source)
+                    Text(
+                        text = stringResource(R.string.data_session_info, s.paths.size, ago),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
+                    if (!replaced) StatusChip(s, gone)
+                }
                 if (replaced) {
                     Text(
                         text = stringResource(R.string.data_session_replaced),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                val unfinished = s.status == SessionStatus.FAILED || s.status == SessionStatus.PARTIAL ||
+                    s.status == SessionStatus.KEPT || s.status == SessionStatus.CANCELLED
+                if (!replaced && !gone && unfinished) {
+                    TextButton(onClick = onResume, enabled = canResume, contentPadding = PaddingValues(0.dp)) {
+                        Text(stringResource(R.string.data_session_resume))
+                    }
                 }
             }
             var menu by remember { mutableStateOf(false) }

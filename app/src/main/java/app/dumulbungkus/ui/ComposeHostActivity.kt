@@ -447,6 +447,15 @@ internal enum class HostTab(@StringRes val label: Int, @DrawableRes val icon: In
     Lainnya(R.string.tab_lainnya, R.drawable.ic_more_vert),
 }
 
+@Composable
+private fun HostTabIcon(tab: HostTab, riwayat: Boolean) {
+    val alt = riwayat && tab == HostTab.Antrean
+    Icon(
+        painterResource(if (alt) R.drawable.ic_history else tab.icon),
+        contentDescription = stringResource(if (alt) R.string.antrean_sub_history else tab.label),
+    )
+}
+
 /** Jeda maksimal antara dua ketukan Kembali di Beranda supaya dihitung sebagai niat keluar. */
 private const val BACK_EXIT_WINDOW_MS = 2000L
 
@@ -481,6 +490,11 @@ private fun HostScreen(
     val scope = rememberCoroutineScope()
     // pindah tab dengan animasi (ketuk ikon, tombol di layar); perpindahan otomatis memakai scrollToPage
     val goTo: (Int) -> Unit = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+    // v0.36.759: sub-tab Antrean | Riwayat; ketuk ikon Antrean saat sudah di sana untuk bolak-balik, ikonnya ikut berganti
+    var riwayat by rememberSaveable { mutableStateOf(false) }
+    val tapTab: (Int) -> Unit = { page ->
+        if (page == HostTab.Antrean.ordinal && pagerState.currentPage == page) riwayat = !riwayat else goTo(page)
+    }
     // status gulir daftar file dipegang di sini: halaman Beranda dilepas dari komposisi saat pager jauh darinya, jadi
     // kalau dipegang di dalamnya, daftar kembali ke atas tiap kembali dari tab lain
     val homeListState = rememberLazyListState()
@@ -569,6 +583,7 @@ private fun HostScreen(
     // scrollToPage dulu, baru penanda dikosongkan: mengosongkannya mengganti kunci efek ini dan membatalkannya
     LaunchedEffect(vm.tabRequest) {
         vm.tabRequest?.let {
+            if (it.tab == HostTab.Antrean.ordinal) riwayat = false
             pagerState.scrollToPage(it.tab)
             vm.tabRequest = null
         }
@@ -593,7 +608,10 @@ private fun HostScreen(
     LaunchedEffect(running) {
         val started = running && !wasRunning
         wasRunning = running
-        if (started) pagerState.scrollToPage(HostTab.Antrean.ordinal)
+        if (started) {
+            riwayat = false
+            pagerState.scrollToPage(HostTab.Antrean.ordinal)
+        }
     }
     // zip lama yang menunggu Cek link-nya (Lanjutkan dari zip lama, otomatis): lanjutkan begitu hasil Cek ada
     val chk by vm.check.collectAsStateWithLifecycle()
@@ -688,13 +706,13 @@ private fun HostScreen(
                 tabs.forEachIndexed { i, tab ->
                     NavigationBarItem(
                         selected = pagerState.currentPage == i,
-                        onClick = { goTo(i) },
+                        onClick = { tapTab(i) },
                         colors = navItemColors(),
                         icon = {
                             // titik penanda di tab Antrean selama ada unduhan berjalan (kelihatan dari tab lain)
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
                                 // tanpa teks: nama tab jadi contentDescription (TalkBack dan kontrak label tes)
-                                Icon(painterResource(tab.icon), contentDescription = stringResource(tab.label))
+                                HostTabIcon(tab, riwayat)
                             }
                         },
                     )
@@ -716,11 +734,11 @@ private fun HostScreen(
                 tabs.forEachIndexed { i, tab ->
                     NavigationRailItem(
                         selected = pagerState.currentPage == i,
-                        onClick = { goTo(i) },
+                        onClick = { tapTab(i) },
                         colors = navRailItemColors(),
                         icon = {
                             BadgedBox(badge = { if (tab == HostTab.Antrean && running) Badge() }) {
-                                Icon(painterResource(tab.icon), contentDescription = stringResource(tab.label))
+                                HostTabIcon(tab, riwayat)
                             }
                         },
                     )
@@ -749,12 +767,17 @@ private fun HostScreen(
                     showHistory = showHistory,
                     onHistoryDismiss = { showHistory = false },
                     onDownload = onDownload,
-                    onOpenAntrean = { goTo(HostTab.Antrean.ordinal) },
+                    onOpenAntrean = {
+                        riwayat = false
+                        goTo(HostTab.Antrean.ordinal)
+                    },
                     modifier = Modifier.fillMaxSize(),
                     onRelogin = onRelogin,
                 )
                 HostTab.Antrean -> AntreanScreen(
                     vm = vm,
+                    riwayat = riwayat,
+                    onRiwayat = { riwayat = it },
                     onRetry = onRetry,
                     onResumeZip = { flow.showResumeIntro() },
                     onResumeSession = { flow.resumeFromSession(it) },

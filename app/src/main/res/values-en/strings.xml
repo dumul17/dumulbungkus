@@ -156,6 +156,10 @@
     <string name="antrean_filter_unfinished">Unfinished (%1$d)</string>
     <string name="antrean_filter_empty">No downloads in this filter.</string>
     <string name="antrean_actions">Actions</string>
+    <string name="antrean_sub_history">History</string>
+    <string name="antrean_history_empty">No download history yet.</string>
+    <string name="antrean_day_today">Today</string>
+    <string name="antrean_day_yesterday">Yesterday</string>
     <string name="antrean_speed_title">Total speed</string>
     <string name="antrean_speed_jobs">%1$d downloading</string>
     <string name="antrean_speed_bytes">%1$s of %2$s</string>

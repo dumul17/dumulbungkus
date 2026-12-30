@@ -156,6 +156,10 @@
     <string name="antrean_filter_unfinished">Belum selesai (%1$d)</string>
     <string name="antrean_filter_empty">Tidak ada unduhan di filter ini.</string>
     <string name="antrean_actions">Aksi</string>
+    <string name="antrean_sub_history">Riwayat</string>
+    <string name="antrean_history_empty">Belum ada riwayat unduhan.</string>
+    <string name="antrean_day_today">Hari ini</string>
+    <string name="antrean_day_yesterday">Kemarin</string>
     <string name="antrean_speed_title">Kecepatan total</string>
     <string name="antrean_speed_jobs">%1$d unduhan jalan</string>
     <string name="antrean_speed_bytes">%1$s dari %2$s</string>
