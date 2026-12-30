@@ -1,0 +1,1 @@
+Tab Antrean menampilkan kecepatan total saat dua unduhan atau lebih jalan bersamaan.

@@ -229,6 +229,10 @@ fun AntreanScreen(
             }
             }
         }
+        // v0.36.758: hanya saat paralel; satu unduhan sudah menampilkan lajunya sendiri di kartunya
+        if (filter != 2 && actives.size - pausedActives >= 2) {
+            item(key = "total-speed") { TotalSpeedCard(actives.values.map { it.sourceId }) }
+        }
         if (scheduleHold) {
             item(key = "schedule-hold") { ScheduleHoldCard() }
         }

@@ -1,0 +1,1 @@
+The Queue tab shows the combined speed when two or more downloads run at once.

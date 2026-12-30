@@ -156,6 +156,9 @@
     <string name="antrean_filter_unfinished">Belum selesai (%1$d)</string>
     <string name="antrean_filter_empty">Tidak ada unduhan di filter ini.</string>
     <string name="antrean_actions">Aksi</string>
+    <string name="antrean_speed_title">Kecepatan total</string>
+    <string name="antrean_speed_jobs">%1$d unduhan jalan</string>
+    <string name="antrean_speed_bytes">%1$s dari %2$s</string>
     <string name="antrean_empty">Belum ada unduhan. Cek link dan pilih file di Beranda, lalu tekan Download. Progres, hasil, dan Coba ulang muncul di sini.</string>
     <string name="antrean_interrupted_title">Unduhan terputus</string>
     <string name="antrean_interrupted_desc">App tertutup atau diperbarui saat unduhan ini berjalan. Lanjutkan mengecek link-nya lagi lalu melengkapi sisanya: bagian yang terbukti masih sama dilewati atau diteruskan, yang tidak terbukti diunduh ulang.</string>
