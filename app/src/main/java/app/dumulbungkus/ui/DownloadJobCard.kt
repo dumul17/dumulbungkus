@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
@@ -63,10 +64,12 @@ fun DownloadJobCard(
     onRetry: () -> Unit,
     label: String = "", // nama unduhan (judul share atau zip); tampil di atas kartu kalau tidak kosong (v0.35.14)
     celebrate: Boolean = false, // v0.35.87: hasil yang baru selesai di depan mata: kartu berdenyut, centang membal, getar singkat
+    leading: @Composable () -> Unit = {}, // v0.36.756: ikon di kiri kartu berjalan
+    header: @Composable () -> Unit = {}, // v0.36.756: baris sumber di dalam kartu berjalan
 ) {
     if (!hasJobCard(state)) return
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (label.isNotBlank()) {
+        if (label.isNotBlank() && state !is DownloadUi.Running) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
@@ -76,7 +79,7 @@ fun DownloadJobCard(
             )
         }
         when (state) {
-            is DownloadUi.Running -> ProgressCard(state = state, label = label, onPause = onPause, onCancel = onCancel)
+            is DownloadUi.Running -> ProgressCard(state, label, leading, header, onPause, onCancel)
             is DownloadUi.Finished, is DownloadUi.Failed, is DownloadUi.Cancelled ->
                 DownloadResult(state, canRetry = canRetry, onRetry = onRetry, celebrate = celebrate)
             else -> Unit
@@ -130,7 +133,14 @@ internal fun ErrorCard(message: String, detail: String?, onRelogin: (() -> Unit)
  * dan Jeda belum ada (sama dengan UI lama).
  */
 @Composable
-private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -> Unit, onCancel: () -> Unit) {
+private fun ProgressCard(
+    state: DownloadUi.Running,
+    label: String,
+    leading: @Composable () -> Unit,
+    header: @Composable () -> Unit,
+    onPause: () -> Unit,
+    onCancel: () -> Unit,
+) {
     val ctx = LocalContext.current
     val p = state.progress
     val preparing = p.index == 0
@@ -140,24 +150,36 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            // v0.36.753: judul generik "Mengunduh 1/1" dibuang; hanya tahap khusus / banyak file yang berjudul
-            if (preparing || remuxing || p.total > 1) {
+        // v0.36.756: susunan sama dengan kartu riwayat: ikon, isi, aksi di kanan
+        Row(
+            modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+        leading()
+        Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            header()
+            val title = label.ifBlank { p.name }
+            if (title.isNotEmpty()) {
                 Text(
-                    text = when {
-                        preparing -> stringResource(R.string.progress_prepare)
-                        remuxing -> stringResource(R.string.progress_remux_title, p.index, p.total)
-                        else -> stringResource(R.string.progress_title, p.index, p.total)
-                    },
-                    style = MaterialTheme.typography.titleMedium,
+                    text = title,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (preparing || (!remuxing && p.total > 1)) {
+                Text(
+                    text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             if (remuxing) {
                 GradientProgress(progress = p.remuxPercent / 100f)
                 Text(
                     text = stringResource(R.string.progress_remux_detail, p.remuxPercent),
-                    style = MaterialTheme.typography.bodyMedium.tabular(),
+                    style = MaterialTheme.typography.bodySmall.tabular(),
                     color = MaterialTheme.colorScheme.primary,
                 )
             } else if (determinate) {
@@ -165,7 +187,7 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
                     GradientProgress(progress = p.shownPercent / 100f)
                     Text(
                         text = stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)),
-                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        style = MaterialTheme.typography.bodySmall.tabular(),
                         color = MaterialTheme.colorScheme.primary,
                     )
                 } else {
@@ -201,13 +223,13 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
                     color = Cyber.Warn,
                 )
             }
-            // v0.36.752: nama file yang sama dengan label kartu tidak diulang
-            if (p.name.isNotEmpty() && !label.endsWith(p.name)) {
+            // v0.36.756: nama file berjalan hanya untuk unduhan banyak file (satu file sudah jadi judul)
+            if (p.total > 1 && p.name.isNotEmpty()) {
                 Text(
                     text = p.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -223,24 +245,25 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                if (!preparing) {
-                    IconButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            painterResource(if (state.paused) R.drawable.ic_play_arrow else R.drawable.ic_pause),
-                            contentDescription = stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-                IconButton(onClick = onCancel, modifier = Modifier.size(36.dp)) {
+        }
+        Column {
+            if (!preparing) {
+                IconButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        painterResource(R.drawable.ic_close),
-                        contentDescription = stringResource(R.string.btn_cancel),
-                        tint = MaterialTheme.colorScheme.error,
+                        painterResource(if (state.paused) R.drawable.ic_play_arrow else R.drawable.ic_pause),
+                        contentDescription = stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause),
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
+            IconButton(onClick = onCancel, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.btn_cancel),
+                    tint = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
         }
     }
 }

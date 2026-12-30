@@ -1,0 +1,1 @@
+Active download card now matches the history card layout, card heights are uniform, and the progress bar has an outline.

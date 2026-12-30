@@ -1,0 +1,1 @@
+Kartu unduhan aktif disusun sama dengan kartu riwayat, tinggi kartu diseragamkan, bilah progres diberi garis tepi.

@@ -35,21 +35,26 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.dumulbungkus.R
 import kotlin.math.max
 import kotlin.math.min
 
+/** Jarak tepi dan tinggi minimum kartu Antrean (aktif, menunggu, riwayat) supaya seragam. */
+internal val CardPad = 10.dp
+internal val CardMin = 112.dp
+
 /**
  * Bilah progres bergradien (v0.35.85): isinya hijau ke kuning pisang (kepala bilah paling kuning) dengan kilau tipis yang
  * lewat pelan. [progress] null = tak tentu: satu segmen meluncur bolak-balik. Semua animasi dibaca di tahap gambar saja.
  */
-internal val CardPad = 10.dp
-
 @Composable
 fun GradientProgress(progress: Float?, modifier: Modifier = Modifier, height: Dp = 8.dp) {
-    val track = MaterialTheme.colorScheme.outlineVariant
+    // v0.36.756: alur gelap bergaris tepi: batas bilah jelas di kartu, isinya tetap kontras
+    val track = MaterialTheme.colorScheme.background
+    val edge = MaterialTheme.colorScheme.outline
     val transition = rememberInfiniteTransition(label = "gp")
     val sweep by transition.animateFloat(
         initialValue = 0f,
@@ -67,6 +72,14 @@ fun GradientProgress(progress: Float?, modifier: Modifier = Modifier, height: Dp
     ) {
         val corner = CornerRadius(size.height / 2f)
         drawRoundRect(color = track, size = size, cornerRadius = corner)
+        val line = 1.dp.toPx()
+        drawRoundRect(
+            color = edge,
+            topLeft = Offset(line / 2f, line / 2f),
+            size = Size(size.width - line, size.height - line),
+            cornerRadius = corner,
+            style = Stroke(width = line),
+        )
         if (progress == null) {
             val seg = size.width * 0.35f
             val x = -seg + (size.width + seg) * sweep

@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -263,41 +264,36 @@ fun AntreanScreen(
                     val cur = st
                     val paused = (cur as? DownloadUi.Running)?.paused == true
                     if (filter == 1 && paused || filter == 2 && !paused) return@item
-                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                    Column(modifier = Modifier.padding(CardPad), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            MediaIcon(a.pending.info.files.map { it.path })
-                            Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
-                                SourceLabel(g.id)
-                                var dest by remember(a.id) { mutableStateOf("") }
-                                LaunchedEffect(a.id) {
-                                    dest = a.pending.finalName ?: withContext(Dispatchers.IO) {
-                                        val u = a.pending.uri
-                                        runCatching {
-                                            (if (a.pending.toFolder) DocumentFile.fromTreeUri(ctx, u)
-                                            else DocumentFile.fromSingleUri(ctx, u))?.name
-                                        }.getOrNull().orEmpty()
-                                    }
-                                }
-                                if (dest.isNotBlank() && dest.removeSuffix(".zip") != a.pending.label) {
-                                    SessionKind(a.pending.toFolder, dest)
-                                }
-                            }
-                            // v0.36.752: kartu aktif tanpa menu ⋮; Jeda/Batal tombol utama di kartu, menu hanya mendobelkan
-                        }
-                        if (cur is DownloadUi.Running) {
-                            DownloadJobCard(
-                                state = cur,
-                                canRetry = false,
-                                onPause = { slot.requestPaused(!slot.paused) },
-                                onCancel = { onCancelActive(a.id) },
-                                onRetry = {},
-                                label = a.pending.label,
-                            )
-                        } else {
-                            PreparingCard(label = a.pending.label, pad = 0.dp)
+                    var dest by remember(a.id) { mutableStateOf("") }
+                    LaunchedEffect(a.id) {
+                        dest = a.pending.finalName ?: withContext(Dispatchers.IO) {
+                            val u = a.pending.uri
+                            runCatching {
+                                (if (a.pending.toFolder) DocumentFile.fromTreeUri(ctx, u)
+                                else DocumentFile.fromSingleUri(ctx, u))?.name
+                            }.getOrNull().orEmpty()
                         }
                     }
+                    if (cur is DownloadUi.Running) {
+                        DownloadJobCard(
+                            state = cur,
+                            canRetry = false,
+                            onPause = { slot.requestPaused(!slot.paused) },
+                            onCancel = { onCancelActive(a.id) },
+                            onRetry = {},
+                            label = a.pending.label,
+                            leading = { MediaIcon(a.pending.info.files.map { it.path }) },
+                            header = {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    SourceLabel(g.id)
+                                    if (dest.isNotBlank() && dest.removeSuffix(".zip") != a.pending.label) {
+                                        SessionKind(a.pending.toFolder, dest)
+                                    }
+                                }
+                            },
+                        )
+                    } else {
+                        PreparingCard(label = a.pending.label)
                     }
                 }
             }
@@ -513,7 +509,7 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
+            modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(files.map { it.path })
@@ -719,7 +715,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
         Row(
-            modifier = Modifier.padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
+            modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(s.paths)
