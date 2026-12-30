@@ -215,6 +215,7 @@ class LoginActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         TemaStore.muat(this) // v0.36.476: layar pertama proses; toast kaca membaca palet aktif
+        if (TemaStore.stokOg447) theme.applyStyle(R.style.ThemeOverlay_DumulBungkus_Og447, true)
 
         loadBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = 100

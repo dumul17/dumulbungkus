@@ -80,6 +80,13 @@ object TemaStore {
         return base.createConfigurationContext(cfg)
     }
 
+    /**
+     * v0.36.760: panel View (browser, login) membaca warna dari atribut tema XML, bukan dari [ActivePalette], jadi aksen stok bonus
+     * tidak ikut. Atribut tidak bisa diisi nilai lepas saat jalan, jadi stok OG 447 memakai overlay XML di modul app;
+     * activity memasangnya di onCreate sebelum View dibuat.
+     */
+    val stokOg447: Boolean get() = ActivePalette.current == ThemePalette.Og447
+
     /** Pakai [palet] bernama [nama] (dibersihkan) dan simpan; menang atas mode sampai kembali ke bawaan. */
     @Synchronized
     fun terapkan(ctx: Context, nama: String, palet: ThemePalette) {

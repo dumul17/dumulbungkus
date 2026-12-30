@@ -790,6 +790,7 @@ class BrowserActivity : AppCompatActivity() {
             ?.takeIf { it.containsKey(STATE_FOLDER_PICK_MANUAL) }
             ?.getBoolean(STATE_FOLDER_PICK_MANUAL)
         TemaStore.muat(this) // v0.36.476: bisa jadi layar pertama proses; kaca bar/kapsul membaca palet aktif
+        if (TemaStore.stokOg447) theme.applyStyle(R.style.ThemeOverlay_DumulBungkus_Og447, true)
         if (sendToDownloader(intent)) {
             forwarded = true
             finish() // finish() di onCreate: sistem langsung memanggil onDestroy, tanpa onStart/onResume
