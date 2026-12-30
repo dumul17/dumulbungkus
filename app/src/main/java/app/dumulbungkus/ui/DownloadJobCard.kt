@@ -20,6 +20,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -138,16 +139,19 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = when {
-                    preparing -> stringResource(R.string.progress_prepare)
-                    remuxing -> stringResource(R.string.progress_remux_title, p.index, p.total)
-                    else -> stringResource(R.string.progress_title, p.index, p.total)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // v0.36.753: judul generik "Mengunduh 1/1" dibuang; hanya tahap khusus / banyak file yang berjudul
+            if (preparing || remuxing || p.total > 1) {
+                Text(
+                    text = when {
+                        preparing -> stringResource(R.string.progress_prepare)
+                        remuxing -> stringResource(R.string.progress_remux_title, p.index, p.total)
+                        else -> stringResource(R.string.progress_title, p.index, p.total)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             if (remuxing) {
                 GradientProgress(progress = p.remuxPercent / 100f)
                 Text(
@@ -218,17 +222,23 @@ private fun ProgressCard(state: DownloadUi.Running, label: String, onPause: () -
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 2.dp)) {
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                 if (!preparing) {
-                    OutlinedButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.weight(1f)) {
-                        Text(stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause))
+                    IconButton(onClick = onPause, enabled = !remuxing) {
+                        Icon(
+                            painterResource(if (state.paused) R.drawable.ic_play_arrow else R.drawable.ic_pause),
+                            contentDescription = stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
                     }
                 }
-                OutlinedButton(
-                    onClick = onCancel,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.btn_cancel)) }
+                IconButton(onClick = onCancel) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = stringResource(R.string.btn_cancel),
+                        tint = MaterialTheme.colorScheme.error,
+                    )
+                }
             }
         }
     }

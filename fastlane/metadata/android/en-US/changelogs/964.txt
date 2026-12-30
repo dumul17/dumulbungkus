@@ -1,0 +1,1 @@
+Queue cards are unified, Pause/Resume/Cancel are icons, the generic title is gone, paused downloads count as Unfinished.

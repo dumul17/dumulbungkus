@@ -11,6 +11,8 @@ import android.content.Intent
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -45,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -184,10 +187,19 @@ fun AntreanScreen(
         it.state is DownloadUi.Failed || it.state is DownloadUi.Cancelled ||
             (it.state is DownloadUi.Finished && it.state.failed > 0)
     }
+    var pausedActives = 0
+    for (item in actives.values) key(item.sourceId) {
+        val paused by remember {
+            DownloadHub.slotFor(item.sourceId).state
+                .map { (it as? DownloadUi.Running)?.paused == true }
+                .distinctUntilChanged()
+        }.collectAsStateWithLifecycle(false)
+        if (paused) pausedActives++
+    }
     val filterCounts = listOf(
         actives.size + queue.size + results.size + interrupted.size,
-        actives.size,
-        queue.size + unfinishedResults + interrupted.size,
+        actives.size - pausedActives,
+        queue.size + unfinishedResults + interrupted.size + pausedActives,
     )
     // v0.35.87: hanya hasil yang selesai selagi layar ini terbuka yang dirayakan (id lebih besar dari yang sudah ada saat masuk)
     val celebrateAfter = remember { results.maxOfOrNull { it.id } ?: -1L }
@@ -241,14 +253,17 @@ fun AntreanScreen(
             )
         }
         // v0.36.752: satu kolom tanpa laci per sumber; sumber jadi label kecil di tiap kartu
-        for (g in if (filter == 2) emptyList() else groups) {
+        for (g in groups) {
             val a = g.active
             if (a != null) {
                 item(key = "a:" + a.id) {
                     val slot = DownloadHub.slotFor(a.sourceId)
                     val st by slot.state.collectAsStateWithLifecycle()
                     val cur = st
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val paused = (cur as? DownloadUi.Running)?.paused == true
+                    if (filter == 1 && paused || filter == 2 && !paused) return@item
+                    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             MediaIcon(a.pending.info.files.map { it.path })
                             Column(modifier = Modifier.weight(1f).padding(start = 10.dp)) {
@@ -281,6 +296,7 @@ fun AntreanScreen(
                         } else {
                             PreparingCard(label = a.pending.label)
                         }
+                    }
                     }
                 }
             }
@@ -324,16 +340,13 @@ fun AntreanScreen(
                 val showAll = histAll["all"] ?: false
                 val shown = if (showAll) visibleHistory else visibleHistory.take(HISTORY_PREVIEW)
                 itemsIndexed(shown, key = { i, _ -> "hs:all:" + i }) { _, h ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        SourceLabel(h.source)
-                        RiwayatRow(
+                    RiwayatRow(
                             s = h,
                             canResume = !chk.loading && (h.folder || !toFolder),
                             gone = h in gone,
                             onResume = { onResumeSession(h) },
                             onRemove = { askRemove = h },
                         )
-                    }
                 }
                 if (visibleHistory.size > HISTORY_PREVIEW) {
                     item(key = "hm:all") {
@@ -711,6 +724,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
         ) {
             MediaIcon(s.paths)
             Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                SourceLabel(s.source)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
                     if (!replaced) StatusChip(s, gone)
