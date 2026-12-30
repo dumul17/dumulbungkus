@@ -46,7 +46,7 @@ internal const val RIWAYAT_ALL = 0
 internal const val RIWAYAT_DONE = 1
 internal const val RIWAYAT_FAILED = 2
 
-internal fun cocokRiwayat(filter: Int, status: SessionStatus?): Boolean = when (filter) {
+internal fun cocokRiwayat(filter: Int, status: String): Boolean = when (filter) {
     RIWAYAT_DONE -> status == SessionStatus.DONE
     RIWAYAT_FAILED -> status == SessionStatus.FAILED || status == SessionStatus.PARTIAL
     else -> true
