@@ -118,6 +118,34 @@ object ZipNames {
         else if (last.matches(DRIVE)) last.replace(':', '_') else last
     }
 
+    fun namaTampil(raw: String, convertMp4: Boolean, autoMp4: Boolean): String {
+        val n = safPath(raw)
+        val slash = n.lastIndexOf('/')
+        val dir = if (slash >= 0) n.substring(0, slash + 1) else ""
+        val leaf = if (slash >= 0) n.substring(slash + 1) else n
+        return when {
+            leaf.endsWith(".dash", ignoreCase = true) -> dir + leaf.dropLast(5) + ".mp4"
+            convertMp4 && autoMp4 && leaf.endsWith(".ts", ignoreCase = true) -> dir + leaf.dropLast(3) + ".mp4"
+            else -> n
+        }
+    }
+
+    fun susunTampil(names: List<String>, lane: String?): Pair<String, Int>? = names.firstOrNull()?.let { (if (lane == null) it else "$lane/$it") to names.size - 1 }
+
+    private fun kepala(s: String, n: Int) = s.take(n).let { if (it.lastOrNull()?.isHighSurrogate() == true) it.dropLast(1) else it }
+    private fun ekor(s: String, n: Int) = s.takeLast(n).let { if (it.firstOrNull()?.isLowSurrogate() == true) it.drop(1) else it }
+
+    fun ringkasPath(full: String): String {
+        val parts = full.split('/')
+        val leaf = parts.last()
+        val dot = leaf.lastIndexOf('.')
+        val ext = if (dot > 0 && leaf.length - dot <= 6) leaf.substring(dot) else ""
+        val stem = leaf.dropLast(ext.length)
+        val nama = if (leaf.length > 20) kepala(stem, 8) + "…" + ekor(stem, 7) + ext else leaf
+        val awal = parts.first().let { if (it.length > 12) kepala(it, 11) + "…" else it }
+        return when (parts.size) { 1 -> nama; 2 -> "$awal/$nama"; else -> "$awal/…/$nama" }
+    }
+
     /**
      * v0.36.575 (M13): satu segmen nama seperti yang benar-benar dibuat penyedia SAF. Penyedia
      * (ExternalStorageProvider dan kawan-kawan) mengganti karakter terlarang `\\ / : * ? " < > |`

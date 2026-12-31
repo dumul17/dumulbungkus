@@ -77,6 +77,7 @@ internal fun OptionsSheet(onDismiss: () -> Unit) {
                 toFolder = it
                 Prefs.setToFolder(ctx, it)
             }
+            if (toFolder) Text(text = stringResource(R.string.subfolder_per_sumber), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             // v0.35.62: tanya folder tiap kali (mode folder), setara "Tanya lokasi zip tiap kali" di mode zip
             if (toFolder) {
                 OptionRow(R.string.ask_folder_location, askFolder) {

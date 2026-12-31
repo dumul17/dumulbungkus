@@ -68,11 +68,12 @@ fun DownloadJobCard(
     leading: @Composable () -> Unit = {}, // v0.36.756: ikon di kiri kartu
     header: @Composable () -> Unit = {}, // v0.36.756: baris sumber di dalam kartu
     footer: @Composable () -> Unit = {}, // v0.36.757: aksi tambahan di bawah isi kartu hasil
+    jalur: @Composable () -> Unit = {},
     onDismiss: () -> Unit = {}, // v0.36.757: tombol Tutup di kanan kartu hasil
 ) {
     if (!hasJobCard(state)) return
     when (state) {
-        is DownloadUi.Running -> ProgressCard(state, label, leading, header, onPause, onCancel)
+        is DownloadUi.Running -> ProgressCard(state, label, leading, header, jalur, onPause, onCancel)
         else -> ResultCard(state, label, leading, header, footer, canRetry, onRetry, onDismiss, celebrate)
     }
 }
@@ -128,6 +129,7 @@ private fun ProgressCard(
     label: String,
     leading: @Composable () -> Unit,
     header: @Composable () -> Unit,
+    jalur: @Composable () -> Unit,
     onPause: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -158,6 +160,7 @@ private fun ProgressCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
+            jalur()
             if (preparing || (!remuxing && p.total > 1)) {
                 Text(
                     text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),

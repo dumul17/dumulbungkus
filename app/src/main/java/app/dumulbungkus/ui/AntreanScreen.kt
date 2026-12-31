@@ -50,6 +50,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,6 +71,7 @@ import app.dumulbungkus.download.DownloadService
 import app.dumulbungkus.download.DownloadUi
 import app.dumulbungkus.ui.MainViewModel
 import app.dumulbungkus.download.PendingDownload
+import app.dumulbungkus.download.ZipNames
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.download.QueueItem
 import app.dumulbungkus.R
@@ -79,6 +81,7 @@ import app.dumulbungkus.download.RetryPlan
 import app.dumulbungkus.storage.SessionStatus
 import app.dumulbungkus.storage.Sessions
 import app.dumulbungkus.core.Sources
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.core.formatSizePartial
 import androidx.compose.foundation.border
 
@@ -330,6 +333,7 @@ fun AntreanScreen(
                             onCancel = { onCancelActive(a.id) },
                             onRetry = {},
                             label = a.pending.label,
+                            jalur = { PathLabel(a.pending) },
                             leading = { MediaIcon(a.pending.info.files.map { it.path }) },
                             header = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -341,7 +345,7 @@ fun AntreanScreen(
                             },
                         )
                     } else {
-                        PreparingCard(label = a.pending.label)
+                        PreparingCard(label = a.pending.label, jalur = { PathLabel(a.pending) })
                     }
                 }
             }
@@ -469,6 +473,27 @@ private fun SourceLabel(id: String) {
     )
 }
 
+/** Rencana tujuan di kartu Antrean; dihitung di background. */
+@Composable
+private fun PathLabel(p: PendingDownload) {
+    if (!p.toFolder) return
+    val ctx = LocalContext.current
+    val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p) {
+        value = withContext(Dispatchers.Default) {
+            val plan = p.planNames()
+            val first = plan.firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, Prefs.autoMp4(ctx)) }
+            val lane = SubfolderLane.dari(p.info.files.map { it.source })
+            ZipNames.susunTampil(listOfNotNull(first), lane)?.let { it.first to plan.size - 1 }.also { p.rencanaTampil = it }
+        }
+    }
+    val (full, sisa) = hasil ?: return
+    val shown = ZipNames.ringkasPath(full)
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(text = "→ " + shown, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        if (sisa > 0) Text(text = "+$sisa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 /** Item yang sudah diambil service tapi belum punya progres. */
 @Composable
 private fun PreparingCard(
@@ -476,6 +501,7 @@ private fun PreparingCard(
     title: String = stringResource(R.string.progress_prepare),
     stage: String? = null,
     onCancel: (() -> Unit)? = null,
+    jalur: @Composable () -> Unit = {},
     pad: Dp = CardPad,
 ) {
     Card(
@@ -486,6 +512,7 @@ private fun PreparingCard(
             if (label.isNotBlank()) {
                 Text(text = label, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            jalur()
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             if (stage != null) {
                 Text(text = stage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -527,6 +554,7 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                PathLabel(p)
                 Text(
                     text = stringResource(if (p.toFolder) R.string.queue_waiting_folder else R.string.queue_waiting_zip),
                     style = MaterialTheme.typography.bodySmall,

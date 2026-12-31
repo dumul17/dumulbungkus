@@ -228,3 +228,43 @@ class ZipNamesTest {
         assertEquals(a, b)
     }
 }
+
+class ZipNamesNamaTampilTest {
+    @org.junit.Test fun namaTampil() {
+        org.junit.Assert.assertEquals("a/b.mp4", ZipNames.namaTampil("a/b.dash", true, false))
+        org.junit.Assert.assertEquals("a/b.ts", ZipNames.namaTampil("a/b.ts", true, false))
+        org.junit.Assert.assertEquals("a/b.mp4", ZipNames.namaTampil("a/b.ts", true, true))
+        org.junit.Assert.assertEquals("a_b.mp4", ZipNames.namaTampil("a:b.mp4", true, true))
+    }
+}
+
+class ZipNamesRingkasPathTest {
+    @org.junit.Test fun ringkas() {
+        org.junit.Assert.assertEquals("Koleksi Lib…/…/01.mp4", ZipNames.ringkasPath("Koleksi Liburan Keluarga Besar 2026/Rekap/01.mp4"))
+        org.junit.Assert.assertEquals("terabox/01.mp4", ZipNames.ringkasPath("terabox/01.mp4"))
+    }
+}
+
+class ZipNamesHardeningTest {
+    @org.junit.Test fun kasus() {
+        org.junit.Assert.assertEquals("a/b.mp4", ZipNames.namaTampil("a/b.DASH", false, false))
+        org.junit.Assert.assertEquals("01.mp4", ZipNames.ringkasPath("01.mp4"))
+        org.junit.Assert.assertEquals("terabox/…/01.mp4", ZipNames.ringkasPath("terabox/Rekap/01.mp4"))
+    }
+}
+
+class ZipNamesSusunTampilTest {
+    @org.junit.Test fun susun() {
+        org.junit.Assert.assertEquals("a/b.ts", ZipNames.namaTampil("a/b.ts", false, true))
+        org.junit.Assert.assertEquals("abcdefgh…tuvwxyz.mp4", ZipNames.ringkasPath("abcdefghijklmnopqrstuvwxyz.mp4"))
+        org.junit.Assert.assertEquals("terabox/01.mp4" to 2, ZipNames.susunTampil(listOf("01.mp4", "02.mp4", "03.mp4"), "terabox"))
+        org.junit.Assert.assertNull(ZipNames.susunTampil(emptyList(), "terabox"))
+    }
+}
+
+class ZipNamesEpisodeTest {
+    @org.junit.Test fun episode() {
+        org.junit.Assert.assertEquals("Liburan …sode 01.mp4", ZipNames.ringkasPath("Liburan Keluarga Episode 01.mp4"))
+        org.junit.Assert.assertEquals("Liburan …sode 02.mp4", ZipNames.ringkasPath("Liburan Keluarga Episode 02.mp4"))
+    }
+}

@@ -83,18 +83,16 @@ class PendingDownload(
     val ledger: Boolean = true, // v0.36.159: false (tab penyamaran) = tanpa [FolderLedger], catatan sesi, dan penanda aktif persisten
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
+    @Volatile var rencanaTampil: Pair<String, Int>? = null
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
 
-    /**
-     * v0.36.563 (H6): nama tujuan di folder (path relatif) yang akan ditulis pesanan ini. Kunci bentrok
-     * folder+nama di [DownloadLauncher.submit]; mode zip kosong (zip-nya sendiri yang jadi tujuan, sudah
-     * dijaga dedup alamat). v0.36.575 (NB-L7): isinya [ZipNames.folderTargets] — nama bentuk SAF,
-     * `.dash` selalu mengunci hasil MP4/pecahannya, `.ts` hanya kalau [convertMp4] dan saklar
-     * [autoMp4] (dibaca pemanggil dari Prefs, gerbang yang sama dengan DownloadService) nyala.
-     */
+    fun planNames(): List<String> = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
+
+
+    /** Nama tujuan folder; kunci bentrok di DownloadLauncher.submit. */
     fun targetNames(autoMp4: Boolean): Set<String> {
         if (!toFolder) return emptySet()
-        val names = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
+        val names = planNames()
         val lane = SubfolderLane.dari(info.files.map { it.source })
         val targets = ZipNames.folderTargets(names, convertMp4, autoMp4)
         return targets.flatMapTo(HashSet()) { listOf(SubfolderLane.jalur(lane, it), it) }

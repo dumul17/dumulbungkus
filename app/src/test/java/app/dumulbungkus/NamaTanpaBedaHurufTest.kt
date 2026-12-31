@@ -109,7 +109,7 @@ class NamaTanpaBedaHurufTest {
             "SequentialTransport.kt" to 1,
             "TargetProbe.kt" to 3,
             "ZipDownloader.kt" to 3,
-            "ZipNames.kt" to 4,
+            "ZipNames.kt" to 6,
             "ZipTargets.kt" to 2,
         )
     }
