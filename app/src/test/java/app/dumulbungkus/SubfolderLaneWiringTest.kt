@@ -72,7 +72,7 @@ class SubfolderLaneRender2Test {
 class SubfolderLaneRender3Test {
     @org.junit.Test fun render() {
         fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val first = plan.firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, Prefs.autoMp4(ctx)) }"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val first = plan.firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, p.autoMp4Jalan ?: Prefs.autoMp4(ctx)) }"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val lane = SubfolderLane.dari(p.info.files.map { it.source })"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "ZipNames.susunTampil(listOfNotNull(first), lane)?.let { it.first to plan.size - 1 }.also { p.rencanaTampil = it }"))
         org.junit.Assert.assertEquals(1, hitung("ui/OptionsSheet.kt", "if (toFolder) Text(text = stringResource(R.string.subfolder_per_sumber), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
