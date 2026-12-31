@@ -36,6 +36,8 @@ data class DlSession(
     val status: String = "",
     /** Jumlah file gagal pada unduhan terakhir (hanya bermakna untuk [SessionStatus.PARTIAL]). */
     val failedCount: Int = 0,
+    /** v0.36.792: subfolder lane unduhan folder terakhir catatan ini; kosong = root, mode zip, atau catatan lama. */
+    val subfolder: String = "",
 )
 
 /** Nilai [DlSession.status]. */
@@ -101,6 +103,7 @@ object Sessions {
                         replacedBy = o.optString("replacedBy"),
                         status = o.optString("status"),
                         failedCount = o.optInt("failedCount", 0),
+                        subfolder = o.optString("subfolder"),
                     )
                 }
             }
@@ -167,11 +170,11 @@ object Sessions {
      * catatan yang cocok (mis. sudah dibuang) = tidak melakukan apa-apa. Mengembalikan true kalau ada yang berubah.
      */
     @Synchronized
-    fun setStatus(ctx: Context, uri: String, folder: Boolean, link: String, status: String, failed: Int = 0): Boolean {
+    fun setStatus(ctx: Context, uri: String, folder: Boolean, link: String, status: String, failed: Int = 0, subfolder: String = ""): Boolean {
         val all = load(ctx)
         fun hit(s: DlSession) = s.zipUri == uri && s.folder == folder && (!folder || sameLink(s.link, link))
         if (all.none { hit(it) }) return false
-        save(ctx, all.map { if (hit(it)) it.copy(status = status, failedCount = failed) else it })
+        save(ctx, all.map { if (hit(it)) it.copy(status = status, failedCount = failed, subfolder = subfolder) else it })
         return true
     }
 
@@ -327,7 +330,8 @@ object Sessions {
                     .put("folder", s.folder)
                     .apply { if (s.replacedBy.isNotEmpty()) put("replacedBy", s.replacedBy) }
                     .apply { if (s.status.isNotEmpty()) put("status", s.status) }
-                    .apply { if (s.failedCount > 0) put("failedCount", s.failedCount) },
+                    .apply { if (s.failedCount > 0) put("failedCount", s.failedCount) }
+                    .apply { if (s.subfolder.isNotEmpty()) put("subfolder", s.subfolder) },
             )
         }
         val e = prefs(ctx).edit().putString(KEY, arr.toString())

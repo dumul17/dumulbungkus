@@ -117,3 +117,16 @@ class SubfolderLaneHasilTest {
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
     }
 }
+
+class SubfolderLaneRiwayatTest {
+    @org.junit.Test fun labelRiwayat() {
+        fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "val subLane = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else \"\" // v0.36.792"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN, subLane)) DownloadHub.touchSessions()"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "if (s.subfolder.isNotEmpty()) {"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "Text(text = stringResource(R.string.done_subfolder, s.subfolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
+        org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", "subfolder = o.optString(\"subfolder\"),"))
+        org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", "save(ctx, all.map { if (hit(it)) it.copy(status = status, failedCount = failed, subfolder = subfolder) else it })"))
+        org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", ".apply { if (s.subfolder.isNotEmpty()) put(\"subfolder\", s.subfolder) },"))
+    }
+}

@@ -778,6 +778,9 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
                     Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
                     if (!replaced) StatusChip(s, gone)
                 }
+                if (s.subfolder.isNotEmpty()) {
+                    Text(text = stringResource(R.string.done_subfolder, s.subfolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (replaced) {
                     Text(
                         text = stringResource(R.string.data_session_replaced),

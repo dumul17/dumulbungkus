@@ -675,7 +675,8 @@ class DownloadService : Service() {
         }
         if (status != null) {
             val failedN = (state as? DownloadUi.Finished)?.failed ?: 0
-            if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN)) DownloadHub.touchSessions()
+            val subLane = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else "" // v0.36.792
+            if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN, subLane)) DownloadHub.touchSessions()
         }
         lane.slot.set(state)
         DownloadHub.addResult(r)
