@@ -374,6 +374,9 @@ private fun ResultCard(
                     }
                     Text(text = message, style = MaterialTheme.typography.bodySmall, color = color)
                 }
+                (d as? DownloadUi.Finished)?.subfolder?.let {
+                    Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (!detail.isNullOrEmpty()) {
                     if (d is DownloadUi.Failed) {
                         TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(0.dp)) {

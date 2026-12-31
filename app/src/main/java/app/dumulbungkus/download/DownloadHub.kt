@@ -28,6 +28,7 @@ sealed interface DownloadUi {
         val retry: RetryPlan? = null,
         val merged: Boolean = false,
         val toFolder: Boolean = false, // hasilnya file di folder, bukan zip
+        val subfolder: String? = null, // v0.36.791: subfolder sumber tujuan (mode folder); null = root
     ) : DownloadUi
     /**
      * [toFolder]: mode folder (file yang belum selesai berupa .part). [kept]: user memilih menyimpan progres (zip yang

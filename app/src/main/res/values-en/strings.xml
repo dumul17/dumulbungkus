@@ -267,6 +267,7 @@
     <string name="folder_change">Change folder</string>
     <string name="ask_zip_location">Ask zip location each time</string>
     <string name="subfolder_per_sumber">Drive/TeraBox/Pixeldrain go to per-source subfolders.</string>
+    <string name="done_subfolder">Destination subfolder: %1$s</string>
     <string name="ask_folder_location">Ask folder location each time</string>
     <string name="zip_folder_label">Zip folder: %1$s</string>
     <string name="zip_folder_pick_hint">Choose a folder to save zips in (Android 11+: a subfolder, not Download).</string>

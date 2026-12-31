@@ -106,3 +106,14 @@ class SubfolderLaneZipTest {
         org.junit.Assert.assertEquals(1, scan.lines().count { it.trim() == "else if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips, SubfolderLane.dari(info.files.map { it.source }))" })
     }
 }
+
+class SubfolderLaneHasilTest {
+    @org.junit.Test fun labelHasil() {
+        fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "val sub = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }) else null // v0.36.791"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "(d as? DownloadUi.Finished)?.subfolder?.let {"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder, subfolder = sub))"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "val hasil = if (sub == null) text else text + \"\\n\" + getString(R.string.done_subfolder, sub)"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
+    }
+}

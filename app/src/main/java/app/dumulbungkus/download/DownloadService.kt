@@ -448,7 +448,8 @@ class DownloadService : Service() {
             val failedCount = failed.size + brokenExtra
             if (failedCount > 0) CatatanDebug.catat(CatatanDebug.Kategori.UNDUHAN, "sebagian_gagal")
             val retry = if (failed.isEmpty()) null else RetryPlan(p.uri, failed, folder = p.toFolder, link = p.link, title = p.label, incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) // v0.36.344/634: asal + profil coba ulang
-            finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder))
+            val sub = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }) else null // v0.36.791
+            finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder, subfolder = sub))
             val text = if (failedCount == 0) {
                 getString(if (p.toFolder) R.string.notif_done_text_folder else R.string.notif_done_text, total)
             } else {
@@ -458,7 +459,8 @@ class DownloadService : Service() {
                     failedCount,
                 )
             }
-            Notifications.done(this, getString(R.string.notif_done_title), withLabel(p, text), doneId(item))
+            val hasil = if (sub == null) text else text + "\n" + getString(R.string.done_subfolder, sub)
+            Notifications.done(this, getString(R.string.notif_done_title), withLabel(p, hasil), doneId(item))
         } catch (e: CancellationException) {
             Log.i(TAG, "run: dibatalkan (userCancelled=${lane.userCancelled})")
             // hasil dipasang lebih dulu, baru zip setengah jadi dihapus: menghapus berkas besar bisa lama dan
