@@ -5,6 +5,7 @@ import android.net.Uri
 import android.util.Log
 import app.dumulbungkus.R
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.ResumeRequest
 import app.dumulbungkus.storage.Sessions
@@ -77,9 +78,10 @@ internal class ResumeFolder(
         return try {
             val clash = NameClashSetting.chosen(ctx).resolved() // v0.36.126: ringkasan mengikuti setelan nama bentrok
             val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = clash)
+            sink.lane = SubfolderLane.dari(info.files.map { it.source })
             val plan = ZipDownloader().plan(info, keep, reserveReport = false) // v0.36.163: tujuan folder, tanpa cadangan nama laporan
             // v0.35.41: satu query per folder; isi folder yang tidak terbaca jatuh ke FolderSink.has seperti sebelumnya
-            val reader = DirReader(ctx, tree)
+            val reader = DirReader(ctx, tree, sink.lane)
             // v0.36.212 (P2): keputusan per file pindah ke [FolderSummaries.tally] (murni, bisa dites); di sini tinggal merangkai pembacanya
             val t = FolderSummaries.tally(
                 plan,

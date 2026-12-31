@@ -3,6 +3,7 @@ package app.dumulbungkus.download
 import android.net.Uri
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.Sources
+import app.dumulbungkus.core.SubfolderLane
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -94,7 +95,9 @@ class PendingDownload(
     fun targetNames(autoMp4: Boolean): Set<String> {
         if (!toFolder) return emptySet()
         val names = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
-        return ZipNames.folderTargets(names, convertMp4, autoMp4)
+        val lane = SubfolderLane.dari(info.files.map { it.source })
+        val targets = ZipNames.folderTargets(names, convertMp4, autoMp4)
+        return targets.flatMapTo(HashSet()) { listOf(SubfolderLane.jalur(lane, it), it) }
     }
 }
 

@@ -10,6 +10,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.Sources
+import app.dumulbungkus.core.SubfolderLane
 import java.io.BufferedOutputStream
 import java.io.DataInputStream
 import java.io.IOException
@@ -53,6 +54,43 @@ class FolderSink(
     // identitas persisten normal tidak bisa tertinggal menunjuk byte penyamaran
     // lalu menyambungnya sebagai milik link normal.
     private val suffix = PartNames.suffix(private = !ledger)
+
+    /** v0.36.785: subfolder lane ([SubfolderLane]); null = root. Diisi pemanggil sebelum sink dipakai. */
+    internal var lane: String? = null
+    private val tempatPart = HashMap<String, String>() // nama rencana -> path tempat .part dan identitasnya
+
+    /** Path yang dicari untuk bukti "sudah ada": subfolder lane dulu, lalu root (unduhan versi lama). */
+    private fun calon(name: String): List<String> = listOf(SubfolderLane.jalur(lane, name), name).distinct()
+
+    private fun partDi(path: String): DocumentFile? {
+        val parts = split(path)
+        if (parts.isEmpty()) return null
+        return existingDir(parts.dropLast(1))?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
+    }
+
+    /** Tempat `.part` [name]: subfolder lane, kecuali cuma ada `.part` lama di root yang boleh diteruskan. */
+    private fun tempat(name: String): String {
+        val l = lane ?: return name
+        tempatPart[name]?.let { return it }
+        val baru = SubfolderLane.jalur(l, name)
+        if (partDi(baru) == null) {
+            tempatPart[name] = name // sementara: identitas di bawah dibaca dari kunci root
+            if (partLamaCocok(name)) return name
+        }
+        tempatPart[name] = baru
+        return baru
+    }
+
+    private fun partLamaCocok(name: String): Boolean {
+        val len = partDi(name)?.length() ?: return false
+        if (len <= 0L || legacyQuarantined(name)) return false
+        val now = tags[name]
+        val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(identityGet(name), now)
+        if (verdict == PartIdentity.Verdict.DIFFERENT) return false
+        if (!ledger && verdict != PartIdentity.Verdict.SAME) return false
+        val size = now?.size ?: 0L
+        return size <= 0L || name in estimates || len <= size
+    }
 
     private fun failure() = IOException(ctx.getString(R.string.err_cannot_write))
 
@@ -136,7 +174,11 @@ class FolderSink(
     /** True kalau file [name] sudah ada di folder dengan ukuran persis [size] (tanpa membuat folder baru). */
     fun has(name: String, size: Long): Boolean {
         if (size <= 0L) return false
-        val parts = split(name)
+        return calon(name).any { adaUtuh(it, size) }
+    }
+
+    private fun adaUtuh(path: String, size: Long): Boolean {
+        val parts = split(path)
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
         val f = child(dir, parts.last()) ?: return false
@@ -183,8 +225,10 @@ class FolderSink(
         val parts = split(name)
         if (parts.isEmpty()) return ProofInfo(FolderLedger.Proof.NONE)
         val e = FolderLedger.lookup(st, ledgerKey(name, f)) ?: return ProofInfo(FolderLedger.Proof.NONE)
-        val len = existingDir(parts.dropLast(1))?.findFile(e.leaf)?.takeIf { it.isFile }?.length()
-        return if (len == e.size) ProofInfo(FolderLedger.Proof.DONE, FolderLedger.sameTarget(parts.last(), e.leaf)) else ProofInfo(FolderLedger.Proof.STALE)
+        val utuh = calon(name).any { path ->
+            existingDir(split(path).dropLast(1))?.findFile(e.leaf)?.takeIf { it.isFile }?.length() == e.size
+        }
+        return if (utuh) ProofInfo(FolderLedger.Proof.DONE, FolderLedger.sameTarget(parts.last(), e.leaf)) else ProofInfo(FolderLedger.Proof.STALE)
     }
 
     /** Catatan utuh yang melewatkan file ini menurut setelan nama bentrok (Timpa hanya untuk berkas di nama rencananya). Tanpa catatan = false. */
@@ -199,7 +243,7 @@ class FolderSink(
 
     /** v0.36.126: ada file [name] di folder yang ukurannya jelas beda dari [size] ([NameClash.isConflict])? Tanpa membuat folder. */
     fun clashes(name: String, size: Long): Boolean {
-        val parts = split(name)
+        val parts = split(SubfolderLane.jalur(lane, name))
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
         val f = child(dir, parts.last()) ?: return false
@@ -207,7 +251,7 @@ class FolderSink(
     }
 
     private fun existsNonEmpty(name: String): Boolean {
-        val parts = split(name)
+        val parts = split(SubfolderLane.jalur(lane, name))
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
         val f = child(dir, parts.last()) ?: return false
@@ -220,7 +264,7 @@ class FolderSink(
         return FreeName.bebas(FreeName.kandidat(fileName, termasukAsli = false), maksCek = 998) { PartNames.dipakai(it, used) } ?: throw failure()
     }
 
-    private fun idKey(name: String) = "$treeUri|$name"
+    private fun idKey(name: String) = "$treeUri|${tempat(name)}"
 
     // v0.36.654: ledger=false adalah unduhan penyamaran. Identitas .part-nya hanya di
     // memori proses; catatan persisten profil biasa tidak dibaca/ditulis/dihapus/dipindah.
@@ -263,6 +307,7 @@ class FolderSink(
             }
             tags[name] = id
         }
+        tempatPart.remove(name) // identitas sudah diumumkan: tempat dihitung ulang
         if (estimated) estimates.add(name) else estimates.remove(name)
         variants[name] = variant
         if (tracked) untracked.remove(name) else untracked.add(name)
@@ -287,7 +332,7 @@ class FolderSink(
         // v0.36.640: ukuran HLS/DASH hanya perkiraan (playlist media/audio/subtitle bahkan 0);
         // .part sehatnya dulu selalu ditolak di sini lalu disisihkan (lama) saat begin dari nol.
         if (size <= 0L && !estimated && !strongValidator) return 0L
-        val parts = split(name)
+        val parts = split(tempat(name))
         if (parts.isEmpty()) return 0L
         val dir = existingDir(parts.dropLast(1))
         val f = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
@@ -350,6 +395,8 @@ class FolderSink(
         SafFinal.publish(ctx, existing.uri, dir.uri, actual + suffix, null, oldPartName)
         val prefix = fullName.substringBeforeLast('/', "")
         val newFull = if (prefix.isEmpty()) actual else "$prefix/$actual"
+        // identitas pindah di sisi yang sama (lane atau root) dengan .part-nya
+        lane?.let { tempatPart[newFull] = if (tempat(fullName) == fullName) newFull else SubfolderLane.jalur(it, newFull) }
         identityMove(fullName, newFull)
         Log.i(TAG, ".part lama disisihkan: $fullName -> $actual$suffix")
     }
@@ -372,7 +419,7 @@ class FolderSink(
     override fun validResume(name: String, at: Long): Boolean {
         if (at <= 0L) return true
         if (legacyQuarantined(name)) return false // v0.36.662: jangan sambung stok warisan ambigu
-        val parts = split(name)
+        val parts = split(tempat(name))
         if (parts.isEmpty()) return false
         val dir = existingDir(parts.dropLast(1)) ?: return false
         val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: return false
@@ -383,7 +430,7 @@ class FolderSink(
         // v0.36.626: .part lama yang isinya prefix persis hasil gabungan sekarang (VTT yang
         // sesi matinya berulang) tidak disisihkan jadi (lama)/(lama 2)/... tiap Lanjutkan:
         // dipakai ulang, dipotong, ditulis ulang dari 0. Beda isi = jalur lama, disisihkan utuh.
-        val parts = split(name)
+        val parts = split(tempat(name))
         val dir = if (parts.isEmpty()) null else existingDir(parts.dropLast(1))
         val existing = dir?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
         // r2: .part lebih panjang dari hasil gabungan tidak dipakai ulang (ekornya isi lama
@@ -400,7 +447,7 @@ class FolderSink(
     override fun begin(name: String, resumeAt: Long) = beginInternal(name, resumeAt, reuse = false)
 
     private fun beginInternal(name: String, resumeAt: Long, reuse: Boolean) {
-        val parts = split(name)
+        val parts = split(tempat(name))
         if (parts.isEmpty()) throw failure()
         val dir = dirFor(parts.dropLast(1))
         val partName = parts.last() + suffix
@@ -575,7 +622,7 @@ class FolderSink(
     fun deletePartials(names: List<String>): Int {
         var n = 0
         for (name in names) {
-            val parts = split(name)
+            val parts = split(tempat(name))
             if (parts.isEmpty()) continue
             val dir = existingDir(parts.dropLast(1)) ?: continue
             val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: continue

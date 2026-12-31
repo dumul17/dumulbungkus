@@ -98,7 +98,7 @@ class NamaTanpaBedaHurufTest {
             "ErrorMessages.kt" to 1,
             "FolderLedger.kt" to 3,
             "FolderRemux.kt" to 6,
-            "FolderSink.kt" to 10,
+            "FolderSink.kt" to 11,
             "HlsTransport.kt" to 1,
             "Integrity.kt" to 3,
             "NamaPenyimpanan.kt" to 3,

@@ -22,6 +22,7 @@ import app.dumulbungkus.R
 import app.dumulbungkus.download.PartIdentity
 import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.core.Sources
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.DlSession
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
@@ -322,7 +323,7 @@ internal fun partRecById(ctx: Context, tree: Uri, e: Entry, sessions: List<DlSes
         if (s.paths.any { it == rec.path }) return s
         if (ASIDE_NAME.containsMatchIn(rel.substringAfterLast('/'))) continue
         // struktur folder mengikuti nama `.part`, bukan catatan yang tertimpa
-        return s.copy(paths = listOf(rec.path), keepFolders = rel.contains('/'))
+        return s.copy(paths = listOf(rec.path), keepFolders = SubfolderLane.lepas(SubfolderLane.nama(Sources.idOf(s.link)), rel).contains('/'))
     }
     return null
 }

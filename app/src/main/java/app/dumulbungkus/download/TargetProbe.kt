@@ -8,6 +8,7 @@ import android.system.Os
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import java.io.FileInputStream
 import java.util.UUID
@@ -147,6 +148,7 @@ internal class TargetProbe(private val ctx: Context) {
     internal fun otherStructureCount(tree: Uri, info: ShareInfo): Int = try {
         val keep = Prefs.keepFolders(ctx)
         val sink = FolderSink(ctx, tree)
+        sink.lane = SubfolderLane.dari(info.files.map { it.source })
         val here = ZipDownloader().plan(info, keep, reserveReport = false)
         val there = ZipDownloader().plan(info, !keep, reserveReport = false)
         var n = 0
@@ -164,6 +166,7 @@ internal class TargetProbe(private val ctx: Context) {
     internal fun remainingBytes(tree: Uri, info: ShareInfo, link: String, incognito: Boolean = false): Long? = try {
         // v0.36.126: yang dihitung sudah ada mengikuti setelan nama bentrok (Lewati / Ganti nama menganggap lebih banyak file selesai)
         val sink = FolderSink(ctx, tree, FolderSink.keyFor(link), clash = NameClashSetting.chosen(ctx).resolved(), ledger = !incognito) // v0.36.660: file lama tidak mengurangi kebutuhan penyamaran
+        sink.lane = SubfolderLane.dari(info.files.map { it.source })
         ZipDownloader().plan(info, Prefs.keepFolders(ctx), reserveReport = false)
             .filter { !sink.alreadyThere(it.name, it.file) }
             .sumOf { it.file.size } + 64L * 1024
@@ -174,8 +177,10 @@ internal class TargetProbe(private val ctx: Context) {
     /** Nama file rencana unduhan yang sudah ada di folder [tree] dengan ukuran jelas beda. Isi folder tak terbaca = kosong. Blokir: thread IO. */
     internal fun clashingNames(tree: Uri, info: ShareInfo, items: List<FailedFile>?): List<String> = try {
         val plan = items ?: ZipDownloader().plan(info, Prefs.keepFolders(ctx), reserveReport = false)
-        val reader = DirReader(ctx, tree)
+        val lane = SubfolderLane.dari(info.files.map { it.source })
+        val reader = DirReader(ctx, tree, lane)
         val sink = FolderSink(ctx, tree)
+        sink.lane = lane
         plan.filter { !it.file.kind.sizeIsEstimate } // ukuran HLS/DASH hanya perkiraan
             .filter { reader.clashes(it.name, it.file.size) ?: sink.clashes(it.name, it.file.size) }
             .map { it.name }
@@ -269,7 +274,7 @@ internal class TargetProbe(private val ctx: Context) {
  * persis sama, bukan folder, ukuran persis sama, ukuran rencana > 0. Hanya dipakai ringkasan; jalur unduh tetap memakai
  * [FolderSink.has]. [has] mengembalikan null kalau isi folder tidak terbaca (pemanggil jatuh ke [FolderSink.has]).
  */
-internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
+internal class DirReader(ctx: android.content.Context, private val tree: Uri, private val lane: String? = null) {
     private class Kid(val docId: String, val isDir: Boolean, val size: Long)
 
     private val resolver = ctx.contentResolver
@@ -285,6 +290,11 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
         private set
 
     fun has(name: String, size: Long): Boolean? {
+        val diLane = hasAt(SubfolderLane.jalur(lane, name), size) ?: return null
+        return if (diLane || lane == null) diLane else hasAt(name, size) // file versi lama di root
+    }
+
+    private fun hasAt(name: String, size: Long): Boolean? {
         if (size <= 0L) return false
         val parts = ZipNames.safPath(name).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
         if (parts.isEmpty()) return false
@@ -301,7 +311,7 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri) {
 
     /** Anak-anak folder induk file [name] (kosong kalau folder induknya tidak ada; null = tidak terbaca) dan nama terakhirnya. */
     private fun siblings(name: String): Pair<Map<String, Kid>, String>? {
-        val parts = ZipNames.safPath(name).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
+        val parts = ZipNames.safPath(SubfolderLane.jalur(lane, name)).split('/').filter { it.isNotEmpty() } // M13: nama di folder = bentuk SAF
         if (parts.isEmpty()) return emptyMap<String, Kid>() to ""
         var dirId = rootId
         for (seg in parts.dropLast(1)) {

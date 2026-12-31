@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.Sessions
 import java.io.FileInputStream
@@ -155,11 +156,17 @@ object ShareScan {
         val tree = Prefs.lastFolder(ctx)?.let { Uri.parse(it) } ?: return ScanRaw.Empty
         if (usableDir(ctx, tree) == null) return ScanRaw.Empty
         val lister = TreeLister(ctx, tree)
+        val lane = SubfolderLane.dari(info.files.map { it.source })
         val states = HashMap<String, FileState>()
         for (p in planner.plan(info, keep, reserveReport = false)) {
             val f = p.file
             if (f.sizeUnknown || f.size <= 0L) continue // ukuran belum diketahui: tidak bisa dinilai
-            states[f.path] = lister.stateOf(p.name, f.size)
+            var state = lister.stateOf(SubfolderLane.jalur(lane, p.name), f.size)
+            if (lane != null && state != FileState.DONE) {
+                val lama = lister.stateOf(p.name, f.size) // unduhan versi lama di root
+                if (lama == FileState.DONE || state == FileState.NONE) state = lama
+            }
+            states[f.path] = state
         }
         return ScanRaw.FolderFound(states)
     }
