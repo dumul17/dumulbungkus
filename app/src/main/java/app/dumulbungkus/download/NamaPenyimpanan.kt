@@ -14,6 +14,9 @@ internal class NamaPenyimpanan(authority: String?) {
         items.firstOrNull { namaDari(it) == name }
             ?: if (longgar) items.filter { namaDari(it).equals(name, ignoreCase = true) }.singleOrNull() else null
 
+    fun terpakai(items: List<String>, name: String): Boolean =
+        items.any { it == name } || (longgar && items.any { it.equals(name, ignoreCase = true) })
+
     /** Subfolder [seg] di [kids]; [isDir] menyaring yang bukan folder. */
     fun <V> cariFolder(kids: Map<String, V>, seg: String, isDir: (V) -> Boolean): V? =
         kids[seg]?.takeIf(isDir) ?: if (longgar) kembaranFolder(kids, seg, isDir) else null

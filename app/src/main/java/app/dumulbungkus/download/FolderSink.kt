@@ -85,7 +85,7 @@ class FolderSink(
                         // berkas): jangan tulis ke sana, hasil akan yatim dari resume/
                         // ledger yang mencari nama rencana. Buang folder kosong alias.
                         Log.w(TAG, "folder dibuat dengan nama alias: $seg -> $actual")
-                        if (runCatching { created.delete() }.getOrDefault(false)) {
+                        if (SafFinal.namaAnak(ctx, created.uri)?.isEmpty() == true && runCatching { created.delete() }.getOrDefault(false)) {
                             SafFinal.removed(ctx, created.uri, parent.uri, actual)
                         }
                         // v0.36.741: alias bukan bukti penyedia tak membedakan huruf (bisa
@@ -491,6 +491,9 @@ class FolderSink(
         val oldName = old?.name ?: finalName
         var aside: DocumentFile? = null
         var target = finalName
+        if (old == null && !SafFinal.finalBebasDi(ctx, dir.uri, finalName)) {
+            target = freeNumbered(dir, finalName)
+        }
         if (old != null) {
             if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
             if (!ledger) {

@@ -1,0 +1,1 @@
+SAF guards for case twins and folder aliases.

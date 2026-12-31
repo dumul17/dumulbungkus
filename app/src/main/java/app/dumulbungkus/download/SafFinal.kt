@@ -174,7 +174,7 @@ internal object SafFinal {
 
     /** Rename ke [finalName] hanya sah kalau daftar terbaca dan namanya belum dipakai ([NamaPenyimpanan]). */
     internal fun finalBebas(nama: List<String>?, finalName: String, authority: String?): Boolean =
-        nama != null && NamaPenyimpanan(authority).cari(nama, finalName) { it } == null
+        nama != null && !NamaPenyimpanan(authority).terpakai(nama, finalName)
 
     fun finalBebasDi(ctx: Context, dir: Uri, finalName: String): Boolean =
         finalBebas(namaAnak(ctx, dir), finalName, dir.authority)

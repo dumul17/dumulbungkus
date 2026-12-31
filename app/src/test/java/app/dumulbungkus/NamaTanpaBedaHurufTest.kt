@@ -22,6 +22,13 @@ class NamaTanpaBedaHurufTest {
         assertNull(cari(bersama, listOf("lain.mp4"), "video.mp4"))
     }
 
+    @Test fun kembaranGandaTerpakai() {
+        assertTrue(bersama.terpakai(listOf("Film.mp4", "film.mp4"), "FILM.mp4"))
+        assertFalse(peka.terpakai(listOf("Film.mp4", "film.mp4"), "FILM.mp4"))
+        assertFalse(SafFinal.finalBebas(listOf("Film.mp4", "film.mp4"), "FILM.mp4", "com.android.externalstorage.documents"))
+        assertTrue(SafFinal.finalBebas(listOf("Film.mp4", "film.mp4"), "FILM.mp4", "com.termux.documents"))
+    }
+
     @Test fun namaFinalSimpanMenghormatiBedaHuruf() {
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("Video.mp4")))
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("VIDEO.MP4.PART")))
@@ -94,7 +101,7 @@ class NamaTanpaBedaHurufTest {
             "FolderSink.kt" to 10,
             "HlsTransport.kt" to 1,
             "Integrity.kt" to 3,
-            "NamaPenyimpanan.kt" to 2,
+            "NamaPenyimpanan.kt" to 3,
             "PartNames.kt" to 10,
             "QueueDedup.kt" to 6,
             "ResumeCheck.kt" to 2,
