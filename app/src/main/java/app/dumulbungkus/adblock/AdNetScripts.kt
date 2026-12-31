@@ -549,7 +549,7 @@ internal object AdNetScripts {
     if (!isTop && ao && ao.length) th = new URL(ao[ao.length - 1]).hostname; // situs induk paling atas
     if (CHAT.test(th) || allowed(th)) return;
   } catch (e) {}
-  var typing = /\bis\s+typing\b/i, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
+  var typing = __TYPING__ ? /\bis\s+typing\b/i : /(?!)/, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
   var last = 0, timer = 0, budget = 0, obs = null, LOG = window.__dumulAdLog = [];
   var off = false, iv = 0, ticks = 0; // v0.36.182 (1d): [off] dinyalakan __dumulAdPushStop; sesudahnya tidak ada pindai baru
   function desc(e) {

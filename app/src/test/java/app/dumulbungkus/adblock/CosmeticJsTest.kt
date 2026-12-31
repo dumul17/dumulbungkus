@@ -39,7 +39,7 @@ class CosmeticJsTest {
     }
 
     private val url = "https://a.example/x"
-    private val hunters = PUSH_JS + FB_BOX_JS + FB_APPBAR_JS
+    private val hunters = PUSH_JS.replace("__TYPING__", "true") + FB_BOX_JS + FB_APPBAR_JS
 
     @Test fun nullKalauMatiBukanWebDiizinkanAtauShare() {
         assertNull(CosmeticJs.build(url, Fake(enabled = false, sweep = true)))
@@ -59,6 +59,15 @@ class CosmeticJsTest {
         val off = CosmeticJs.build(url, Fake(cosmetic = false, sweep = true, listTest = true))!!
         assertTrue("true ? document.querySelectorAll('ins.adsbygoogle" in on)
         assertTrue("false ? document.querySelectorAll('ins.adsbygoogle" in off)
+    }
+
+    @Test fun typingMatiModeTes() {
+        val off = CosmeticJs.build(url, Fake(listTest = true))!!
+        assertTrue("false ?" in off)
+        assertFalse("__TYPING__" in off)
+        assertTrue("sponsored" in off)
+        assertTrue("attachShadow" in off)
+        assertTrue("badgeWhy" in off)
     }
 
     @Test fun tanpaSelektorPemburuTetapJalan() {

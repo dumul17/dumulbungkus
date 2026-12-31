@@ -1,0 +1,1 @@
+Is-typing path off in test mode, label hunter keeps working.

@@ -218,7 +218,7 @@ internal object AdFrames {
         val out = ArrayList<ScriptEntry>(FRAME_NAMES.size)
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
-            out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
+            out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS.replace("__TYPING__", if (aturanTangan) "true" else "false"), any, PUSH_STOP))
             if (aturanTangan) out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
             if (aturanTangan) out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }

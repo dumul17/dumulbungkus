@@ -36,7 +36,9 @@ class AdScriptsTest {
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__CSS__"))
         assertEquals(1, count(AdCollapseScripts.COLLAPSE_JS, "__SEL__")) // v0.36.414
         assertEquals(1, count(AdCosmeticScripts.COSMETIC_JS, "__SEL__"))
-        assertEquals(1, count(AdCosmeticScripts.SWEEP_JS, "__PENANDA__")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
+        assertEquals(1, count(AdCosmeticScripts.SWEEP_JS, "__PENANDA__"))
+        assertEquals(1, count(AdNetScripts.PUSH_JS, "__TYPING__"))
+        assertFalse("__TYPING__" in AdNetScripts.PUSH_JS.replace("__TYPING__", "true")) // v0.36.434: pencatat CSS memakai daftar selektor yang sama
     }
 
     @Test fun penandaTidakBocorKeSkripLain() {
@@ -44,6 +46,8 @@ class AdScriptsTest {
             if (n != "NETFAIL_JS") for (k in listOf("__HOSTS__", "__HP__", "__TAILS__", "__RULES__", "__RPATHS__")) assertEquals("$n memuat $k", 0, count(s, k))
             if (n != "COSMETIC_JS") assertEquals("$n memuat __CSS__", 0, count(s, "__CSS__"))
             if (n != "COLLAPSE_JS" && n != "COSMETIC_JS") assertEquals("$n memuat __SEL__", 0, count(s, "__SEL__"))
+            if (n != "PUSH_JS") assertEquals("$n memuat __TYPING__", 0, count(s, "__TYPING__"))
+            if (n != "SWEEP_JS") assertEquals("$n memuat __PENANDA__", 0, count(s, "__PENANDA__"))
         }
     }
 

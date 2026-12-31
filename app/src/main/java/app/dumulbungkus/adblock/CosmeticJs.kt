@@ -92,13 +92,13 @@ internal object CosmeticJs {
         val pathJs = if (paths.isEmpty()) "" else pathHideJs(paths)
         if (paths.isNotEmpty()) sel.add(PATH_HIDE_SEL)
         val out = if (sel.isEmpty() && !env.listTest) {
-            PUSH_JS + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
+            PUSH_JS.replace("__TYPING__", "true") + FB_BOX_JS + FB_APPBAR_JS + sweepJs // tidak ada aturan CSS untuk situs ini, pemburu tetap jalan
         } else {
             // satu aturan per selektor: selektor yang salah tulis hanya menggugurkan dirinya, bukan seluruh daftar
             val css = sel.joinToString("") { "$it{display:none!important}" }
             // v0.36.414 (adaptif 4): sweep-lite + runtuhkan slot memakai daftar selektor yang sama; bawaan nyala, ikut saklar CSS
             // v0.36.434: selektor yang sama buat pencatat CSS; v0.36.487: rangkaian ini sempat ketelan komentar sejak v434, collapse tidak pernah terpasang
-            cosmeticJs(sel, css) + collapseJs(sel, hand = !env.listTest) + pathJs + PUSH_JS + (if (env.listTest) "" else FB_BOX_JS + FB_APPBAR_JS) + sweepJs
+            cosmeticJs(sel, css) + collapseJs(sel, hand = !env.listTest) + pathJs + PUSH_JS.replace("__TYPING__", if (env.listTest) "false" else "true") + (if (env.listTest) "" else FB_BOX_JS + FB_APPBAR_JS) + sweepJs
         }
         cosmCache = CosmCache(host, env.sweep, env.listTest, rid, g, s, out)
         return out

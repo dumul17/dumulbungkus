@@ -32,6 +32,16 @@ class AdBlockFrameEntriesTest {
     }
 
     @Test
+    fun typingFrameIkutMode() {
+        val off = AdFrames.buildFrameEntries("NET;", allow, true, false, false, true, false, false, "", false).first { it.name == "adblock-push" }.js
+        assertTrue("false ?" in off)
+        assertFalse("__TYPING__" in off)
+        assertTrue("sponsored" in off)
+        assertTrue("attachShadow" in off)
+        assertTrue("badgeWhy" in off)
+    }
+
+    @Test
     fun hanyaPenggagalFetchKalauSaklarMati() {
         val e = build()
         assertEquals(listOf("adblock-netfail"), e.map { it.name })
