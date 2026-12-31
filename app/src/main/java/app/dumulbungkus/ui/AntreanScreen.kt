@@ -7,8 +7,10 @@ import androidx.compose.foundation.background
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
@@ -21,6 +23,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -127,6 +131,7 @@ fun AntreanScreen(
     onClearQueued: () -> Unit,
     onCancelActive: (Long) -> Unit,
     onCancelPrepare: () -> Unit,
+    onOpenBerkas: () -> Unit = {}, // v0.36.795: ketuk ikon kartu -> tab Berkas di file tujuan
     modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
@@ -230,6 +235,30 @@ fun AntreanScreen(
     )
     // v0.35.87: hanya hasil yang selesai selagi layar ini terbuka yang dirayakan (id lebih besar dari yang sudah ada saat masuk)
     val celebrateAfter = remember { results.maxOfOrNull { it.id } ?: -1L }
+    val scope = rememberCoroutineScope()
+    // v0.36.795: hitung tujuan di latar (planNames/DocumentFile bisa berat), lalu lompat tab
+    val bukaTujuan: (Uri?, Boolean, String, String, String) -> Unit = { uri, folder, subfolder, path, zipName ->
+        if (uri != null) scope.launch {
+            val t = withContext(Dispatchers.IO) { tujuanBerkas(ctx, uri, folder, subfolder, path, zipName) }
+            if (t == null) {
+                GlassToast.makeText(ctx, R.string.destination_not_in_berkas, Toast.LENGTH_SHORT).show()
+            } else {
+                BerkasNav.bukaTujuan(t)
+                onOpenBerkas()
+            }
+        }
+    }
+    val bukaPending: (PendingDownload) -> Unit = { p ->
+        scope.launch {
+            val path = if (p.toFolder) withContext(Dispatchers.Default) {
+                p.planNames().firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, p.autoMp4Jalan ?: Prefs.autoMp4(ctx)) }.orEmpty()
+            } else {
+                ""
+            }
+            val sub = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else ""
+            bukaTujuan(p.uri, p.toFolder, sub, path, p.finalName.orEmpty())
+        }
+    }
 
     Column(modifier = modifier) {
     SubTabs(riwayat = riwayat, onRiwayat = onRiwayat)
@@ -259,6 +288,7 @@ fun AntreanScreen(
                         gone = h in gone,
                         onResume = { onResumeSession(h) },
                         onRemove = { askRemove = h },
+                        onOpenIcon = { bukaTujuan(Uri.parse(h.zipUri), h.folder, h.subfolder, h.paths.firstOrNull().orEmpty(), h.zipName) },
                     )
                 }
             }
@@ -361,6 +391,7 @@ fun AntreanScreen(
                                     ringJalan = true,
                                     ringJeda = cur.paused,
                                     ringRemux = pr.remuxPercent >= 0,
+                                    onClick = { bukaPending(a.pending) },
                                 )
                             },
                             header = { SourceLabel(g.id) },
@@ -373,7 +404,7 @@ fun AntreanScreen(
         }
         for (g in if (filter == 1) emptyList() else groups) {
             items(g.queued, key = { "q:" + it.id }) { q ->
-QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
+QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) }, onOpenIcon = { bukaPending(q.pending) })
             }
         }
         for (g in if (filter == 1) emptyList() else groups) {
@@ -387,6 +418,7 @@ QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) })
                         session = cs,
                         canResume = cs != null && !chk.loading && (cs.folder || !toFolder) && cs !in destBusy,
                         destBusy = cs != null && cs in destBusy,
+                        onOpenIcon = { bukaTujuan(r.destUri, r.destFolder, r.destSubfolder, r.destPath, r.finalZipName.orEmpty()) },
                         zipNeedsZipMode = cs != null && !cs.folder && toFolder,
                         onResume = {
                             DownloadHub.dismissResult(r.id)
@@ -467,6 +499,7 @@ private fun MediaIcon(
     ringJalan: Boolean = false,
     ringJeda: Boolean = false,
     ringRemux: Boolean = false,
+    onClick: (() -> Unit)? = null, // v0.36.795: ketuk ikon -> file tujuan di tab Berkas
 ) {
     fun category(name: String): Int? = when (name.substringAfterLast('.', "").lowercase()) {
         "mp4", "mkv", "webm", "mov", "ts", "m3u8" -> R.drawable.ic_videocam
@@ -477,12 +510,16 @@ private fun MediaIcon(
     }
     val kinds = paths.mapNotNull(::category).toSet()
     val icon = if (kinds.size == 1) kinds.single() else R.drawable.ic_folder
-    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier = Modifier.size(if (onClick != null) 48.dp else 40.dp)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier),
+        contentAlignment = Alignment.Center,
+    ) {
         Box(
             modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(9.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+            Icon(painterResource(icon), contentDescription = if (onClick != null) stringResource(R.string.open_destination) else null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
         }
         if (ringJalan) {
             // satu Canvas 40dp di kartu aktif saja; kartu antre/hasil/riwayat tidak beranimasi
@@ -600,7 +637,7 @@ private fun PreparingCard(
 
 /** Unduhan yang menunggu giliran; Batal mengeluarkannya dari antrean (zip kosong yang sudah dibuat ikut dibuang). */
 @Composable
-private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
+private fun QueuedCard(item: QueueItem, onRemove: () -> Unit, onOpenIcon: () -> Unit = {}) {
     val p = item.pending
     val files = p.info.files
     val bytes = files.sumOf { it.size }
@@ -613,7 +650,7 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
             modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaIcon(files.map { it.path })
+            MediaIcon(files.map { it.path }, onClick = onOpenIcon)
             Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = p.label.ifBlank { stringResource(R.string.queue_unnamed) },
@@ -653,6 +690,7 @@ private fun ResultEntry(
     session: DlSession?,
     canResume: Boolean,
     destBusy: Boolean,
+    onOpenIcon: () -> Unit = {},
     zipNeedsZipMode: Boolean,
     onResume: () -> Unit,
 ) {
@@ -670,7 +708,7 @@ private fun ResultEntry(
         },
         label = r.label,
         celebrate = celebrate,
-        leading = { MediaIcon(r.paths) },
+        leading = { MediaIcon(r.paths, onClick = onOpenIcon) },
         header = { SourceLabel(r.sourceId) },
         footer = {
             // v0.35.60: Batal + Simpan progres: Lanjutkan langsung di kartu, jalur yang sama dengan riwayat unduhan
@@ -815,7 +853,7 @@ internal fun destBusySessions(history: List<DlSession>, inFlight: List<PendingDo
 
 /** Satu riwayat unduhan: jenis, judul, jumlah file dan kapan; Lanjutkan dan Hapus berupa ikon (v0.35.58). */
 @Composable
-private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume: () -> Unit, onRemove: () -> Unit) {
+private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume: () -> Unit, onRemove: () -> Unit, onOpenIcon: () -> Unit = {}) {
     val replaced = s.replacedBy.isNotEmpty()
     val ago = remember(s) {
         DateUtils.getRelativeTimeSpanString(s.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
@@ -828,7 +866,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
             modifier = Modifier.heightIn(min = CardMin).padding(start = CardPad, top = CardPad, bottom = CardPad, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MediaIcon(s.paths)
+            MediaIcon(s.paths, onClick = onOpenIcon)
             Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
@@ -956,4 +994,51 @@ private fun ScheduleHoldCard() {
             TextButton(onClick = { DownloadService.startNow() }) { Text(stringResource(R.string.btn_start_now)) }
         }
     }
+}
+
+/**
+ * v0.36.795: tujuan tab Berkas untuk satu kartu. Mode folder: [uri] tree tujuan, segmen = subfolder lane +
+ * folder induk file pertama, sorot = nama file pertama (atau `.part`-nya, dinilai di BerkasScreen).
+ * Mode zip: [uri] berkas zip; hanya bisa dilompati kalau zip itu berada di dalam tree yang sudah dikenal
+ * (folder Berkas / folder zip tersimpan / folder unduhan tersimpan), selain itu null (toast, bukan tebakan).
+ * Dipanggil di latar.
+ */
+internal fun tujuanBerkas(
+    ctx: Context,
+    uri: Uri,
+    folder: Boolean,
+    subfolder: String,
+    path: String,
+    zipName: String,
+): BerkasNav.Tujuan? {
+    if (folder) {
+        val (segmen, sorot) = segmenTujuan(subfolder, path)
+        return BerkasNav.Tujuan(uri, segmen, sorot)
+    }
+    val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+    val kandidat = listOfNotNull(
+        BerkasStore.load(ctx),
+        Prefs.zipFolder(ctx)?.let { Uri.parse(it) },
+        Prefs.lastFolder(ctx)?.let { Uri.parse(it) },
+    ).distinctBy { it.toString() }
+    for (tree in kandidat) {
+        if (tree.authority != uri.authority) continue
+        val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: continue
+        if (docId == rootId) continue
+        val rel = when {
+            docId.startsWith("$rootId/") -> docId.removePrefix("$rootId/")
+            rootId.endsWith(":") && docId.startsWith(rootId) -> docId.removePrefix(rootId)
+            else -> continue
+        }
+        val segmen = rel.split('/').filter { it.isNotEmpty() }
+        if (segmen.isEmpty()) continue
+        return BerkasNav.Tujuan(tree, segmen.dropLast(1), zipName.ifEmpty { segmen.last() })
+    }
+    return null
+}
+
+/** Segmen folder + nama sorot tujuan mode folder: subfolder lane dulu, lalu folder induk file pertama. */
+internal fun segmenTujuan(subfolder: String, path: String): Pair<List<String>, String> {
+    val segmenPath = path.split('/').filter { it.isNotEmpty() }.map { ZipNames.safSegment(it) }
+    return (listOfNotNull(subfolder.ifEmpty { null }) + segmenPath.dropLast(1)) to segmenPath.lastOrNull().orEmpty()
 }

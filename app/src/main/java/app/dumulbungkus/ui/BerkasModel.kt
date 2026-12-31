@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,9 +23,21 @@ import app.dumulbungkus.media.AudioExtract
 /** Posisi penelusuran dan saringan bertahan selama proses hidup: halaman tab dibuang dari komposisi saat digeser. */
 internal object BerkasNav {
     val stack = mutableStateListOf<Pair<String, String>>() // (docId, nama) subfolder yang dibuka
+    var stackTree: String? = null // tree pemilik stack; beda tree = stack lama tidak berlaku
     var cat by mutableStateOf(Cat.Semua)
     var query by mutableStateOf("")
     var searchOn by mutableStateOf(false)
+
+    /** v0.36.795: permintaan lompat ke file tujuan dari kartu Antrean/Riwayat. */
+    class Tujuan(val tree: Uri, val segmen: List<String>, val sorot: String)
+    var tujuan by mutableStateOf<Tujuan?>(null)
+    var tujuanRev by mutableIntStateOf(0)
+    var tujuanSelesaiRev = 0
+
+    fun bukaTujuan(t: Tujuan) {
+        tujuan = t
+        tujuanRev++
+    }
 
     fun closeSearch() {
         searchOn = false
@@ -34,6 +47,7 @@ internal object BerkasNav {
 
     fun reset() {
         stack.clear()
+        stackTree = null
         closeSearch()
     }
 }

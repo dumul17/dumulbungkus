@@ -39,6 +39,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -239,6 +241,9 @@ internal fun BerkasScreen(
     var sisa by remember { mutableStateOf<List<SisaHit>>(emptyList()) } // v0.35.46: zip sisa di folder yang terbuka
     var sisaOnly by remember { mutableStateOf(false) } // filter chip Sisa
     var confirmSisa by remember { mutableStateOf(false) } // konfirmasi Hapus sisa
+    var sorot by remember { mutableStateOf<String?>(null) } // v0.36.795: docId file tujuan lompatan dari Antrean
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val exitSelect: () -> Unit = {
         selecting = false
         picked.clear()
@@ -256,6 +261,75 @@ internal fun BerkasScreen(
     val t = tree
     val rootId = t?.let { DocumentsContract.getTreeDocumentId(it) }
     val curId = if (t == null || rootId == null) null else (stack.lastOrNull()?.first ?: rootId)
+
+    // v0.36.795: lompat ke file tujuan kartu Antrean/Riwayat; tree tujuan dipakai sesi ini saja,
+    // folder Berkas tersimpan tidak ditimpa. Segmen yang belum ada berhenti di leluhur terdalam.
+    LaunchedEffect(BerkasNav.tujuanRev) {
+        val revTujuan = BerkasNav.tujuanRev
+        if (revTujuan == 0 || revTujuan == BerkasNav.tujuanSelesaiRev) return@LaunchedEffect
+        BerkasNav.tujuanSelesaiRev = revTujuan
+        val tujuan = BerkasNav.tujuan ?: return@LaunchedEffect
+        BerkasNav.tujuan = null
+        val hasil = withContext(Dispatchers.IO) {
+            val akar = runCatching { DocumentsContract.getTreeDocumentId(tujuan.tree) }.getOrNull()
+            if (akar == null) {
+                null
+            } else {
+                var id = akar
+                var isi = listDir(ctx, tujuan.tree, id)
+                val jejak = ArrayList<Pair<String, String>>()
+                var namaSorot = tujuan.sorot
+                if (isi != null) {
+                    for (seg in tujuan.segmen) {
+                        val daftar = isi ?: break
+                        val dir = daftar.firstOrNull { it.isDir && it.name == seg }
+                            ?: daftar.firstOrNull { it.isDir && it.name.equals(seg, ignoreCase = true) }
+                        if (dir == null) {
+                            namaSorot = seg
+                            break
+                        }
+                        jejak.add(dir.docId to dir.name)
+                        id = dir.docId
+                        isi = listDir(ctx, tujuan.tree, id)
+                        if (isi == null) break
+                    }
+                }
+                val daftarAkhir = isi
+                if (daftarAkhir == null) {
+                    null
+                } else {
+                    val kandidat = listOf(namaSorot, "$namaSorot.part", "$namaSorot.ppart")
+                    val kena = kandidat.firstNotNullOfOrNull { n -> daftarAkhir.firstOrNull { it.name == n } }
+                        ?: kandidat.firstNotNullOfOrNull { n -> daftarAkhir.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+                    Triple(jejak, daftarAkhir, kena?.docId)
+                }
+            }
+        }
+        if (hasil == null) {
+            GlassToast.makeText(ctx, R.string.destination_gone, Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        BerkasNav.closeSearch()
+        flat = false // tampilan folder tujuan, bukan daftar datar; setelan tersimpan tidak diubah
+        sisaOnly = false
+        selecting = false
+        picked.clear()
+        stack.clear()
+        stack.addAll(hasil.first)
+        BerkasNav.stackTree = tujuan.tree.toString()
+        entries = hasil.second
+        sorot = hasil.third
+        tree = tujuan.tree
+        rev++
+    }
+    // stack hanya berlaku untuk tree pemiliknya (mis. komposisi dibuat ulang sesudah lompat tujuan)
+    LaunchedEffect(t) {
+        val pemilik = BerkasNav.stackTree
+        if (t != null && pemilik != null && pemilik != t.toString() && BerkasNav.tujuan == null) {
+            stack.clear()
+            BerkasNav.stackTree = t.toString()
+        }
+    }
 
     LaunchedEffect(t, curId, rev) {
         if (t == null || curId == null) return@LaunchedEffect
@@ -334,6 +408,8 @@ internal fun BerkasScreen(
             BerkasStore.save(ctx, uri)
             if (BerkasClip.treeKey != uri.toString()) BerkasClip.clear() // id dokumen papan klip hanya berlaku di folder utama yang sama
             BerkasNav.reset()
+            BerkasNav.stackTree = uri.toString()
+            sorot = null
             tree = uri
         }
     }
@@ -369,11 +445,20 @@ internal fun BerkasScreen(
                 raw?.let { arrange(it, BerkasNav.cat, sort, desc, if (scanQ.isNotEmpty()) "" else BerkasNav.query) }
             }
             val shown = if (sisaOn && !deep) shownAll?.filter { it.docId in sisaIds } else shownAll
+            LaunchedEffect(sorot, shown, grid) {
+                val id = sorot ?: return@LaunchedEffect
+                val idx = shown?.indexOfFirst { it.docId == id } ?: -1
+                if (idx < 0) return@LaunchedEffect
+                val pos = idx + if (stack.isNotEmpty() && !deep && !selecting) 1 else 0
+                if (grid) gridState.animateScrollToItem(pos) else listState.animateScrollToItem(pos)
+            }
             val rootName = rootId.substringAfterLast(':').substringAfterLast('/').ifEmpty { rootId }
             val names = listOf(rootName) + stack.map { it.second } // folder utama sampai folder yang terbuka
             val showUp = stack.isNotEmpty() && !deep
-            val goUp: () -> Unit = { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
+            val goUp: () -> Unit = { sorot = null; if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
             val onEnter: (Entry) -> Unit = { d ->
+                sorot = null
+                BerkasNav.stackTree = t.toString()
                 stack.add(d.docId to d.name)
                 BerkasNav.closeSearch()
             }
@@ -581,6 +666,7 @@ internal fun BerkasScreen(
                             )
                         }
                         grid -> LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Fixed(gridColumns()),
                             modifier = Modifier.fillMaxWidth().weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -606,10 +692,11 @@ internal fun BerkasScreen(
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
                                     mark = mark,
+                                    sorot = e.docId == sorot,
                                 )
                             }
                         }
-                        else -> LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        else -> LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
                             if (showUp && !selecting) item(key = "..") { UpRow(goUp) }
                             items(shown, key = { it.docId }) { e ->
                                 val mark = if (e.isZip) {
@@ -629,6 +716,7 @@ internal fun BerkasScreen(
                                     selecting = selecting,
                                     checked = picked.containsKey(e.docId),
                                     mark = mark,
+                                    sorot = e.docId == sorot,
                                 )
                             }
                         }

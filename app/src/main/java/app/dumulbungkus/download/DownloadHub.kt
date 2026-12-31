@@ -118,6 +118,10 @@ class ResultItem(
     val sourceId: String,
     val state: DownloadUi,
     val paths: List<String> = emptyList(), // v0.36.757: path file pesanan, untuk ikon media kartu hasil
+    val destUri: Uri? = null, // v0.36.795: tujuan unduhan (tree folder / berkas zip), untuk ketuk ikon ke tab Berkas
+    val destFolder: Boolean = false,
+    val destSubfolder: String = "",
+    val destPath: String = "", // path rencana file pertama di dalam folder tujuan; kosong = mode zip
 ) {
     @Volatile
     var oldZip: Uri? = null

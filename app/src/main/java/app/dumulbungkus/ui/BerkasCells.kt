@@ -112,6 +112,7 @@ internal fun GridCell(
     selecting: Boolean = false,
     checked: Boolean = false,
     mark: ZipMark? = null,
+    sorot: Boolean = false, // v0.36.795: file tujuan lompatan dari Antrean
 ) {
     val thumb = rememberThumb(tree, e)
     Column(modifier = Modifier.fillMaxWidth()) {
@@ -121,7 +122,7 @@ internal fun GridCell(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
+                .background(if (checked || sorot) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant)
                 .combinedClickable(onClick = onMark, onLongClick = onLongClick),
         ) {
             TileContent(e, thumb, iconSize = if (e.isDir) 56 else 40, badge = 30)
@@ -157,12 +158,13 @@ internal fun ListRow(
     selecting: Boolean = false,
     checked: Boolean = false,
     mark: ZipMark? = null,
+    sorot: Boolean = false, // v0.36.795: file tujuan lompatan dari Antrean
 ) {
     val thumb = rememberThumb(tree, e)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (checked || sorot) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else Color.Transparent)
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

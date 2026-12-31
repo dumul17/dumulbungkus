@@ -178,3 +178,31 @@ class KartuAntreanRampingTest {
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(\".zip\") != a.pending.label) dest else \"\") },"))
     }
 }
+
+// v0.36.795: ketuk ikon kartu lompat ke file tujuan di tab Berkas
+class TujuanBerkasTest {
+    @org.junit.Test fun segmenFolderLane() {
+        org.junit.Assert.assertEquals(
+            listOf("drive", "Album") to "Glitch.lrc",
+            app.dumulbungkus.ui.segmenTujuan("drive", "/Album/Glitch.lrc"),
+        )
+        org.junit.Assert.assertEquals(
+            emptyList<String>() to "video.mp4",
+            app.dumulbungkus.ui.segmenTujuan("", "video.mp4"),
+        )
+        org.junit.Assert.assertEquals(
+            listOf("terabox") to "",
+            app.dumulbungkus.ui.segmenTujuan("terabox", ""),
+        )
+    }
+
+    @org.junit.Test fun pintuKetukIkon() {
+        fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "onClick = { bukaPending(a.pending) },"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "QueuedCard(item = q, onRemove = { onRemoveQueued(q.id) }, onOpenIcon = { bukaPending(q.pending) })"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "leading = { MediaIcon(r.paths, onClick = onOpenIcon) },"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "MediaIcon(s.paths, onClick = onOpenIcon)"))
+        org.junit.Assert.assertEquals(1, hitung("ui/ComposeHostActivity.kt", "onOpenBerkas = { goTo(HostTab.Berkas.ordinal) },"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "destUri = p.uri,"))
+    }
+}

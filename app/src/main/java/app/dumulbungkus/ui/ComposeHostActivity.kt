@@ -818,6 +818,7 @@ private fun HostScreen(
                     onClearQueued = { flow.clearQueued() },
                     onCancelActive = { id -> flow.askCancel(id) },
                     onCancelPrepare = { flow.prepareCancel() },
+                    onOpenBerkas = { goTo(HostTab.Berkas.ordinal) },
                     modifier = Modifier.fillMaxSize(),
                 )
                 HostTab.Berkas -> BerkasScreen(

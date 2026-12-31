@@ -268,6 +268,9 @@
     <string name="folder_change">Change folder</string>
     <string name="ask_zip_location">Ask zip location each time</string>
     <string name="subfolder_per_sumber">Drive/TeraBox/Pixeldrain go to per-source subfolders.</string>
+    <string name="open_destination">Open destination file in Files</string>
+    <string name="destination_not_in_berkas">The destination folder is not in the Files tab yet; pick that folder in Files first.</string>
+    <string name="destination_gone">The destination folder can no longer be opened.</string>
     <string name="done_subfolder">Destination subfolder: %1$s</string>
     <string name="ask_folder_location">Ask folder location each time</string>
     <string name="zip_folder_label">Zip folder: %1$s</string>

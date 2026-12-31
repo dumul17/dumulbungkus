@@ -647,7 +647,13 @@ class DownloadService : Service() {
     /** Pasang hasil akhir di state dan catat ke daftar hasil (tampil di Antrean, tidak hilang saat item berikutnya jalan). */
     private fun finish(lane: Lane, item: QueueItem, state: DownloadUi) {
         val p = item.pending
-        val r = ResultItem(DownloadHub.nextId(), p.label, item.sourceId, state, p.info.files.map { it.path })
+        val r = ResultItem(
+            DownloadHub.nextId(), p.label, item.sourceId, state, p.info.files.map { it.path },
+            destUri = p.uri,
+            destFolder = p.toFolder,
+            destSubfolder = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else "",
+            destPath = if (p.toFolder) p.planNames().firstOrNull().orEmpty() else "",
+        )
         val incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)
         if (state is DownloadUi.Finished) {
             p.merge?.let {
