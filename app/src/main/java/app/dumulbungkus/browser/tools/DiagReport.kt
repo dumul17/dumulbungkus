@@ -48,6 +48,42 @@ internal object DiagReport {
         return "diagnosa-$h-$t.txt"
     }
 
+    /**
+     * v0.36.776: nama berkas ekspor semua baris [HostWatch]; tanpa host halaman, stempel saja.
+     */
+    fun watchFileName(stamp: String): String {
+        val t = stamp.replace(Regex("[^0-9-]"), "")
+        return "hostwatch-$t.csv"
+    }
+
+    /**
+     * v0.36.776: ekspor SEMUA baris [HostWatch] sesi ini sebagai CSV, buat data latih rumus zero. Bagian kandidat di
+     * [build] sengaja menyaring (maks 8+8+4, host NEVER disembunyikan, yang sudah keblokir semua dibuang), jadi data
+     * latih dari sana bias: contoh sah (NEVER/konten) dan contoh yang sudah tertangkap tidak pernah ikut. Di sini tidak
+     * ada saringan dan tidak ada batas baris selain [HostWatch.MAX_HOSTS]; labelnya kolom never/morph/skor, vonis
+     * sesinya kolom blocked/total. Host saja tanpa path/query, urut host biar dua ekspor gampang dibandingkan.
+     * Skor -1 (tidak dinilai) ditulis apa adanya, beda dari 0 (dinilai bersih).
+     */
+    fun watchExport(
+        rows: List<HostWatch.Row>,
+        listTest: Boolean = false,
+        isNever: (String) -> Boolean = { AdBlock.isNever(it) },
+        morphOf: (String) -> String = { AdBlock.shadowMorph(it) },
+    ): String {
+        val sb = StringBuilder()
+        sb.append("# ekspor HostWatch DumulBungkus: semua host pihak ketiga sesi ini, host saja tanpa path/query\n")
+        sb.append("# mode_tes=").append(if (listTest) 1 else 0).append(" baris=").append(rows.size).append('\n')
+        sb.append("host,sites,more,js,lain,dok,isi,post,blocked,total,tapped,score,never,morph\n")
+        rows.sortedBy { it.host }.forEach { r ->
+            sb.append(r.host).append(',').append(r.sites).append(',').append(if (r.moreSites) 1 else 0)
+                .append(',').append(r.js).append(',').append(r.lain).append(',').append(r.dok).append(',').append(r.isi)
+                .append(',').append(r.post).append(',').append(r.blocked).append(',').append(r.total)
+                .append(',').append(if (r.tapped) 1 else 0).append(',').append(r.score)
+                .append(',').append(if (isNever(r.host)) 1 else 0).append(',').append(morphOf(r.host)).append('\n')
+        }
+        return sb.toString()
+    }
+
     fun build(
         url: String?,
         fbReport: String,

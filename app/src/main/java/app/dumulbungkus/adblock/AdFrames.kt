@@ -210,7 +210,7 @@ internal object AdFrames {
      */
     internal fun buildFrameEntries(
         net: String, allowJson: String, cosmetic: Boolean, diagNet: Boolean, sweep: Boolean, workerGuard: Boolean, wsGuard: Boolean = false, rumGuard: Boolean = false,
-        keepJson: String = "", fb: Boolean = true,
+        keepJson: String = "", aturanTangan: Boolean = true,
     ): List<ScriptEntry> {
         val any = setOf("*")
         // v0.36.433: pengecualian sembunyi hanya ditulis kalau ada (kosong = awalan sama persis dengan sebelumnya)
@@ -219,11 +219,11 @@ internal object AdFrames {
         out.add(ScriptEntry(FRAME_NETFAIL, pre + "window.__dumulWG=" + workerGuard + ";" + (if (wsGuard) "window.__dumulWSG=true;" else "") + (if (rumGuard) "window.__dumulRUM=true;" else "") + net, any)) // v0.36.81: fetch ke host iklan gagal sungguhan
         if (cosmetic) {
             out.add(ScriptEntry(FRAME_PUSH, pre + PUSH_JS, any, PUSH_STOP))
-            if (fb) out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
-            if (fb) out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
+            if (aturanTangan) out.add(ScriptEntry(FRAME_FB_BOX, pre + FB_BOX_JS, any, FB_BOX_STOP)) // v0.36.72: kotak kosong sisa iklan di Facebook
+            if (aturanTangan) out.add(ScriptEntry(FRAME_FB_APPBAR, pre + FB_APPBAR_JS, any, FB_APPBAR_STOP)) // v0.36.93: ajakan "Buka aplikasi" Facebook
         }
         if (diagNet) out.add(ScriptEntry(FRAME_DIAGNET, DIAGNET_JS, any)) // v0.36.85: pencatat panggilan JS (diagnostik)
-        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS.replace("__PENANDA__", if (fb) "true" else "false"), any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
+        if (sweep) out.add(ScriptEntry(FRAME_SWEEP, pre + SWEEP_JS.replace("__PENANDA__", if (aturanTangan) "true" else "false"), any, SWEEP_STOP)) // v0.36.67: penyapu punya saklar sendiri, tidak bergantung saklar CSS
         return out
     }
 

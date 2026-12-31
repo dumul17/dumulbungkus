@@ -211,7 +211,10 @@ class SisaPenyamaranTest {
         assertTrue(sheet.contains("val incognito = page.incognito"))
         assertTrue(sheet.contains("confirmPermanent(incognito, R.string.br_ad_permanent_allow_msg, host, apply)"))
         assertTrue(sheet.contains("confirmPermanent(incognito, R.string.br_ad_permanent_keep_msg, host)"))
-        assertTrue(sheet.contains("previewReport(report, host, incognito)"))
+        assertTrue(sheet.contains("previewReport(report, host, incognito, watch, AdBlock.listTest)"))
+        // v0.36.776: tombol ekspor HostWatch hanya tab biasa + ada data, snapshot penyamaran kosong
+        assertTrue(sheet.contains("if (!incognito && watch.isNotEmpty())"))
+        assertTrue(sheet.contains("val watch = if (incognito) emptyList() else HostWatch.snapshot()"))
         // memori global tab biasa tidak ikut laporan penyamaran; halaman berubah = batal dengan toast
         assertTrue(sheet.contains("navReport = if (incognito) \"(disembunyikan di penyamaran)\" else AdBlock.navReport()"))
         assertTrue(sheet.contains("fbReport = if (incognito) \"(disembunyikan di penyamaran)\" else FbSkeleton.report()"))

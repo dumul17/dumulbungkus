@@ -12,7 +12,7 @@ import app.dumulbungkus.core.Site
  * ditandai `moreSites`), jumlah permintaan per jenis kasar ([group]), jumlah POST, jumlah yang diblokir, skor bayangan maksimum, dan
  * apakah situsnya pernah jadi tujuan ketukan sungguhan ([noteTap]).
  *
- * Privasi: hanya NAMA HOST (tanpa path/query), hanya di memori proses (tidak ada berkas, tidak ikut cadangan, hilang saat app
+ * Privasi: hanya NAMA HOST (tanpa path/query), hanya di memori proses (berkas hanya ditulis kalau user mengekspor lewat Diagnosa, tidak ikut cadangan, hilang saat app
  * dimatikan), dibatasi [MAX_HOSTS] dengan buang yang paling lama tak terlihat, dikosongkan bersama "Hapus semua riwayat browser".
  * Pemanggil TIDAK boleh mencatat dari tab penyamaran ([NetLog.off]) maupun dari WebView latar.
  * Hot path (satu panggilan per subresource pihak ketiga): satu penelusuran peta di bawah satu kunci, tanpa alokasi sesudah host

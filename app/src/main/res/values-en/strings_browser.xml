@@ -243,6 +243,9 @@ An empty object. For players that expect an object-shaped answer.</string>
     <string name="br_ad_diag_preview_title">Diagnosis preview</string>
     <string name="br_ad_diag_preview_incognito">You are in an incognito tab. This report contains the page address and snippets of page content. Check it first; the file is only written if you tap Share.</string>
     <string name="br_ad_diag_share_btn">Share</string>
+    <string name="br_ad_diag_export_btn">Export HostWatch</string>
+    <string name="br_ad_diag_export_title">Export all HostWatch rows</string>
+    <string name="br_ad_diag_export_msg">%1$d third-party host rows from this session will be shared as CSV (hosts only, no path/query). This is adblock training data; do not share it with people you do not trust. Its head:</string>
     <string name="br_rule_label_host">Block source: %1$s</string>
     <string name="br_rule_label_path">Block addresses containing: %1$s</string>
     <string name="br_rule_label_empty">Answer empty on %1$s: %2$s</string>

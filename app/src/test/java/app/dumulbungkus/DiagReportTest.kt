@@ -334,4 +334,40 @@ class DiagReportTest {
         // v0.36.656 (M6): nama berkas diagnosa penyamaran tidak memuat host
         assertEquals("diagnosa-penyamaran-20261222-224400.txt", DiagReport.fileName("www.kompas.com", "20261222-224400", incognito = true))
     }
+
+    // ---- v0.36.776: ekspor semua baris HostWatch (data latih zero, tanpa saringan kandidat) ----
+
+    @Test fun eksporHostWatchSemuaBarisTanpaSaringan() {
+        val rows = listOf(
+            row("go.jaringan.net", 3, 0, 91, 0, 0, post = 3, blocked = 91, score = 90),
+            row("fonts.googleapis.com", 4, 0, 0, 0, 12, tapped = true),
+            row("img.cdn.net", 2, 0, 0, 0, 133, score = 0, more = true),
+            row("adserver.net", 1, 5, 0, 1, 0, score = 55),
+        )
+        val csv = DiagReport.watchExport(
+            rows,
+            listTest = true,
+            isNever = { it == "fonts.googleapis.com" },
+            morphOf = { if (it == "adserver.net") "ad+server" else "" },
+        )
+        assertEquals(
+            "# ekspor HostWatch DumulBungkus: semua host pihak ketiga sesi ini, host saja tanpa path/query\n" +
+                "# mode_tes=1 baris=4\n" +
+                "host,sites,more,js,lain,dok,isi,post,blocked,total,tapped,score,never,morph\n" +
+                // urut host; yang keblokir semua, NEVER, dan konten-saja tetap ikut (di kandidat mereka dibuang)
+                "adserver.net,1,0,5,0,1,0,0,0,6,0,55,0,ad+server\n" +
+                "fonts.googleapis.com,4,0,0,0,0,12,0,0,12,1,-1,1,\n" +
+                "go.jaringan.net,3,0,0,91,0,0,3,91,91,0,90,0,\n" +
+                "img.cdn.net,2,1,0,0,0,133,0,0,133,0,0,0,\n",
+            csv,
+        )
+    }
+
+    @Test fun eksporHostWatchKosongDanNamaBerkas() {
+        val csv = DiagReport.watchExport(emptyList(), isNever = { false }, morphOf = { "" })
+        assertEquals(true, csv.contains("# mode_tes=0 baris=0\n"))
+        assertEquals(true, csv.endsWith("host,sites,more,js,lain,dok,isi,post,blocked,total,tapped,score,never,morph\n"))
+        assertEquals("hostwatch-20261231-091900.csv", DiagReport.watchFileName("20261231-091900"))
+        assertEquals("hostwatch-20261231.csv", DiagReport.watchFileName("2026/12/31?x"))
+    }
 }

@@ -243,6 +243,9 @@ Objek kosong. Untuk pemutar yang mengharapkan jawaban berupa objek.</string>
     <string name="br_ad_diag_preview_title">Pratinjau diagnosa</string>
     <string name="br_ad_diag_preview_incognito">Kamu di tab penyamaran. Laporan ini memuat alamat halaman dan cuplikan isi halaman. Periksa dulu; berkas baru ditulis kalau kamu menekan Bagikan.</string>
     <string name="br_ad_diag_share_btn">Bagikan</string>
+    <string name="br_ad_diag_export_btn">Ekspor HostWatch</string>
+    <string name="br_ad_diag_export_title">Ekspor semua baris HostWatch</string>
+    <string name="br_ad_diag_export_msg">%1$d baris host pihak ketiga sesi ini akan dibagikan sebagai CSV (host saja, tanpa path/query). Ini data latih mesin adblock; jangan bagikan ke orang yang tidak kamu percaya. Contoh kepalanya:</string>
     <string name="br_rule_label_host">Blokir sumber: %1$s</string>
     <string name="br_rule_label_path">Blokir alamat berisi: %1$s</string>
     <string name="br_rule_label_empty">Jawab kosong di %1$s: %2$s</string>

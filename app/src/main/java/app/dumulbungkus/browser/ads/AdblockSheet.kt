@@ -271,7 +271,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         AdBlock.setEmptyMode(activity, AdPrefs.DEFAULT_EMPTY_MODE)
                     },
                     toggle(activity.getString(R.string.br_ad_diag_short), AdBlock.diagNet, AdPrefs.DEFAULT_DIAG_NET) { AdBlock.setDiagNet(activity, it) },
-                    toggle(activity.getString(R.string.br_ad_list_test_short), AdBlock.listTest, AdPrefs.DEFAULT_LIST_TEST) { AdBlock.setListTest(activity, it) },
+                    toggle(activity.getString(R.string.br_ad_list_test_short), AdBlock.listTest, AdPrefs.DEFAULT_LIST_TEST) { AdBlock.setListTest(activity, it); HostWatch.clear() },
                 ),
             )
         }
@@ -696,7 +696,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         defaultChecked = AdPrefs.DEFAULT_LIST_TEST,
                         enabled = on,
                     ) { c ->
-                        AdBlock.setListTest(activity, !AdBlock.listTest)
+                        AdBlock.setListTest(activity, !AdBlock.listTest); HostWatch.clear()
                         AdBlock.installFrames(web)
                         needReload = true
                         c.refresh()
@@ -771,6 +771,7 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                 val hits = DiagReport.firstParty(requests, host)
                 w.evaluateJavascript(AdFirstParty.slotJs(hits.map { it.first })) { slotRaw ->
                     if (stale()) return@evaluateJavascript
+                    val watch = if (incognito) emptyList() else HostWatch.snapshot() // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
                     val report = DiagReport.build(
                         url = w.url,
                         // v0.36.656 r2: memori global tab biasa (watchdog FB + navigasi) tidak ikut laporan penyamaran
@@ -779,12 +780,12 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
                         navReport = if (incognito) "(disembunyikan di penyamaran)" else AdBlock.navReport(),
                         requests = requests,
                         pageHost = host,
-                        watch = if (incognito) emptyList() else HostWatch.snapshot(), // v0.36.425: tab penyamaran tidak menampilkan memori tab biasa
+                        watch = watch,
                         sidik = if (incognito) "" else PickSidik.report(),
                         slots = BrowserTools.decodeJsString(slotRaw)?.split('\n') ?: emptyList(),
                         listTest = AdBlock.listTest,
                     )
-                    previewReport(report, host, incognito)
+                    previewReport(report, host, incognito, watch, AdBlock.listTest)
                 }
             }
         }, 900)
@@ -794,27 +795,55 @@ internal class AdblockSheet(private val activity: AppCompatActivity, private val
      * v0.36.656 (M6): isi laporan ditampilkan dulu; berkas baru ditulis sesudah user menekan Bagikan.
      * Batal di pratinjau = tidak ada berkas yang tertinggal di cache, termasuk dari tab penyamaran.
      */
-    private fun previewReport(report: String, host: String, incognito: Boolean) {
+    private fun previewReport(report: String, host: String, incognito: Boolean, watch: List<HostWatch.Row>, listTest: Boolean) {
         val msg = if (incognito) activity.getString(R.string.br_ad_diag_preview_incognito) + "\n\n" + report else report
-        MaterialAlertDialogBuilder(activity)
+        val dlg = MaterialAlertDialogBuilder(activity)
             .setTitle(activity.getString(R.string.br_ad_diag_preview_title))
             .setMessage(msg)
             .setPositiveButton(activity.getString(R.string.br_ad_diag_share_btn)) { _, _ -> shareReport(report, host, incognito) }
             .setNegativeButton(activity.getString(R.string.br_cancel), null)
-            .show()
+        // v0.36.776: ekspor semua baris HostWatch hanya dari tab biasa dan hanya kalau ada datanya;
+        // snapshot penyamaran kosong, jadi tombolnya tidak pernah muncul di sana
+        if (!incognito && watch.isNotEmpty()) {
+            dlg.setNeutralButton(activity.getString(R.string.br_ad_diag_export_btn)) { _, _ -> previewWatchExport(watch, listTest) }
+        }
+        dlg.show()
     }
 
     /** v0.36.537: tulis [report] jadi .txt bernama host+stempel (tanpa query) dan bagikan; berkas diag lama dibuang. */
     private fun shareReport(report: String, host: String, incognito: Boolean) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        shareText(report, DiagReport.fileName(host, stamp, incognito))
+    }
+
+    /**
+     * v0.36.776: pratinjau ekspor HostWatch sebelum berkas ditulis, sama seperti laporan: isinya semua host pihak
+     * ketiga sesi ini, jadi jumlah baris dan contoh kepalanya ditunjukkan dulu, berkas baru ditulis sesudah Bagikan.
+     */
+    private fun previewWatchExport(watch: List<HostWatch.Row>, listTest: Boolean) {
+        val csv = DiagReport.watchExport(watch, listTest = listTest)
+        val contoh = csv.lineSequence().take(14).joinToString("\n")
+        MaterialAlertDialogBuilder(activity)
+            .setTitle(activity.getString(R.string.br_ad_diag_export_title))
+            .setMessage(activity.getString(R.string.br_ad_diag_export_msg, watch.size) + "\n\n" + contoh)
+            .setPositiveButton(activity.getString(R.string.br_ad_diag_share_btn)) { _, _ ->
+                val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                shareText(csv, DiagReport.watchFileName(stamp))
+            }
+            .setNegativeButton(activity.getString(R.string.br_cancel), null)
+            .show()
+    }
+
+    /** Satu pintu tulis+Bagikan berkas diag ([shareReport] dan ekspor HostWatch); gagal = salin papan klip sensitif. */
+    private fun shareText(report: String, name: String) {
         try {
             val dir = File(activity.cacheDir, "diag").apply { mkdirs() }
             dir.listFiles()?.forEach { it.delete() }
-            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-            val file = File(dir, DiagReport.fileName(host, stamp, incognito))
+            val file = File(dir, name)
             file.writeText(report)
             val uri = FileProvider.getUriForFile(activity, activity.packageName + ".updates", file)
             val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
+                type = if (name.endsWith(".csv")) "text/csv" else "text/plain"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
