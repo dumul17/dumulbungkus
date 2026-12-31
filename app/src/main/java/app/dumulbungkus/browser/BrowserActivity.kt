@@ -354,6 +354,7 @@ class BrowserActivity : AppCompatActivity() {
             field = value
             pageHost = AdBlock.hostOf(value)
         }
+    private var pageListTest = false
 
     /** v0.36.17: host halaman yang sedang dibuka ([AdBlock.hostOf]), ikut berubah bersama [pageUrl]; dibaca adblock dari utas WebView. */
     @Volatile
@@ -1150,7 +1151,7 @@ class BrowserActivity : AppCompatActivity() {
         if (keep && hold) {
             // v0.36.98: tab pembuka ditahan hidup, tidak dibuang. v0.36.527: tapi navigasi halaman utamanya tetap
             // dinilai bajakan selagi di latar (lihat HeldWebs.hold) — di situlah popunder getape->711gp lolos sesudah 526.
-            heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)
+            heldWebs.hold(t, web, pageListTest, onNav = ::heldNav, onStarted = ::heldStarted)
             return
         }
         // v0.36.635: pindah tab biasa membuang WebView ini; pengawasan berkunci identitasnya
@@ -1180,12 +1181,12 @@ class BrowserActivity : AppCompatActivity() {
         fbHome.cancel() // v0.36.240: watchdog tab sebelumnya tidak berlaku lagi
         // v0.36.98: tab ini ditahan hidup waktu ditinggalkan: pakai WebView-nya lagi, tanpa muat ulang atau pulihkan riwayat
         val reuse = heldWebs.of(t)
-        if (reuse != null && (reuse.dead || url != null)) {
+        if (reuse != null && (reuse.dead || url != null || reuse.listTest != AdBlock.listTest)) {
             heldWebs.drop(reuse)
         } else if (reuse != null) {
             heldWebs.release(reuse)
         }
-        val keepAlive = reuse?.takeIf { !it.dead && url == null }
+        val keepAlive = reuse?.takeIf { !it.dead && url == null && it.listTest == AdBlock.listTest }
         var profileRejected = false
         val w = keepAlive?.web ?: webFactory.create(t.incognito, onNoProfile = { profileRejected = true })
         // v0.36.657 (M7): profil penyamaran ditolak = tab ditutup; alamat/keadaan bekunya tidak dimuat di profil biasa
@@ -1197,6 +1198,7 @@ class BrowserActivity : AppCompatActivity() {
         NetLog.clear()
         if (keepAlive == null && (t.desktop || t.ua != 0)) tabAgent.applyAgent(w, t) // sebelum memuat apa pun, supaya halaman pertama sudah memakai alamat pilihan
         attachWeb(w)
+        if (keepAlive != null) pageListTest = keepAlive.listTest
         if (keepAlive != null) {
             w.onResume()
             MediaHold.release(w) // v0.36.157: tab yang ditahan tampil lagi
@@ -1729,7 +1731,7 @@ class BrowserActivity : AppCompatActivity() {
 
         override fun onPageCommitVisible(view: WebView?, url: String?) = pageEvents.commitVisible(view, url)
 
-        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) = pageEvents.started(view, url)
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) { pageListTest = AdBlock.listTest; pageEvents.started(view, url) }
 
         // halaman satu-layar (SPA) berganti alamat tanpa onPageStarted; TeraBox begitu saat membuka share
         override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) = pageEvents.historyUpdated(view, url, isReload)

@@ -1,0 +1,1 @@
+Held tabs from the old mode are reloaded.

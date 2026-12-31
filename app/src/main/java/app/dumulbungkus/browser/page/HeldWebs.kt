@@ -31,7 +31,7 @@ internal enum class HeldMode { DITAHAN, PARKIR }
  * Paling banyak [MAX_HELD]; yang lebih tua dibuang, dan semuanya dibuang kalau memori sempit atau activity hancur.
  */
 internal class HeldWebs(private val appContext: () -> Context) {
-    class Held(val tab: BrowserStore.Tab, val web: WebView) {
+    class Held(val tab: BrowserStore.Tab, val web: WebView, val listTest: Boolean) {
         @Volatile var dead = false // proses render-nya mati saat ditahan: jangan dipakai lagi
         /** v0.36.740: halaman utama terakhir yang lolos vonis; dasar host halaman kini untuk hop berikutnya. */
         var urlLolos: String? = null
@@ -67,11 +67,12 @@ internal class HeldWebs(private val appContext: () -> Context) {
     fun hold(
         t: BrowserStore.Tab,
         w: WebView,
+        listTest: Boolean,
         onNav: ((WebView?, String, Boolean, Boolean) -> Boolean)? = null,
         onStarted: ((WebView?, String?) -> Unit)? = null,
     ) {
         held.firstOrNull { it.tab === t }?.let { drop(it) }
-        val h = Held(t, w)
+        val h = Held(t, w, listTest)
         h.urlLolos = w.url
         w.webViewClient = safeClient(HeldMode.DITAHAN, { h.dead = true }, onNav, onStarted) // klien pengaman: tanpa ini proses render yang mati menjatuhkan seluruh app
         unhook(w)

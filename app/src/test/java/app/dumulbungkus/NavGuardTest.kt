@@ -176,7 +176,7 @@ class NavGuardTest {
         assertTrue(h.contains("request?.isForMainFrame != true"))
         assertTrue(h.contains("w.webViewClient = safeClient(HeldMode.PARKIR, onGone)")) // park tetap polos
         val a = AkarSumber.berkas("browser/BrowserActivity.kt").readText()
-        assertTrue(a.contains("heldWebs.hold(t, web, onNav = ::heldNav, onStarted = ::heldStarted)"))
+        assertTrue(a.contains("heldWebs.hold(t, web, pageListTest, onNav = ::heldNav, onStarted = ::heldStarted)"))
         val nav = a.indexOf("private fun heldNav(")
         val nilai = a.indexOf("tabHijack.heldBackground(", nav)
         val tandai = a.indexOf("tabHijack.markAssessed(key, url)", nav)
