@@ -43,10 +43,10 @@ class SubfolderLaneWiring5Test {
 class SubfolderLaneRenderTest {
     @org.junit.Test fun render() {
         fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending) },"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(\".zip\") != a.pending.label) dest else \"\") },"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "PreparingCard(label = a.pending.label, jalur = { PathLabel(a.pending) })"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "PathLabel(p)"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "jalur()"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Box(modifier = Modifier.weight(1f, fill = false)) { jalur() }"))
     }
 
     @org.junit.Test fun jalurAntreanDihitungUlangSaatSaklarBerubah() {
@@ -63,7 +63,7 @@ class SubfolderLaneRender2Test {
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p, rev) {"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val shown = ZipNames.ringkasPath(full)"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur()"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "jalur()"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Box(modifier = Modifier.weight(1f, fill = false)) { jalur() }"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "is DownloadUi.Running -> ProgressCard(state, label, leading, header, jalur, onPause, onCancel)"))
         org.junit.Assert.assertEquals(1, hitung("download/DownloadHub.kt", "@Volatile var rencanaTampil: Pair<String, Int>? = null"))
         org.junit.Assert.assertEquals(0, hitung("download/DownloadHub.kt", "fun displayNames(autoMp4: Boolean): List<String> = planNames().map { ZipNames.namaTampil(it, convertMp4, autoMp4) }"))
