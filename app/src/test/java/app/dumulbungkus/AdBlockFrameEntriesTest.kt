@@ -32,9 +32,10 @@ class AdBlockFrameEntriesTest {
     }
 
     @Test
-    fun typingFrameIkutMode() {
+    fun typingBigFrameFrameIkutMode() {
         val off = AdFrames.buildFrameEntries("NET;", allow, true, false, false, true, false, false, "", false).first { it.name == "adblock-push" }.js
-        assertTrue("false ?" in off)
+        assertTrue("var hand = false" in off)
+        assertTrue("if (!hand) return;" in off)
         assertFalse("__TYPING__" in off)
         assertTrue("sponsored" in off)
         assertTrue("attachShadow" in off)

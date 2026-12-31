@@ -549,7 +549,7 @@ internal object AdNetScripts {
     if (!isTop && ao && ao.length) th = new URL(ao[ao.length - 1]).hostname; // situs induk paling atas
     if (CHAT.test(th) || allowed(th)) return;
   } catch (e) {}
-  var typing = __TYPING__ ? /\bis\s+typing\b/i : /(?!)/, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
+  var hand = __TYPING__; var typing = hand ? /\bis\s+typing\b/i : /(?!)/, badge = /^\s*(ad|ads|advertisement|sponsored)\s*$/i;
   var last = 0, timer = 0, budget = 0, obs = null, LOG = window.__dumulAdLog = [];
   var off = false, iv = 0, ticks = 0; // v0.36.182 (1d): [off] dinyalakan __dumulAdPushStop; sesudahnya tidak ada pindai baru
   function desc(e) {
@@ -831,6 +831,7 @@ internal object AdNetScripts {
   // v0.36.47: kotak melayang ber-z-index nyaris maksimum yang isinya cuma iframe kosong (about:blank/srcdoc, isi ditulis skrip).
   // Tidak ada teks \"typing\" untuk dikenali, jadi dikenali dari bentuknya: kecil, melayang, tanpa teks sendiri, tanpa video di dalam.
   function bigFrame(f) {
+    if (!hand) return;
     if (!isTop || f.ownerDocument !== document || document.fullscreenElement) return;
     if ((f.getAttribute('src') || 'about:blank') !== 'about:blank') return; // iframe beralamat: urusan daftar host
     var anc = null;

@@ -61,9 +61,10 @@ class CosmeticJsTest {
         assertTrue("false ? document.querySelectorAll('ins.adsbygoogle" in off)
     }
 
-    @Test fun typingMatiModeTes() {
+    @Test fun typingBigFrameMatiModeTes() {
         val off = CosmeticJs.build(url, Fake(listTest = true))!!
-        assertTrue("false ?" in off)
+        assertTrue("var hand = false" in off)
+        assertTrue("if (!hand) return;" in off)
         assertFalse("__TYPING__" in off)
         assertTrue("sponsored" in off)
         assertTrue("attachShadow" in off)
