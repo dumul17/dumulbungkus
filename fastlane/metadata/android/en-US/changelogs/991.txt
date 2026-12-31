@@ -1,0 +1,1 @@
+In-flight requests during a mode switch are not recorded into the new mode data.

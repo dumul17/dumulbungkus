@@ -19,6 +19,8 @@ import app.dumulbungkus.core.Site
  * pertama kali terlihat.
  */
 object HostWatch {
+    @Volatile var epoch = 0L
+        private set
     const val MAX_HOSTS = 400
     const val MAX_SITES = 8
     const val MAX_TAPPED = 200
@@ -86,11 +88,12 @@ object HostWatch {
      * host satu situs dengan halaman, atau salah satunya kosong, diabaikan. [type] = [NetLog.Entry.type], [method] = metode HTTP
      * mentah, [blocked] = vonis final (diblokir atau dijawab kosong), [score] = skor bayangan 0..100 atau -1 kalau tidak dinilai.
      */
-    fun note(host: String, pageHost: String, type: String, method: String, blocked: Boolean, score: Int) {
+    fun note(host: String, pageHost: String, type: String, method: String, blocked: Boolean, score: Int, epoch: Long = this.epoch) {
         if (host.isEmpty() || pageHost.isEmpty() || Site.same(host, pageHost)) return
         val g = group(type)
         val site = Site.of(pageHost)
         synchronized(cells) {
+            if (epoch != this.epoch) return
             val c = cells.getOrPut(host) { Cell() }
             c.n[g]++
             if (method.endsWith("POST")) c.post++
@@ -104,24 +107,21 @@ object HostWatch {
      * Situs [host] jadi tujuan navigasi halaman utama yang diketuk user (ada gestur, bukan lompatan server, tidak ditahan). Dicatat
      * per situs (eTLD+1), tidak membuat entri host baru. Bukti sah terkuat bahwa host itu bukan iklan sembunyi-sembunyi.
      */
-    fun noteTap(host: String) {
+    fun noteTap(host: String, epoch: Long = this.epoch) {
         val s = Site.of(host)
         if (s.isEmpty()) return
-        synchronized(tapped) { tapped[s] = true }
+        synchronized(tapped) { if (epoch == this.epoch) tapped[s] = true }
     }
 
     /** Salinan semua baris (tidak berurut); dipanggil hanya dari Diagnosa. */
-    fun snapshot(): List<Row> {
+    fun snapshot(): List<Row> = synchronized(cells) {
         val taps: Set<String> = synchronized(tapped) { HashSet(tapped.keys) }
-        return synchronized(cells) {
-            cells.map { (h, c) ->
-                Row(h, c.sites.size, c.moreSites, c.n[JS], c.n[LAIN], c.n[DOK], c.n[ISI], c.post, c.blocked, Site.of(h) in taps, c.score)
-            }
+        cells.map { (h, c) ->
+            Row(h, c.sites.size, c.moreSites, c.n[JS], c.n[LAIN], c.n[DOK], c.n[ISI], c.post, c.blocked, Site.of(h) in taps, c.score)
         }
     }
 
     fun clear() {
-        synchronized(cells) { cells.clear() }
-        synchronized(tapped) { tapped.clear() }
+        synchronized(cells) { epoch++; cells.clear(); synchronized(tapped) { tapped.clear() } }
     }
 }

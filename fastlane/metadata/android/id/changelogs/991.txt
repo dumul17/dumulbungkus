@@ -1,0 +1,1 @@
+Permintaan yang sedang berjalan saat ganti mode tidak tercatat ke data mode baru.

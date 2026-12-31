@@ -50,6 +50,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
     private var lastRescueAt = 0L
 
     fun shouldOverride(view: WebView?, request: WebResourceRequest?): Boolean {
+        val epoch = HostWatch.epoch
         // skema selain http(s) (intent:, market:, dll.) tidak dibuka: situs tidak boleh melempar user keluar ke app lain
         // v0.36.365: kecuali link Telegram yang diketuk user ([AppLink]); v0.36.602: magnet yang diketuk di anchor-nya
         // sendiri dilempar ke app torrent. v0.36.614: Telegram sama ketatnya: gestur saja tidak cukup, spam klik
@@ -215,7 +216,7 @@ internal class NavGuard(private val host: Host, private val tabHijack: TabHijack
                 susulan.markAssessed(System.identityHashCode(view), u) // v0.36.598: hop susulan lolos tidak dinilai ulang di onPageStarted
             }
             // v0.36.425: tujuan ketukan sungguhan (ada gestur, bukan lompatan server, tidak ditahan) dicatat sebagai bukti sah host; hanya diamati
-            if (!ditahan && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u))
+            if (!ditahan && request.hasGesture() && !request.isRedirect && !NetLog.off) HostWatch.noteTap(AdBlock.hostOf(u), epoch)
             if (ditahan) {
                 AdBlock.blockedOnPage.incrementAndGet()
                 // v0.36.521: bajakan tab asal yang tab tujuannya masih ada ditutup tab asalnya (jejaknya pindah dulu), tanpa

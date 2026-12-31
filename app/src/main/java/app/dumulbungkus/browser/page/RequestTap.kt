@@ -40,6 +40,7 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         val kind = if (sniff) MediaSniffer.classify(u) else null
         val hostName = if (main) "" else AdBlock.hostOfUri(uri)
         // v0.36.766: vonis adblock tidak bergantung pengintai (kelonggaran media v0.36.44 dicabut: pengintai kini nyala bawaan)
+        val epoch = HostWatch.epoch
         val method = r.method.orEmpty() // v0.36.429: dibaca vonis skor (POST menguatkan), jadi dihitung sebelum vonis
         val blockedByAd = !main && AdBlock.shouldBlock(u, host.pageHost, false, sub = true, host = hostName, method = method)
         val emptied = !blockedByAd && !main && AdBlock.answersEmpty(u, host.pageHost, hostName) // v0.36.71: permintaan iklan milik situs sendiri
@@ -50,7 +51,7 @@ internal class RequestTap(private val host: Host, private val collector: SniffCo
         // v0.36.425: memori host pihak ketiga lintas halaman, hanya diamati (belum dibaca vonis mana pun). Hanya tab aktif yang bukan
         // penyamaran: WebView latar tidak dicatat, dan NetLog.off sudah mengikuti tab aktif
         if (logged != null && !main && view != null && view === host.web) {
-            HostWatch.note(hostName, host.pageHost, logged.type, method, logged.blocked, if (shadow >= 0) AdBlock.shadowScoreOf(shadow) else -1)
+            HostWatch.note(hostName, host.pageHost, logged.type, method, logged.blocked, if (shadow >= 0) AdBlock.shadowScoreOf(shadow) else -1, epoch)
         }
         // v0.36.517: sidik picker bayangan, hanya diamati (tab aktif bukan penyamaran)
         if (PickSidik.active && !NetLog.off && view != null && view === host.web) {
