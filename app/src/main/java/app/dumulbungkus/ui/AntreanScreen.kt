@@ -478,10 +478,11 @@ private fun SourceLabel(id: String) {
 private fun PathLabel(p: PendingDownload) {
     if (!p.toFolder) return
     val ctx = LocalContext.current
-    val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p) {
+    val rev by DownloadHub.rencanaRev.collectAsStateWithLifecycle()
+    val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p, rev) {
         value = withContext(Dispatchers.Default) {
             val plan = p.planNames()
-            val first = plan.firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, Prefs.autoMp4(ctx)) }
+            val first = plan.firstOrNull()?.let { ZipNames.namaTampil(it, p.convertMp4, p.autoMp4Jalan ?: Prefs.autoMp4(ctx)) }
             val lane = SubfolderLane.dari(p.info.files.map { it.source })
             ZipNames.susunTampil(listOfNotNull(first), lane)?.let { it.first to plan.size - 1 }.also { p.rencanaTampil = it }
         }

@@ -340,6 +340,7 @@ fun UnduhScreen(
     if (showOptions) {
         OptionsSheet(onDismiss = {
             showOptions = false
+            DownloadHub.segarkanRencana() // saklar MP4 mengubah jalur di kartu Antrean
             vm.rescan() // mode zip/folder, struktur folder, atau folder tujuan bisa berubah di Opsi
         })
     }

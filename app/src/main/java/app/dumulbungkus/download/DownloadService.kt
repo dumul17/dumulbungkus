@@ -389,6 +389,8 @@ class DownloadService : Service() {
                     val sink = FolderSink(this@DownloadService, p.uri, FolderSink.keyFor(p.link), clash = (p.nameClash ?: NameClashSetting.chosen(this@DownloadService)).resolved(), ledger = p.ledger)
                     sink.lane = SubfolderLane.dari(p.info.files.map { it.source })
                     // v0.36.681: flag penyamaran ikut remux
+                    p.autoMp4Jalan = Prefs.autoMp4(this@DownloadService)
+                    DownloadHub.segarkanRencana()
                     val remux = FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), DownloadHub.planIncognito(p.ledger, p.merge?.incognito), sink::retargetLedger) {
                         IOException(getString(R.string.err_cannot_write))
                     }

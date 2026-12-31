@@ -1,0 +1,1 @@
+Queue destination paths now update when the MP4 switch changes.

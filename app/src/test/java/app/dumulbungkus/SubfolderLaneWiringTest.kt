@@ -48,6 +48,12 @@ class SubfolderLaneRenderTest {
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "PathLabel(p)"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "jalur()"))
     }
+
+    @org.junit.Test fun jalurAntreanDihitungUlangSaatSaklarBerubah() {
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "(p.rencanaTampil, p, rev)"))
+        org.junit.Assert.assertEquals(1, hitung("ui/UnduhScreen.kt", "DownloadHub.segarkanRencana()"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "p.autoMp4Jalan = "))
+    }
 }
 class SubfolderLaneRender2Test {
     @org.junit.Test fun render() {

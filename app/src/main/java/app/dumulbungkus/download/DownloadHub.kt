@@ -84,6 +84,7 @@ class PendingDownload(
 ) {
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     @Volatile var rencanaTampil: Pair<String, Int>? = null
+    @Volatile var autoMp4Jalan: Boolean? = null // nilai saklar saat unduhan ini mulai; null = belum jalan
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
 
     fun planNames(): List<String> = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
@@ -154,6 +155,12 @@ class ResultItem(
  * ([Sessions.markActive] / [Sessions.interruptedAll]) supaya Antrean menawarkan Lanjutkan.
  */
 object DownloadHub {
+    private val _rencanaRev = MutableStateFlow(0)
+
+    /** Naik = jalur tujuan di kartu Antrean harus dihitung ulang. */
+    val rencanaRev: StateFlow<Int> = _rencanaRev
+    fun segarkanRencana() { _rencanaRev.value++ }
+
     /** Keadaan satu unduhan: dulu semuanya global di [DownloadHub]. */
     class Slot {
         private val _state = MutableStateFlow<DownloadUi>(DownloadUi.Idle)
