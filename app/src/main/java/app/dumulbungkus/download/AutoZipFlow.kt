@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
 import app.dumulbungkus.R
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import app.dumulbungkus.storage.SafPerms
 import app.dumulbungkus.storage.Sessions
@@ -190,8 +191,10 @@ internal class AutoZipFlow(
                 prepare.stage(pid, R.string.prepare_stage_zip)
                 val fresh = withContext(Dispatchers.IO) {
                     try {
-                        val use = probe.freeZipName(dir, name)
-                        dir.createFile("application/zip", use)?.uri?.takeIf { SafFinal.terbuktiKosongUri(ctx, it) }
+                        val files = mine.ctx?.info?.files ?: mine.retry?.failed?.map { it.file }.orEmpty()
+                        ZipTargets.ensureLaneDir(ctx, dir, SubfolderLane.dari(files.map { it.source }))?.let { tujuan ->
+                            tujuan.createFile("application/zip", probe.freeZipName(tujuan, name))?.uri
+                        }?.takeIf { SafFinal.terbuktiKosongUri(ctx, it) }
                     } catch (_: Exception) {
                         null
                     }
@@ -233,26 +236,35 @@ internal class AutoZipFlow(
         // v0.36.660: Grab penyamaran tidak memakai zip lama catatan biasa: tidak dinyatakan
         // sudah lengkap, tidak digabung, zip+catatan sesi biasa tidak diganti/dihapus.
         // Kandidat nama tetap dicek supaya zip penyamaran lahir dengan nama bebas berikutnya.
-        val m = ZipTargets.match(dir, name, if (incognito) emptyList() else Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
+        val lane = SubfolderLane.dari(info.files.map { it.source })
+        val m = ZipTargets.matchLane(dir, lane, name, if (incognito) emptyList() else Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }
         val usable = m.usable
+        val home = m.home
         // v0.35.30: zip itu sedang ditulis atau akan diganti oleh unduhan lain: dipakai ulang sekarang berarti sumber
         // gabungan hilang saat giliran ini tiba. Aturan yang sama dengan chip Beranda (ShareScan)
         if (usable != null && usable.uri.toString() in DownloadHub.busyZips()) {
             AutoZip.Busy
-        } else if (usable != null) {
+        } else if (usable != null && home != null) {
             val plan = ZipDownloader().plan(info, keep, reserveReport = true)
             if (probe.isCompleteZip(usable.uri, plan)) {
                 AutoZip.Complete(plan.size)
             } else {
-                dir.createFile("application/zip", probe.freeZipName(dir, retryZipName(usable.uri)))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
+                // v0.36.790: gabungan ditulis di folder zip lamanya, jadi zip lama di root tidak digeser
+                home.createFile("application/zip", probe.freeZipName(home, retryZipName(usable.uri)))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
                     ?.let { AutoZip.Ready(it.uri, old = usable.uri, finalName = usable.name) } ?: AutoZip.Failed
             }
-        } else if (m.candidates.isEmpty()) {
-            dir.createFile("application/zip", name)?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }?.let { AutoZip.Ready(it.uri) } ?: AutoZip.Failed
         } else {
-            // nama sudah dipakai tapi link beda, tidak dikenal, atau struktur foldernya beda: zip lama tidak disentuh
-            dir.createFile("application/zip", probe.uniqueZipName(dir, name))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
-                ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
+            val tujuan = ZipTargets.ensureLaneDir(ctx, dir, lane)
+            if (tujuan == null) {
+                AutoZip.Failed
+            } else if (ZipTargets.candidates(tujuan, name).isEmpty()) {
+                tujuan.createFile("application/zip", name)?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
+                    ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
+            } else {
+                // nama sudah dipakai tapi link beda, tidak dikenal, atau struktur foldernya beda: zip lama tidak disentuh
+                tujuan.createFile("application/zip", probe.uniqueZipName(tujuan, name))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
+                    ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
+            }
         }
     } catch (_: Exception) {
         AutoZip.Failed

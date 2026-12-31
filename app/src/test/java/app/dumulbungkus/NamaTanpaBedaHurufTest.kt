@@ -77,7 +77,7 @@ class NamaTanpaBedaHurufTest {
     @Test fun zipGabunganTidakMemakaiNamaMentah() {
         val flow = AkarSumber.berkas("download/AutoZipFlow.kt").readText()
         assertFalse("createFile(\"application/zip\", retryZipName(" in flow)
-        assertTrue("probe.freeZipName(dir, retryZipName(usable.uri))" in flow)
+        assertTrue("probe.freeZipName(home, retryZipName(usable.uri))" in flow)
     }
 
     /** Pagar semua pintu: cek "nama sudah dipakai" tidak boleh kembali ke findFile persis. */
@@ -110,7 +110,7 @@ class NamaTanpaBedaHurufTest {
             "TargetProbe.kt" to 3,
             "ZipDownloader.kt" to 3,
             "ZipNames.kt" to 6,
-            "ZipTargets.kt" to 2,
+            "ZipTargets.kt" to 5,
         )
     }
 }

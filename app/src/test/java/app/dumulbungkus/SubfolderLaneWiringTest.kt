@@ -78,3 +78,31 @@ class SubfolderLaneRender3Test {
         org.junit.Assert.assertEquals(1, hitung("ui/OptionsSheet.kt", "if (toFolder) Text(text = stringResource(R.string.subfolder_per_sumber), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
     }
 }
+class SubfolderLaneZipTest {
+    @org.junit.Test fun zipOtomatisDanChipBeranda() {
+        val auto = AkarSumber.berkas("download/AutoZipFlow.kt").readText()
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "val m = ZipTargets.matchLane(dir, lane, name, if (incognito) emptyList() else Sessions.load(ctx).filter { !it.folder }, link, keep) { probe.looksLikeZip(it.uri) }" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "val tujuan = ZipTargets.ensureLaneDir(ctx, dir, lane)" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "tujuan.createFile(\"application/zip\", probe.freeZipName(tujuan, name))?.uri" })
+        org.junit.Assert.assertFalse("dir.createFile(\"application/zip\"" in auto)
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "ZipTargets.ensureLaneDir(ctx, dir, SubfolderLane.dari(files.map { it.source }))?.let { tujuan ->" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "home.createFile(\"application/zip\", probe.freeZipName(home, retryZipName(usable.uri)))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "tujuan.createFile(\"application/zip\", name)?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "tujuan.createFile(\"application/zip\", probe.uniqueZipName(tujuan, name))?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "} else if (ZipTargets.candidates(tujuan, name).isEmpty()) {" })
+        org.junit.Assert.assertEquals(1, auto.lines().count { it.trim() == "val lane = SubfolderLane.dari(info.files.map { it.source })" })
+        val zip = AkarSumber.berkas("download/ZipTargets.kt").readText()
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "return root.findFile(lane)?.takeIf { it.isDirectory }" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "laneDir(root, lane)?.let { return it }" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "val made = root.createDirectory(lane ?: return root) ?: return null" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "if (made.name.equals(lane, ignoreCase = true)) {" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "if (SafFinal.namaAnak(ctx, made.uri)?.isEmpty() == true && runCatching { made.delete() }.getOrDefault(false)) {" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "val tempat = if (lane == null) listOf(root) else listOfNotNull(laneDir(root, lane), root)" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "SafFinal.publish(ctx, made.uri, root.uri, made.name, null, null)" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "SafFinal.removed(ctx, made.uri, root.uri, made.name)" })
+        org.junit.Assert.assertEquals(1, zip.lines().count { it.trim() == "?: root.listFiles().firstOrNull { it.isDirectory && it.name.equals(lane, ignoreCase = true) }" })
+        val scan = AkarSumber.berkas("download/ShareScan.kt").readText()
+        org.junit.Assert.assertEquals(1, scan.lines().count { it.trim() == "val m = ZipTargets.matchLane(dir, lane, zipName, sessions, link, keep) { f ->" })
+        org.junit.Assert.assertEquals(1, scan.lines().count { it.trim() == "else if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips, SubfolderLane.dari(info.files.map { it.source }))" })
+    }
+}

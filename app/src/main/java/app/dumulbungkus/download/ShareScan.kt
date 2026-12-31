@@ -80,7 +80,7 @@ object ShareScan {
     ): ScanRaw = try {
         // v0.36.660: chip penyamaran tidak menilai zip/folder artefak biasa (sejalan AutoZip tidak memakainya)
         if (incognito) ScanRaw.Empty
-        else if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips)
+        else if (toFolder) scanFolder(ctx, info, keep) else scanZip(ctx, link, zipName, askZip, keep, busyZips, SubfolderLane.dari(info.files.map { it.source }))
     } catch (_: Exception) {
         ScanRaw.Empty
     }
@@ -129,13 +129,13 @@ object ShareScan {
      * catatan unduhan menunjukkan link yang sama (aturan yang sama dengan memakai ulang zip lama). Kalau lokasi zip
      * ditanyakan tiap kali atau folder zip belum ada, zip terbaru di catatan unduhan untuk link ini yang masih ada.
      */
-    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean, keep: Boolean, busy: Set<String>): ScanRaw {
+    private fun scanZip(ctx: Context, link: String, zipName: String, askZip: Boolean, keep: Boolean, busy: Set<String>, lane: String?): ScanRaw {
         val sessions = Sessions.load(ctx).filter { !it.folder }
         val treeStr = Prefs.zipFolder(ctx)
         if (!askZip && treeStr != null) {
             val dir = usableDir(ctx, Uri.parse(treeStr)) ?: return ScanRaw.Empty
             // v0.35.25: zip yang dinilai dipilih oleh ZipTargets, aturan yang sama dengan Download (DownloadFlow.prepareAutoZip)
-            val m = ZipTargets.match(dir, zipName, sessions, link, keep) { f ->
+            val m = ZipTargets.matchLane(dir, lane, zipName, sessions, link, keep) { f ->
                 // 0B = zip kosong yang menunggu giliran; zip yang sedang dipakai unduhan lain tidak dibaca (v0.35.30)
                 f.length() != 0L && (f.uri.toString() in busy || readZip(ctx, f.uri).let { it != null && it !is ZipRead.NotZip })
             }

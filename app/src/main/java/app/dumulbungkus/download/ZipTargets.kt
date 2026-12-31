@@ -24,6 +24,50 @@ object ZipTargets {
         val structureDiffers: Boolean get() = usable == null && linked.isNotEmpty()
     }
 
+    /** v0.36.790: subfolder [lane] di folder zip [root] kalau sudah ada (tidak membuat); lane null = [root]. */
+    fun laneDir(root: DocumentFile, lane: String?): DocumentFile? {
+        if (lane == null) return root
+        return root.findFile(lane)?.takeIf { it.isDirectory }
+            ?: root.listFiles().firstOrNull { it.isDirectory && it.name.equals(lane, ignoreCase = true) }
+    }
+
+    /** Seperti [laneDir] tapi dibuat kalau belum ada. Null = tidak bisa dibuat (mis. ada berkas bernama sama). */
+    fun ensureLaneDir(ctx: android.content.Context, root: DocumentFile, lane: String?): DocumentFile? {
+        laneDir(root, lane)?.let { return it }
+        val made = root.createDirectory(lane ?: return root) ?: return null
+        if (made.name.equals(lane, ignoreCase = true)) {
+            SafFinal.publish(ctx, made.uri, root.uri, made.name, null, null)
+            return made
+        }
+        if (SafFinal.namaAnak(ctx, made.uri)?.isEmpty() == true && runCatching { made.delete() }.getOrDefault(false)) {
+            SafFinal.removed(ctx, made.uri, root.uri, made.name)
+        }
+        return null
+    }
+
+    /** [usable] ada di folder [home]; keduanya null kalau tidak ada zip lama yang boleh dipakai ulang. */
+    class LaneMatch(val usable: DocumentFile?, val home: DocumentFile?, val structureDiffers: Boolean)
+
+    /** [match] di subfolder [lane] dulu, lalu di [root] (zip versi lama, tidak digeser). */
+    fun matchLane(
+        root: DocumentFile,
+        lane: String?,
+        name: String,
+        sessions: List<DlSession>,
+        link: String,
+        keep: Boolean,
+        isZip: (DocumentFile) -> Boolean,
+    ): LaneMatch {
+        val tempat = if (lane == null) listOf(root) else listOfNotNull(laneDir(root, lane), root)
+        var beda = false
+        for (d in tempat) {
+            val m = match(d, name, sessions, link, keep, isZip)
+            if (m.usable != null) return LaneMatch(m.usable, d, false)
+            beda = beda || m.structureDiffers
+        }
+        return LaneMatch(null, null, beda)
+    }
+
     fun candidates(dir: DocumentFile, name: String): List<DocumentFile> =
         urutKandidat(dir.listFiles().filter { it.isFile }, name) { it.name }
 
