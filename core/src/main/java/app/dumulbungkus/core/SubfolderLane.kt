@@ -3,7 +3,8 @@ package app.dumulbungkus.core
 /**
  * Fondasi subfolder per lane/extractor di dalam folder pilihan user.
  * Direct tetap root; Drive/TeraBox/Pixeldrain subfolder sendiri.
- * Tersambung ke unduhan mode folder dan zip otomatis di folder zip; simpanan browser belum.
+ * Tersambung ke unduhan mode folder, remux sesudahnya, dan zip otomatis di folder zip.
+ * Simpanan browser (blob/data, Simpan halaman, temuan sniffer) sumbernya Direct, jadi sengaja di root.
  */
 object SubfolderLane {
     fun nama(sourceId: String): String? = when (sourceId) {

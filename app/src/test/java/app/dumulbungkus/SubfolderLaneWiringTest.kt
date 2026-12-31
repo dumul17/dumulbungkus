@@ -130,3 +130,36 @@ class SubfolderLaneRiwayatTest {
         org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", ".apply { if (s.subfolder.isNotEmpty()) put(\"subfolder\", s.subfolder) },"))
     }
 }
+
+// v0.36.793: remux ikut folder `.part` (sudah di subfolder lane); simpanan langsung browser tetap di root (Direct)
+class SubfolderLaneRemuxBrowserTest {
+    private fun baca(f: String) = AkarSumber.berkas(f).readText()
+    private fun hitung(f: String, baris: String) = baca(f).lines().count { it.trim() == baris }
+
+    @org.junit.Test fun remuxMemakaiFolderTempatPart() {
+        // asal `dir`: semua pintu `.part` (termasuk begin) lewat tempat(), bukan nama mentah
+        org.junit.Assert.assertEquals(5, hitung("download/FolderSink.kt", "val parts = split(tempat(name))"))
+        org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "val dir = dirFor(parts.dropLast(1))"))
+        org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "partDir = dir"))
+        org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "val dir = partDir ?: return null"))
+        org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "return CompletedFile(dir, actual, recordLedger(curName, dir, actual))"))
+        org.junit.Assert.assertEquals(1, hitung("download/FolderRemux.kt", "val dir = done?.dir ?: return"))
+        // remux tidak boleh membuka root sendiri
+        org.junit.Assert.assertFalse("fromTreeUri" in baca("download/FolderRemux.kt"))
+    }
+
+    @org.junit.Test fun simpananBrowserTetapDiRoot() {
+        listOf("SaveFolder.kt", "InlineSaver.kt", "PageSaver.kt", "HitDownloads.kt").forEach {
+            val s = baca("browser/sniff/$it")
+            org.junit.Assert.assertFalse(it, "SubfolderLane" in s)
+            org.junit.Assert.assertFalse(it, "createDirectory" in s)
+        }
+        // pintu tulis simpanan langsung: berkas dibuat di root folder pilihan
+        org.junit.Assert.assertEquals(1, hitung("browser/sniff/SaveFolder.kt", "root.createFile(\"application/octet-stream\", SafFinal.partName(finalName, private)) // v0.36.681: blob/data/halaman penyamaran .ppart"))
+        // HitDownloads mengantre lewat DirectExtractor, jadi lane-nya root
+        org.junit.Assert.assertEquals(1, hitung("browser/sniff/HitDownloads.kt", "val extractor = DirectExtractor(rememberHeaders = { from, to ->"))
+        // info dari listener (tanpa probe) tidak lewat extractor: sumbernya juga harus Direct
+        org.junit.Assert.assertEquals(1, hitung("core/DirectLinks.kt", "source = DirectSource.id,"))
+        org.junit.Assert.assertNull(app.dumulbungkus.core.SubfolderLane.nama(app.dumulbungkus.core.DirectSource.id))
+    }
+}
