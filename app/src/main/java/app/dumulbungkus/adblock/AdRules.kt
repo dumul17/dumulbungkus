@@ -516,7 +516,7 @@ object AdRules {
      * v0.36.71: true kalau permintaan [url] di halaman berhost [pageHost] harus dijawab kosong. Cocok persis pada path-nya
      * (atau di bawahnya), bukan sepotong, dan hanya untuk situs yang tercantum (bawaan atau daftar saya).
      */
-    fun emptyHit(pageHost: String, url: String): Boolean {
+    fun emptyHit(pageHost: String, url: String, builtin: Boolean = true, user: Map<String, List<String>> = rules.empties): Boolean {
         if (pageHost.isEmpty()) return false
         var path: String? = null // v0.36.113: dihitung hanya kalau ada situs yang cocok dengan halaman ini
         fun match(m: Map<String, List<String>>): Boolean {
@@ -527,7 +527,7 @@ object AdRules {
             }
             return false
         }
-        return match(BUILTIN_EMPTY) || match(rules.empties)
+        return (builtin && match(BUILTIN_EMPTY)) || match(user)
     }
 
     /** Selektor yang disembunyikan di situs berhost [host]: aturan semua situs ditambah aturan situs itu. */

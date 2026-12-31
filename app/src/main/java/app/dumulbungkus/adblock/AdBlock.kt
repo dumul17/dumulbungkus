@@ -197,7 +197,7 @@ object AdBlock {
         override fun hostOf(url: String): String = this@AdBlock.hostOf(url)
         override fun isAllowed(host: String): Boolean = this@AdBlock.isAllowed(host)
         override fun sameSite(a: String, b: String): Boolean = this@AdBlock.sameSite(a, b)
-        override fun emptyHit(pageHost: String, url: String): Boolean = AdRules.emptyHit(pageHost, url)
+        override fun emptyHit(pageHost: String, url: String): Boolean = AdRules.emptyHit(pageHost, url, builtin = !listTest)
     }
 
     // ---------- jawaban untuk permintaan yang ditahan; isinya di [BlockedResponses] (v0.36.304) ----------
