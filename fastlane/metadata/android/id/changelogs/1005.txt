@@ -1,0 +1,1 @@
+Kartu antrean lebih ramping: progres jadi ring di ikon dan baris keterangan digabung.

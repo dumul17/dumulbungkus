@@ -114,7 +114,7 @@ class SubfolderLaneHasilTest {
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "(d as? DownloadUi.Finished)?.subfolder?.let {"))
         org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "finish(lane, item, DownloadUi.Finished(total, failedCount, retry, merged = p.merge != null, toFolder = p.toFolder, subfolder = sub))"))
         org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "val hasil = if (sub == null) text else text + \"\\n\" + getString(R.string.done_subfolder, sub)"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)"))
     }
 }
 
@@ -123,8 +123,7 @@ class SubfolderLaneRiwayatTest {
         fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
         org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "val subLane = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else \"\" // v0.36.792"))
         org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN, subLane)) DownloadHub.touchSessions()"))
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "if (s.subfolder.isNotEmpty()) {"))
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "Text(text = stringResource(R.string.done_subfolder, s.subfolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "if (s.subfolder.isEmpty()) \"\" else \" · \" + stringResource(R.string.done_subfolder, s.subfolder),"))
         org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", "subfolder = o.optString(\"subfolder\"),"))
         org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", "save(ctx, all.map { if (hit(it)) it.copy(status = status, failedCount = failed, subfolder = subfolder) else it })"))
         org.junit.Assert.assertEquals(1, hitung("storage/Sessions.kt", ".apply { if (s.subfolder.isNotEmpty()) put(\"subfolder\", s.subfolder) },"))
@@ -161,5 +160,21 @@ class SubfolderLaneRemuxBrowserTest {
         // info dari listener (tanpa probe) tidak lewat extractor: sumbernya juga harus Direct
         org.junit.Assert.assertEquals(1, hitung("core/DirectLinks.kt", "source = DirectSource.id,"))
         org.junit.Assert.assertNull(app.dumulbungkus.core.SubfolderLane.nama(app.dumulbungkus.core.DirectSource.id))
+    }
+}
+
+// v0.36.794: kartu Antrean ramping; baris meta/rincian digabung, ukuran kartu bersama diturunkan
+class KartuAntreanRampingTest {
+    private fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
+
+    @org.junit.Test fun ukuranDanBarisGabungan() {
+        org.junit.Assert.assertEquals(1, hitung("ui/UiExtras.kt", "internal val CardPad = 8.dp"))
+        org.junit.Assert.assertEquals(1, hitung("ui/UiExtras.kt", "internal val CardMin = 96.dp"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "state.paused && p.total > 1 -> add(stringResource(R.string.progress_paused_title, p.index, p.total))"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "text = rincian.joinToString(\" · \"),"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "ringJalan = true,"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "painterResource(if (state.paused) R.drawable.ic_play_circle else R.drawable.ic_pause_circle),"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "// v0.36.794: bilah lebar diganti ring progres di ikon (MediaIcon), kartu kehilangan satu baris"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(\".zip\") != a.pending.label) dest else \"\") },"))
     }
 }

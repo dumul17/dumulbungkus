@@ -56,8 +56,9 @@
     <string name="prepare_stage_space">Checking free space…</string>
     <string name="prepare_stage_folder">Checking folder contents…</string>
     <string name="prepare_stage_zip">Preparing destination zip…</string>
+    <string name="progress_paused_title">Paused %1$d/%2$d</string>
     <string name="progress_title">Downloading %1$d/%2$d</string>
-    <string name="progress_file_detail">This file: %1$d%% · %2$s / %3$s</string>
+    <string name="progress_file_detail">file %1$d%%</string>
     <string name="progress_remux_title">Converting to MP4 · file %1$d of %2$d</string>
     <string name="progress_remux_detail">Converting to MP4: %1$d%%</string>
     <string name="notif_remux">Converting to MP4 · %1$d/%2$d files · %3$d%%</string>
@@ -65,7 +66,7 @@
     <string name="mp4_msg">This download contains HLS videos (.ts). When it finishes, each video is automatically converted to MP4 and its .ts file is deleted if the MP4 succeeds (this can take a while for large files).\n\nAs a result, checking the same link again won\'t recognize that video as already downloaded (its name changed to .mp4), so it may be offered for download again. The switch is in Options.</string>
     <string name="mp4_continue">Continue, convert to MP4</string>
     <string name="mp4_skip">Just download, don\'t convert to MP4</string>
-    <string name="progress_overall">Total: %1$d%% · %2$s / %3$s</string>
+    <string name="progress_overall">%1$d%% · %2$s / %3$s</string>
 
     <!-- result messages -->
     <string name="msg_done">Done. %1$d files added to the zip.</string>

@@ -13,6 +13,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import android.widget.Toast
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +38,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.Role
 import java.util.Calendar
 import androidx.compose.material3.AlertDialog
@@ -333,16 +348,22 @@ fun AntreanScreen(
                             onCancel = { onCancelActive(a.id) },
                             onRetry = {},
                             label = a.pending.label,
-                            jalur = { PathLabel(a.pending) },
-                            leading = { MediaIcon(a.pending.info.files.map { it.path }) },
-                            header = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    SourceLabel(g.id)
-                                    if (dest.isNotBlank() && dest.removeSuffix(".zip") != a.pending.label) {
-                                        SessionKind(a.pending.toFolder, dest)
-                                    }
-                                }
+                            jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(".zip") != a.pending.label) dest else "") },
+                            leading = {
+                                val pr = cur.progress
+                                MediaIcon(
+                                    a.pending.info.files.map { it.path },
+                                    ring = when {
+                                        pr.remuxPercent >= 0 -> pr.remuxPercent / 100f
+                                        pr.index > 0 && pr.shownTotal > 0 -> pr.shownPercent / 100f
+                                        else -> null
+                                    },
+                                    ringJalan = true,
+                                    ringJeda = cur.paused,
+                                    ringRemux = pr.remuxPercent >= 0,
+                                )
                             },
+                            header = { SourceLabel(g.id) },
                         )
                     } else {
                         PreparingCard(label = a.pending.label, jalur = { PathLabel(a.pending) })
@@ -440,7 +461,13 @@ private fun buildGroups(
 
 /** v0.36.752: ikon media; isi campuran atau tak dikenal memakai ikon folder generik. */
 @Composable
-private fun MediaIcon(paths: List<String>) {
+private fun MediaIcon(
+    paths: List<String>,
+    ring: Float? = null, // v0.36.794: progres 0..1 di ring ikon; null + ringJalan = berputar (menyiapkan / ukuran belum diketahui)
+    ringJalan: Boolean = false,
+    ringJeda: Boolean = false,
+    ringRemux: Boolean = false,
+) {
     fun category(name: String): Int? = when (name.substringAfterLast('.', "").lowercase()) {
         "mp4", "mkv", "webm", "mov", "ts", "m3u8" -> R.drawable.ic_videocam
         "mp3", "flac", "opus", "ogg", "m4a", "wav" -> R.drawable.ic_audiotrack
@@ -450,11 +477,56 @@ private fun MediaIcon(paths: List<String>) {
     }
     val kinds = paths.mapNotNull(::category).toSet()
     val icon = if (kinds.size == 1) kinds.single() else R.drawable.ic_folder
-    Box(
-        modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(10.dp)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier.size(34.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(9.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(painterResource(icon), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(19.dp))
+        }
+        if (ringJalan) {
+            // satu Canvas 40dp di kartu aktif saja; kartu antre/hasil/riwayat tidak beranimasi
+            val warna = when {
+                ringJeda -> Cyber.Warn
+                ringRemux -> MaterialTheme.colorScheme.tertiary
+                else -> MaterialTheme.colorScheme.primary
+            }
+            val alur = MaterialTheme.colorScheme.outlineVariant
+            val tampil by animateFloatAsState(targetValue = ring?.coerceIn(0f, 1f) ?: 0f, animationSpec = tween(400), label = "ring-progres")
+            val putar = if (ring == null && !ringJeda) {
+                val transisi = rememberInfiniteTransition(label = "ring-putar")
+                transisi.animateFloat(
+                    initialValue = 0f,
+                    targetValue = 360f,
+                    animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+                    label = "ring-sudut",
+                ).value
+            } else {
+                0f
+            }
+            Canvas(
+                modifier = Modifier.size(40.dp).semantics {
+                    progressBarRangeInfo = if (ring != null) ProgressBarRangeInfo(ring.coerceIn(0f, 1f), 0f..1f) else ProgressBarRangeInfo.Indeterminate
+                },
+            ) {
+                val tebal = 3.dp.toPx()
+                val inset = tebal / 2f
+                val ukuran = Size(size.width - tebal, size.height - tebal)
+                drawArc(color = alur, startAngle = 0f, sweepAngle = 360f, useCenter = false, topLeft = Offset(inset, inset), size = ukuran, style = Stroke(width = tebal))
+                val sapu = if (ring != null) 360f * tampil else 90f
+                if (sapu > 0f) {
+                    drawArc(
+                        color = warna,
+                        startAngle = -90f + putar,
+                        sweepAngle = sapu,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = ukuran,
+                        style = Stroke(width = tebal, cap = StrokeCap.Round),
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -475,7 +547,7 @@ private fun SourceLabel(id: String) {
 
 /** Rencana tujuan di kartu Antrean; dihitung di background. */
 @Composable
-private fun PathLabel(p: PendingDownload) {
+private fun PathLabel(p: PendingDownload, dest: String = "") {
     if (!p.toFolder) return
     val ctx = LocalContext.current
     val rev by DownloadHub.rencanaRev.collectAsStateWithLifecycle()
@@ -490,7 +562,7 @@ private fun PathLabel(p: PendingDownload) {
     val (full, sisa) = hasil ?: return
     val shown = ZipNames.ringkasPath(full)
     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(text = "→ " + shown, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        Text(text = "→ " + if (dest.isBlank()) shown else "$dest/$shown", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         if (sisa > 0) Text(text = "+$sisa", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -542,25 +614,26 @@ private fun QueuedCard(item: QueueItem, onRemove: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(files.map { it.path })
-            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                SourceLabel(item.sourceId)
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = p.label.ifBlank { stringResource(R.string.queue_unnamed) },
                     style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 2,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = stringResource(R.string.queue_item_info, files.size, formatSizePartial(bytes, unknown)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SourceLabel(item.sourceId)
+                    Text(
+                        text = stringResource(R.string.queue_item_info, files.size, formatSizePartial(bytes, unknown)) + " · " +
+                            stringResource(if (p.toFolder) R.string.queue_waiting_folder else R.string.queue_waiting_zip),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
                 PathLabel(p)
-                Text(
-                    text = stringResource(if (p.toFolder) R.string.queue_waiting_folder else R.string.queue_waiting_zip),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             TextButton(onClick = onRemove) { Text(stringResource(R.string.btn_cancel)) }
         }
@@ -756,7 +829,7 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
             verticalAlignment = Alignment.CenterVertically,
         ) {
             MediaIcon(s.paths)
-            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = s.title.ifEmpty { s.zipName.ifEmpty { s.link } },
                     style = MaterialTheme.typography.bodyMedium,
@@ -766,7 +839,8 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     SourceLabel(s.source)
                     Text(
-                        text = stringResource(R.string.data_session_info, s.paths.size, ago),
+                        text = stringResource(R.string.data_session_info, s.paths.size, ago) +
+                            if (s.subfolder.isEmpty()) "" else " · " + stringResource(R.string.done_subfolder, s.subfolder),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -777,9 +851,6 @@ private fun RiwayatRow(s: DlSession, canResume: Boolean, gone: Boolean, onResume
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.weight(1f, fill = false)) { SessionKind(s.folder, if (s.title.isEmpty() || s.title == s.zipName.removeSuffix(".zip")) "" else s.zipName) }
                     if (!replaced) StatusChip(s, gone)
-                }
-                if (s.subfolder.isNotEmpty()) {
-                    Text(text = stringResource(R.string.done_subfolder, s.subfolder), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (replaced) {
                     Text(

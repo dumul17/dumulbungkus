@@ -1,0 +1,1 @@
+Slimmer queue cards: progress is now a ring on the icon and detail lines are merged.

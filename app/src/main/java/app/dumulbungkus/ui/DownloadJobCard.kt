@@ -10,6 +10,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -148,8 +149,7 @@ private fun ProgressCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
         leading()
-        Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            header()
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val title = label.ifBlank { p.name }
             if (title.isNotEmpty()) {
                 Text(
@@ -160,38 +160,50 @@ private fun ProgressCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            jalur()
-            if (preparing || (!remuxing && p.total > 1)) {
-                Text(
-                    text = if (preparing) stringResource(R.string.progress_prepare) else stringResource(R.string.progress_title, p.index, p.total),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            // v0.36.794: sumber + jalur tujuan satu baris meta, bukan dua baris bertumpuk
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                header()
+                Box(modifier = Modifier.weight(1f, fill = false)) { jalur() }
             }
-            if (remuxing) {
-                GradientProgress(progress = p.remuxPercent / 100f)
-                Text(
-                    text = stringResource(R.string.progress_remux_detail, p.remuxPercent),
-                    style = MaterialTheme.typography.bodySmall.tabular(),
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            } else if (determinate) {
-                if (p.shownTotal > 0) {
-                    GradientProgress(progress = p.shownPercent / 100f)
-                    Text(
-                        text = stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)),
-                        style = MaterialTheme.typography.bodySmall.tabular(),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                } else {
-                    GradientProgress(progress = null)
+            // v0.36.794: bilah lebar diganti ring progres di ikon (MediaIcon), kartu kehilangan satu baris
+            // v0.36.794: status, total, file berjalan, dan nama file satu baris rincian;
+            // kecepatan tetap di kanan supaya angkanya tidak ikut terpotong nama file panjang
+            val rincian = buildList {
+                when {
+                    preparing -> add(stringResource(R.string.progress_prepare))
+                    remuxing -> add(stringResource(R.string.progress_remux_detail, p.remuxPercent))
+                    state.paused && p.total > 1 -> add(stringResource(R.string.progress_paused_title, p.index, p.total))
+                    state.paused -> add(stringResource(R.string.btn_pause))
+                    p.total > 1 -> add(stringResource(R.string.progress_title, p.index, p.total))
                 }
-            } else {
-                GradientProgress(progress = null)
+                if (!remuxing && p.shownTotal > 0) {
+                    add(stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)))
+                }
+                if (determinate && !remuxing && p.total > 1 && p.fileTotal > 0) {
+                    add(stringResource(R.string.progress_file_detail, p.filePercent))
+                } else if (determinate && !remuxing && p.shownTotal <= 0L) {
+                    add(if (p.fileTotal > 0) "${formatSize(p.fileBytes)} / ${formatSize(p.fileTotal)}" else formatSize(p.fileBytes))
+                }
+                // nama file berjalan hanya untuk unduhan banyak file; saat dijeda p.name berisi label "Dijeda", bukan nama
+                if (p.total > 1 && !state.paused && p.name.isNotEmpty()) add(p.name)
             }
             val speed = if (preparing || state.paused || remuxing) null else speedEtaText(ctx, p, state.speedBps)
-            if (speed != null) {
-                Text(text = speed, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (rincian.isNotEmpty() || speed != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (rincian.isNotEmpty()) {
+                        Text(
+                            text = rincian.joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall.tabular(),
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                    if (speed != null) {
+                        Text(text = speed, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
             }
             if (state.paused && state.lowBattery) {
                 // v0.36.127: jeda otomatis; lanjut sendiri begitu dicas, atau tekan Lanjutkan untuk meneruskan sekarang
@@ -216,36 +228,15 @@ private fun ProgressCard(
                     color = Cyber.Warn,
                 )
             }
-            // v0.36.756: nama file berjalan hanya untuk unduhan banyak file (satu file sudah jadi judul)
-            if (p.total > 1 && p.name.isNotEmpty()) {
-                Text(
-                    text = p.name,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            // v0.36.752: unduhan satu file cukup baris total; rincian file hanya untuk banyak file
-            if (determinate && !remuxing && (p.total > 1 || p.shownTotal <= 0L)) {
-                Text(
-                    text = if (p.fileTotal > 0) {
-                        stringResource(R.string.progress_file_detail, p.filePercent, formatSize(p.fileBytes), formatSize(p.fileTotal))
-                    } else {
-                        formatSize(p.fileBytes)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
         }
         Column {
             if (!preparing) {
                 IconButton(onClick = onPause, enabled = !remuxing, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        painterResource(if (state.paused) R.drawable.ic_play_arrow else R.drawable.ic_pause),
+                        painterResource(if (state.paused) R.drawable.ic_play_circle else R.drawable.ic_pause_circle),
                         contentDescription = stringResource(if (state.paused) R.string.btn_resume else R.string.btn_pause),
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = if (state.paused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
@@ -254,6 +245,7 @@ private fun ProgressCard(
                     painterResource(R.drawable.ic_close),
                     contentDescription = stringResource(R.string.btn_cancel),
                     tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -352,16 +344,19 @@ private fun ResultCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leading()
-            Column(modifier = Modifier.weight(1f).padding(start = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                header()
-                if (label.isNotBlank()) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+            Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    header()
+                    if (label.isNotBlank()) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (done) {
@@ -372,10 +367,10 @@ private fun ResultCard(
                             modifier = Modifier.size(16.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
                         )
                     }
-                    Text(text = message, style = MaterialTheme.typography.bodySmall, color = color)
-                }
-                (d as? DownloadUi.Finished)?.subfolder?.let {
-                    Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(text = message, style = MaterialTheme.typography.bodySmall, color = color, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    (d as? DownloadUi.Finished)?.subfolder?.let {
+                        Text(text = stringResource(R.string.done_subfolder, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
                 if (!detail.isNullOrEmpty()) {
                     if (d is DownloadUi.Failed) {

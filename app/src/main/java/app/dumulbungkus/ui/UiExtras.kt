@@ -43,8 +43,8 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Jarak tepi dan tinggi minimum kartu Antrean (aktif, menunggu, riwayat) supaya seragam. */
-internal val CardPad = 10.dp
-internal val CardMin = 112.dp
+internal val CardPad = 8.dp
+internal val CardMin = 96.dp
 
 /**
  * Bilah progres bergradien (v0.35.85): isinya hijau ke kuning pisang (kepala bilah paling kuning) dengan kilau tipis yang
