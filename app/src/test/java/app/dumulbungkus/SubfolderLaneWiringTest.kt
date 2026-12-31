@@ -50,16 +50,17 @@ class SubfolderLaneRenderTest {
     }
 
     @org.junit.Test fun jalurAntreanDihitungUlangSaatSaklarBerubah() {
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "(p.rencanaTampil, p, rev)"))
-        org.junit.Assert.assertEquals(1, hitung("ui/UnduhScreen.kt", "DownloadHub.segarkanRencana()"))
-        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "p.autoMp4Jalan = "))
+        fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p, rev) {"))
+        org.junit.Assert.assertEquals(1, hitung("ui/UnduhScreen.kt", "DownloadHub.segarkanRencana() // saklar MP4 mengubah jalur di kartu Antrean"))
+        org.junit.Assert.assertEquals(1, hitung("download/DownloadService.kt", "p.autoMp4Jalan = Prefs.autoMp4(this@DownloadService)"))
     }
 }
 class SubfolderLaneRender2Test {
     @org.junit.Test fun render() {
         fun hitung(f: String, baris: String) = AkarSumber.berkas(f).readText().lines().count { it.trim() == baris }
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "if (!p.toFolder) return"))
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p) {"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val hasil by produceState<Pair<String, Int>?>(p.rencanaTampil, p, rev) {"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "val shown = ZipNames.ringkasPath(full)"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur()"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "jalur()"))
