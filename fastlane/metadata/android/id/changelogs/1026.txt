@@ -1,0 +1,1 @@
+Zip hasil yang daftar isinya tidak terbaca lewat descriptor kini dibuktikan ulang lewat aliran berurutan, jadi zip utuh tidak lagi dinyatakan gagal.

@@ -721,7 +721,19 @@ class ZipParserTest {
         assertEquals("entry rencana tidak cocok 0/1: Glitch.mp3 harap 6 ada 5", alasan)
         assertEquals(false, crcDibaca)
         assertEquals("zip hasil kosong", ZipFreshProof.reason(ZipRead.Listing(emptyMap()), emptyList()) { true })
-        assertTrue(ZipFreshProof.reason(ZipRead.Unfinished, harapan) { true }!!.contains("Unfinished"))
+        assertEquals("penutup zip belum terbaca", ZipFreshProof.reason(ZipRead.Unfinished, harapan) { true })
+        assertEquals("daftar isi zip rusak atau zip64", ZipFreshProof.reason(ZipRead.Unreadable, harapan) { true })
+        assertEquals("hasil bukan zip", ZipFreshProof.reason(ZipRead.NotZip, harapan) { true })
+    }
+
+    @Test fun buktiZipHasilLewatAliranBerurutan() {
+        val bytes = rakit(listOf(Entri("Glitch.lrc", ByteArray(776))))
+        assertNull(ZipFreshProof.streamReason(bytes.inputStream(), listOf("Glitch.lrc" to 776L)))
+        assertEquals(
+            "entry rencana tidak cocok 0/1: Glitch.lrc harap 775 ada 776",
+            ZipFreshProof.streamReason(bytes.inputStream(), listOf("Glitch.lrc" to 775L)),
+        )
+        assertEquals("zip hasil kosong", ZipFreshProof.streamReason(ByteArray(0).inputStream(), emptyList()))
     }
 
     @Test fun retryBuktiZipHasilSuksesTetapNull() {

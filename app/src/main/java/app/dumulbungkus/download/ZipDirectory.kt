@@ -3,7 +3,9 @@ package app.dumulbungkus.download
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.channels.SeekableByteChannel
+import java.io.InputStream
 import java.util.zip.Inflater
+import java.util.zip.ZipInputStream
 
 /** Hasil membaca daftar isi zip lewat central directory (tanpa mengekstrak apa pun). */
 sealed interface ZipRead {
@@ -227,8 +229,14 @@ object ZipDirectory {
  */
 object ZipFreshProof {
     fun reason(read: ZipRead, expected: List<Pair<String, Long>>, zipOk: () -> Boolean): String? {
-        val listing = read as? ZipRead.Listing
-            ?: return "daftar isi zip tidak terbaca (${read.javaClass.simpleName})"
+        // v0.36.815: nama varian ditulis eksplisit; simpleName kelas kena obfuscation
+        // R8 di APK rilis ("(c)"/"(d)") sehingga detail teknis tidak bisa dibaca.
+        val listing = when (read) {
+            is ZipRead.Listing -> read
+            ZipRead.Unfinished -> return "penutup zip belum terbaca"
+            ZipRead.Unreadable -> return "daftar isi zip rusak atau zip64"
+            ZipRead.NotZip -> return "hasil bukan zip"
+        }
         if (listing.entries.isEmpty()) return "zip hasil kosong"
         val matched = ZipDirectory.matched(listing, expected)
         if (matched != expected.size) {
@@ -243,6 +251,34 @@ object ZipFreshProof {
             }
         }
         return if (zipOk()) null else "CRC/struktur zip tidak terbukti"
+    }
+
+    /**
+     * Bukti cadangan lewat aliran berurutan (v0.36.815): descriptor SAF bisa
+     * melaporkan ukuran channel basi sehingga central directory di ujung zip
+     * tidak ketemu walau byte-nya utuh dan zip bisa dibuka app lain. Aliran
+     * tidak butuh ukuran/posisi: tiap entry dibaca sampai habis (CRC dicek
+     * ZipInputStream) dan ukurannya dihitung dari byte yang benar-benar lewat.
+     * Null = terbukti; selain itu alasan.
+     */
+    fun streamReason(input: InputStream, expected: List<Pair<String, Long>>): String? {
+        val entries = LinkedHashMap<String, Long>()
+        ZipInputStream(input).use { zin ->
+            val buf = ByteArray(64 * 1024)
+            while (true) {
+                val entry = zin.nextEntry ?: break
+                var size = 0L
+                while (true) {
+                    val n = zin.read(buf)
+                    if (n < 0) break
+                    size += n
+                }
+                entries[entry.name] = size
+                zin.closeEntry()
+            }
+        }
+        if (entries.isEmpty()) return "zip hasil kosong"
+        return reason(ZipRead.Listing(entries), expected) { true }
     }
 
     /**

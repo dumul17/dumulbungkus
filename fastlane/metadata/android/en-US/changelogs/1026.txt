@@ -1,0 +1,1 @@
+A finished zip whose directory cannot be read through its descriptor is now re-proven by streaming it, so an intact zip is no longer reported as failed.

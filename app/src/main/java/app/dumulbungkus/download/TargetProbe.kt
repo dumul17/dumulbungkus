@@ -100,7 +100,20 @@ internal class TargetProbe(private val ctx: Context) {
                 } else {
                     pfd.use {
                         val ch = FileInputStream(it.fileDescriptor).channel
-                        ZipFreshProof.reason(ZipDirectory.read(ch), expected) { Integrity.zipOk(ch) }
+                        val read = ZipDirectory.read(ch)
+                        if (read is ZipRead.Listing) {
+                            ZipFreshProof.reason(read, expected) { Integrity.zipOk(ch) }
+                        } else {
+                            // v0.36.815: ukuran channel descriptor bisa basi (zip 1 KB utuh
+                            // dinilai daftar isi tidak terbaca di HP); buktikan lewat aliran
+                            // berurutan yang tidak butuh ukuran/posisi sebelum menyerah.
+                            val stream = resolver.openInputStream(uri)
+                            if (stream == null) {
+                                ZipFreshProof.reason(read, expected) { false }
+                            } else {
+                                stream.use { ZipFreshProof.streamReason(it, expected) }
+                            }
+                        }
                     }
                 }
             } catch (e: Exception) {
