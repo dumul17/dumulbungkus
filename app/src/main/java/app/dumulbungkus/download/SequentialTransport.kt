@@ -104,17 +104,17 @@ internal class SequentialTransport(
     private val labels: ProgressLabels = ProgressLabels(),
 ) {
     /** Alirkan isi respons ke zip. Mengembalikan hasilnya; error tulis ke zip dilempar ke atas. */
-    fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
+    fun pump(c: Ctx, req: Request, e: Entry, tag: String, explainHtml: ((String) -> String)? = null, followHtml: ((String, String) -> String?)? = null): Pump {
         val call = wire.client.newCall(req)
         wire.activeCalls.add(call) // didaftarkan dulu, jadi Jeda/Batal yang datang saat menghubungi server ikut memutusnya
         try {
-            return pumpCall(c, call, e, tag, explainHtml)
+            return pumpCall(c, call, e, tag, explainHtml, followHtml)
         } finally {
             wire.activeCalls.remove(call)
         }
     }
 
-    private fun pumpCall(c: Ctx, call: Call, e: Entry, tag: String, explainHtml: ((String) -> String)? = null): Pump {
+    private fun pumpCall(c: Ctx, call: Call, e: Entry, tag: String, explainHtml: ((String) -> String)?, followHtml: ((String, String) -> String?)?): Pump {
         c.check()
         if (isPaused()) return Pump.PAUSED
         val resp = try {
@@ -123,6 +123,27 @@ internal class SequentialTransport(
             if (isPaused()) return Pump.PAUSED
             note(e, tag, "${ex.javaClass.simpleName} ${ex.message.orEmpty()}".trim())
             return Pump.BAD
+        }
+
+        // v0.36.813: halaman web dari sumber ber-[followHtml] ditangani SEBELUM penilaian lanjutan di bawah. Halaman itu
+        // 200 tanpa validator, jadi kalau sampai ke sana .part dianggap basi dan hitungannya kembali ke nol.
+        if (followHtml != null && resp.isSuccessful &&
+            BodyVerdict.classify(resp.code, resp.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = explainHtml != null) == BodyVerdict.Halaman
+        ) {
+            val page = resp.use {
+                try {
+                    it.body?.textCapped().orEmpty()
+                } catch (_: IOException) {
+                    ""
+                }
+            }
+            val next = followHtml(page, call.request().url.toString())
+            if (next == null) {
+                note(e, tag, explainHtml!!(page) + " " + DownloadDiag.ringkas(resp))
+                return Pump.BAD
+            }
+            // Range, If-Range, dan header lain sama; cukup sekali: halaman kedua hanya dicatat
+            return pump(c, call.request().newBuilder().url(next).build(), e, tag, explainHtml) { _, _ -> null }
         }
 
         var result = Pump.BAD

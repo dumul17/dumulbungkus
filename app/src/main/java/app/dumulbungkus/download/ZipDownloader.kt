@@ -1160,7 +1160,7 @@ class ZipDownloader(
                 // sumber pertama masih bisa digantikan sumber kedua yang benar. Semua sumber oversize =
                 // hasil akhir FATAL, percobaan tidak diulang seperti dulu. Pindah sumber hanya kalau tidak ada byte tertulis.
                 val before = e.done
-                result = sequential.pump(c, buildRequest(src, e), e, src.tag, src.explainHtml)
+                result = sequential.pump(c, buildRequest(src, e), e, src.tag, src.explainHtml, src.followHtml)
                 // byte dari sumber yang ternyata salah sudah tertulis: sumber lain tidak boleh menyambung di atasnya
                 if (!SourcePlan.lanjutSumberBerikutnya(result.keHasil(), byteTertulis = e.done != before)) break
             }

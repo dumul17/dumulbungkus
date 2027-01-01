@@ -100,6 +100,8 @@ object DriveSource : LinkSource {
     fun explainHtml(page: String): String = when {
         page.contains("quota", ignoreCase = true) || page.contains("too many users", ignoreCase = true) ->
             "kuota unduhan Google Drive untuk file ini habis (biasanya pulih dalam sekitar 24 jam)"
+        page.contains("download-form") || page.contains("Virus scan warning", ignoreCase = true) ->
+            "Drive menampilkan peringatan pindai virus yang bentuknya belum dikenali app"
         page.contains("accounts.google.com") || page.contains("ServiceLogin") || page.contains("Sign in", ignoreCase = true) ->
             "file ini tidak publik (login Google dulu di browser mini dengan akun yang punya akses, lalu Cek lagi)"
         else -> "Drive membalas halaman web, bukan file (link tidak publik atau file sudah dihapus)"

@@ -2,6 +2,7 @@ package app.dumulbungkus.extract
 
 import app.dumulbungkus.R
 
+import app.dumulbungkus.core.DriveConfirm
 import app.dumulbungkus.core.HttpClients
 import app.dumulbungkus.core.BodyVerdict
 import app.dumulbungkus.core.FailureKind
@@ -179,11 +180,11 @@ class DriveExtractor(
         } else {
             file.dlink
         }
-        add(DownloadSource("drive", primary, cookieHeaders(primary), explainHtml = DriveSource::explainHtml))
+        add(DownloadSource("drive", primary, cookieHeaders(primary), explainHtml = DriveSource::explainHtml, followHtml = DriveConfirm::confirmUrl))
         val id = DriveLinks.idOf(primary)
         if (id != null) {
             val legacy = DriveLinks.legacyUrl(id)
-            add(DownloadSource("drive-uc", legacy, cookieHeaders(legacy), explainHtml = DriveSource::explainHtml))
+            add(DownloadSource("drive-uc", legacy, cookieHeaders(legacy), explainHtml = DriveSource::explainHtml, followHtml = DriveConfirm::confirmUrl))
         }
     }
 
@@ -343,7 +344,7 @@ class DriveExtractor(
     private class Probe(val size: Long, val name: String, val problem: String)
 
     /** Satu permintaan `Range: bytes=0-0`: total ukuran dari `Content-Range`, nama asli dari `Content-Disposition`. */
-    private fun probe(url: String, blocked: AtomicBoolean?, scope: ExtractScope, useCookie: Boolean = true): Probe? {
+    private fun probe(url: String, blocked: AtomicBoolean?, scope: ExtractScope, useCookie: Boolean = true, follow: Boolean = true): Probe? {
         for (attempt in 0 until 2) {
             try {
                 val req = request(url, useCookie).header("Range", "bytes=0-0").build()
@@ -355,6 +356,9 @@ class DriveExtractor(
                     val type = r.header("Content-Type").orEmpty()
                     if (BodyVerdict.classify(r.code, type, konteks = BodyVerdict.Konteks.CEK_AWALAN) == BodyVerdict.Halaman) {
                         val page = try { r.body?.textCapped().orEmpty() } catch (_: IOException) { "" }
+                        // v0.36.813: peringatan pindai virus: ulangi sekali ke alamat "Download anyway"
+                        val next = if (follow) DriveConfirm.confirmUrl(page, url) else null
+                        if (next != null) return probe(next, blocked, scope, useCookie, follow = false)
                         return Probe(0L, "", DriveSource.explainHtml(page))
                     }
                     if (r.code != 200 && r.code != 206) return Probe(0L, "", "HTTP ${r.code}")

@@ -35,6 +35,11 @@ class DownloadSource(
      * navigasi dan Accept HTML bisa mengubah balasan endpoint mereka.
      */
     val browserDownload: Boolean = false,
+    /**
+     * v0.36.813: kalau diisi dan balasan suksesnya halaman web, fungsi ini (isi halaman, alamat yang diminta) boleh
+     * mengembalikan alamat konfirmasi untuk diulang SEKALI dengan header yang sama. Hanya Drive ([DriveConfirm]).
+     */
+    val followHtml: ((String, String) -> String?)? = null,
 ) {
     /** Batch refactor 6: [headers]+pemilik sebagai satu nilai; pemilik null = [url] sendiri. */
     val owned: OwnedHeaders get() = OwnedHeaders(headers, headerOwner ?: url)
