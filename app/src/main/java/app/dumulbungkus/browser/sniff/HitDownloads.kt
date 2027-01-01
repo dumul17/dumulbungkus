@@ -29,6 +29,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
@@ -57,6 +59,9 @@ internal class HitDownloads(
 
     /** v0.36.7: dialog pilih kualitas HLS yang sedang tampil (ditutup di [dismiss] supaya tidak bocor). */
     private var qualityDialog: androidx.appcompat.app.AlertDialog? = null
+
+    /** v0.36.812 (M12): satu dialog kualitas sekali waktu; permintaan lain antre (urut datang), tidak ditumpuk dan tidak dibuang. */
+    private val qualityGate = Mutex()
 
     /** v0.36.101: dialog tanya unduhan file dari halaman yang sedang tampil (ditutup di [dismiss]). */
     private val downloadPrompt = DownloadPrompt(activity, download = { u, d, m, l, ctx, asal -> start(u, d, m, l, ctx, asal) })
@@ -297,8 +302,13 @@ internal class HitDownloads(
     /**
      * v0.36.7: dialog pilih kualitas (terbaik di atas, sudah terpilih). Null = Batal atau dialog tertutup. Kalau browser sedang
      * ditutup atau diminimalkan (tidak ada layar untuk dialog), dipakai kualitas terbaik saja daripada unduhannya hilang.
+     * v0.36.812 (M12): lewat [qualityGate]. Keadaan layar dicek sesudah giliran didapat, bukan saat mulai antre.
      */
-    private suspend fun askQuality(h: SniffHit, choices: List<HlsChoice>): HlsChoice? = withContext(Dispatchers.Main) {
+    private suspend fun askQuality(h: SniffHit, choices: List<HlsChoice>): HlsChoice? = qualityGate.withLock {
+        showQualityDialog(h, choices)
+    }
+
+    private suspend fun showQualityDialog(h: SniffHit, choices: List<HlsChoice>): HlsChoice? = withContext(Dispatchers.Main) {
         if (activity.isFinishing || activity.isDestroyed) return@withContext choices.first()
         suspendCancellableCoroutine<HlsChoice?> { cont ->
             var chosen = 0

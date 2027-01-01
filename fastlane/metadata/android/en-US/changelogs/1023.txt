@@ -1,0 +1,1 @@
+Only one HLS quality dialog is shown at a time; the next one waits its turn.
