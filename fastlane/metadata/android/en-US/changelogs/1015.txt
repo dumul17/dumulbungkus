@@ -1,0 +1,1 @@
+Downloads can now resume an older partial in the main folder when the subfolder partial cannot be used.

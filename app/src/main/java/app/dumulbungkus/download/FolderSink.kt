@@ -68,21 +68,24 @@ class FolderSink(
         return existingDir(parts.dropLast(1))?.findFile(parts.last() + suffix)?.takeIf { it.isFile }
     }
 
-    /** Tempat `.part` [name]: subfolder lane, kecuali cuma ada `.part` lama di root yang boleh diteruskan. */
+    /**
+     * Tempat `.part` [name]: subfolder lane. v0.36.804 (M4): `.part` lama di root dipakai kalau sisa di lane tidak ada
+     * atau tidak bisa diteruskan (kosong, identitas beda, kepanjangan), sedangkan yang di root bisa.
+     */
     private fun tempat(name: String): String {
         val l = lane ?: return name
         tempatPart[name]?.let { return it }
-        val baru = SubfolderLane.jalur(l, name)
-        if (partDi(baru) == null) {
-            tempatPart[name] = name // sementara: identitas di bawah dibaca dari kunci root
-            if (partLamaCocok(name)) return name
+        // identitas dibaca dari kunci sisi yang sedang dinilai, jadi tempatPart dipasang dulu
+        val pilihan = pilihTempat(SubfolderLane.jalur(l, name), name) { sisi ->
+            tempatPart[name] = sisi
+            partCocok(name, sisi)
         }
-        tempatPart[name] = baru
-        return baru
+        tempatPart[name] = pilihan
+        return pilihan
     }
 
-    private fun partLamaCocok(name: String): Boolean {
-        val len = partDi(name)?.length() ?: return false
+    private fun partCocok(name: String, sisi: String): Boolean {
+        val len = partDi(sisi)?.length() ?: return false
         if (len <= 0L || legacyQuarantined(name)) return false
         val now = tags[name]
         val verdict = if (now == null) PartIdentity.Verdict.UNKNOWN else PartIdentity.verdict(identityGet(name), now)
@@ -632,8 +635,9 @@ class FolderSink(
     /** Hapus sisa unduhan (.part) untuk [names] (path relatif seperti di rencana unduhan); file utuh tidak disentuh. Hasil: jumlah yang terhapus. */
     fun deletePartials(names: List<String>): Int {
         var n = 0
-        for (name in names) {
-            val parts = split(tempat(name))
+        for (name in names) for (sisi in calon(name)) { // v0.36.804 (M4): sisa di lane dan di root dua-duanya
+            if (lane != null) tempatPart[name] = sisi // identitas dinilai per sisi
+            val parts = split(sisi)
             if (parts.isEmpty()) continue
             val dir = existingDir(parts.dropLast(1)) ?: continue
             val f = dir.findFile(parts.last() + suffix)?.takeIf { it.isFile } ?: continue
@@ -654,6 +658,7 @@ class FolderSink(
                 // sisa yang tidak bisa dihapus dibiarkan
             }
         }
+        tempatPart.clear()
         return n
     }
 
@@ -668,6 +673,10 @@ class FolderSink(
 
     companion object {
         private const val TAG = "PartId"
+
+        /** v0.36.804 (M4): [lama] (root) hanya menang kalau [baru] (lane) tidak bisa diteruskan dan [lama] bisa. */
+        internal fun pilihTempat(baru: String, lama: String, cocok: (String) -> Boolean): String =
+            if (!cocok(baru) && cocok(lama)) lama else baru
 
         /** v0.36.626 r2: .part hanya dipakai ulang beginFresh bila tidak lebih panjang dari hasil gabungan. */
         internal fun reusePart(existingLength: Long, wholeSize: Int): Boolean = existingLength <= wholeSize

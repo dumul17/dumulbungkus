@@ -137,7 +137,7 @@ class SubfolderLaneRemuxBrowserTest {
 
     @org.junit.Test fun remuxMemakaiFolderTempatPart() {
         // asal `dir`: semua pintu `.part` (termasuk begin) lewat tempat(), bukan nama mentah
-        org.junit.Assert.assertEquals(5, hitung("download/FolderSink.kt", "val parts = split(tempat(name))"))
+        org.junit.Assert.assertEquals(4, hitung("download/FolderSink.kt", "val parts = split(tempat(name))"))
         org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "val dir = dirFor(parts.dropLast(1))"))
         org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "partDir = dir"))
         org.junit.Assert.assertEquals(1, hitung("download/FolderSink.kt", "val dir = partDir ?: return null"))

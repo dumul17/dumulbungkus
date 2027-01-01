@@ -1,0 +1,1 @@
+Unduhan kini bisa melanjutkan sisa lama di folder utama bila sisa di subfolder tidak bisa dipakai.
