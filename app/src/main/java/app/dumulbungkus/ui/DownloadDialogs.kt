@@ -105,6 +105,26 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                 }
             },
         )
+        is PendingDialog.RootClash -> AlertDialog(
+            onDismissRequest = { flow.rootCancel(d) },
+            title = { Text(stringResource(R.string.clash_root_title)) },
+            text = {
+                val names = d.clashes.take(3).joinToString("\n") { "• " + it.name }
+                val more = if (d.clashes.size > 3) "\n" + stringResource(R.string.clash_ask_more, d.clashes.size - 3) else ""
+                Text(
+                    stringResource(R.string.clash_root_msg, d.clashes.size, d.lane) + "\n\n" + names + more,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                )
+            },
+            // satu kolom, sama alasannya dengan dialog Clash (v0.36.169)
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.rootChoose(d, skip = false) }) { Text(stringResource(R.string.clash_root_download)) }
+                    TextButton(onClick = { flow.rootChoose(d, skip = true) }) { Text(stringResource(R.string.clash_ask_skip)) }
+                    TextButton(onClick = { flow.rootCancel(d) }) { Text(stringResource(R.string.btn_cancel)) }
+                }
+            },
+        )
         is PendingDialog.OldZip -> AlertDialog(
             onDismissRequest = { flow.oldZipKeep() },
             title = { Text(stringResource(R.string.old_zip_title)) },

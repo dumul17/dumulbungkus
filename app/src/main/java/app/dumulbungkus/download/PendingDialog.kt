@@ -59,6 +59,22 @@ sealed interface PendingDialog {
         val incognito: Boolean = false,
     ) : PendingDialog
 
+    /**
+     * v0.36.807 (M3): [clashes] belum ada di subfolder [lane], tapi namanya dipakai file beda ukuran di folder utama.
+     * Muncul untuk setelan Tanya dan Lewati.
+     */
+    class RootClash(
+        val uri: Uri,
+        val info: ShareInfo,
+        val retry: RetryPlan?,
+        val items: List<FailedFile>?,
+        val ctx: ResumeCtx?,
+        val convertMp4: Boolean,
+        val lane: String,
+        val clashes: List<FailedFile>,
+        val incognito: Boolean,
+    ) : PendingDialog
+
     /** v0.36.24: unduhan ini memuat video HLS (.ts) yang akan diubah ke MP4 otomatis; beri tahu akibatnya sebelum jalan. */
     class Mp4(
         val uri: Uri,

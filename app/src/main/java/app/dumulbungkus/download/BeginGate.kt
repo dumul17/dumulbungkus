@@ -5,6 +5,7 @@ import android.net.Uri
 import app.dumulbungkus.R
 import app.dumulbungkus.core.MediaKind
 import app.dumulbungkus.core.ShareInfo
+import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -72,7 +73,8 @@ internal class BeginGate(
         }
         // v0.36.126: setelan nama bentrok = Tanya: periksa folder dulu, tanya hanya kalau ada file yang bentrok. Urutan dialog:
         // ruang, MP4, nama bentrok, Wi-Fi; jawabannya ikut sampai unduhan masuk antrean
-        if (toFolder && !incognito && !clashAsked && NameClashSetting.chosen(this.ctx) == NameClash.ASK) { // v0.36.660: penyamaran selalu nama bebas, dialog timpa tidak ditawarkan
+        // v0.36.807 (M3): Lewati juga diperiksa kalau tujuannya subfolder lane (kembaran di folder utama ditanyakan)
+        if (toFolder && !incognito && !clashAsked && perluPeriksa(info)) { // v0.36.660: penyamaran selalu nama bebas, dialog timpa tidak ditawarkan
             askClash(uri, info, retry, items, ctx, convertMp4, incognito)
             return
         }
@@ -84,23 +86,38 @@ internal class BeginGate(
         dialogs.offer(PendingDialog.Wifi(uri, info, retry, toFolder, items, ctx, convertMp4, clash, retryDone, incognito)) // v0.36.661: antre, tidak menimpa dialog lain
     }
 
+    private fun perluPeriksa(info: ShareInfo): Boolean = when (NameClashSetting.chosen(ctx)) {
+        NameClash.ASK -> true
+        NameClash.SKIP -> SubfolderLane.dari(info.files.map { it.source }) != null
+        else -> false
+    }
+
     /**
      * v0.36.126: baca isi folder tujuan (kartu persiapan tampil), lalu tanya kalau ada file yang bentrok. Tidak ada yang bentrok =
      * lanjut tanpa dialog, dengan perilaku Otomatis (tidak ada yang perlu diputuskan).
      */
-    private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean, incognito: Boolean) {
+    private fun askClash(uri: Uri, info: ShareInfo, retry: RetryPlan?, items: List<FailedFile>?, ctx: ResumeCtx?, convertMp4: Boolean, incognito: Boolean, rootAsked: Boolean = false) {
         uiScope.launch {
             val pid = prepare.begin(info.title, R.string.prepare_stage_folder, coroutineContext[Job])
-            val clashing = try {
-                withContext(Dispatchers.IO) { probe.clashingNames(uri, info, items) }
+            val tanya = NameClashSetting.chosen(this@BeginGate.ctx) == NameClash.ASK
+            val (diRoot, clashing) = try {
+                withContext(Dispatchers.IO) {
+                    val root = if (rootAsked) emptyList() else probe.rootClashes(uri, info, items)
+                    // dialog folder utama tampil dulu; bentrok di tujuan diperiksa sesudah dijawab
+                    root to if (tanya && root.isEmpty()) probe.clashingNames(uri, info, items) else emptyList()
+                }
             } catch (e: CancellationException) {
                 if (retryState.autoMerge?.first == uri) retryState.autoMerge = null
                 throw e
             } finally {
                 prepare.end(pid)
             }
-            if (clashing.isEmpty()) {
-                begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = NameClash.AUTO, clashAsked = true, incognito = incognito)
+            if (diRoot.isNotEmpty()) {
+                val lane = SubfolderLane.dari(info.files.map { it.source }).orEmpty()
+                dialogs.offer(PendingDialog.RootClash(uri, info, retry, items, ctx, convertMp4, lane, diRoot, incognito))
+            } else if (clashing.isEmpty()) {
+                // Lewati: setelan dibiarkan berlaku (clash = null), bukan diganti Otomatis
+                begin(uri, info, retry, true, items, ctx, convertMp4, mp4Asked = true, clash = if (tanya) NameClash.AUTO else null, clashAsked = true, incognito = incognito)
             } else {
                 dialogs.offer(PendingDialog.Clash(uri, info, retry, items, ctx, convertMp4, clashing.size, clashing.take(3), incognito)) // v0.36.156: tidak menimpa dialog lain
             }
@@ -114,10 +131,34 @@ internal class BeginGate(
     }
 
     /** Batal dari dialog nama bentrok (mode folder: folder pilihan user tidak pernah dihapus). */
-    fun clashCancel(d: PendingDialog.Clash) {
+    fun clashCancel(d: PendingDialog.Clash) = batalFolder(d.uri)
+
+    private fun batalFolder(uri: Uri) {
         dialogs.current = null
-        if (retryState.autoMerge?.first == d.uri) retryState.autoMerge = null
+        if (retryState.autoMerge?.first == uri) retryState.autoMerge = null
     }
+
+    /**
+     * v0.36.807 (M3): jawaban dialog kembaran di folder utama. [skip] = file itu dikeluarkan dari unduhan ([ShareInfo.all]
+     * tetap utuh supaya penamaan tidak berubah); tidak ada sisa = sama dengan Batal. File di folder utama tidak disentuh.
+     */
+    fun rootChoose(d: PendingDialog.RootClash, skip: Boolean) {
+        val buang = if (skip) d.clashes.map { it.file }.toSet() else emptySet()
+        val info = if (skip) d.info.copy(files = d.info.files.filterNot { it in buang }, all = d.info.all ?: d.info.files) else d.info
+        val items = if (skip) d.items?.filterNot { it.file in buang } else d.items
+        if (info.files.isEmpty() || items?.isEmpty() == true) {
+            batalFolder(d.uri)
+            return
+        }
+        dialogs.current = null
+        if (NameClashSetting.chosen(ctx) == NameClash.ASK) {
+            askClash(d.uri, info, d.retry, items, d.ctx, d.convertMp4, d.incognito, rootAsked = true)
+        } else {
+            begin(d.uri, info, d.retry, true, items, d.ctx, d.convertMp4, mp4Asked = true, clashAsked = true, incognito = d.incognito)
+        }
+    }
+
+    fun rootCancel(d: PendingDialog.RootClash) = batalFolder(d.uri)
 
     // ---------- keputusan dari dialog ----------
 

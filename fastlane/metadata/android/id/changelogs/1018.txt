@@ -1,0 +1,1 @@
+Kembaran beda ukuran di folder utama kini ditanyakan dulu sebelum unduhan masuk subfolder.

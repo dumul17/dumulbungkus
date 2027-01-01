@@ -139,6 +139,10 @@ class DownloadFlow(
 
     fun clashCancel(d: PendingDialog.Clash) = gate.clashCancel(d)
 
+    fun rootChoose(d: PendingDialog.RootClash, skip: Boolean) = gate.rootChoose(d, skip)
+
+    fun rootCancel(d: PendingDialog.RootClash) = gate.rootCancel(d)
+
     fun spaceContinue(d: PendingDialog.Space) = gate.spaceContinue(d)
 
     fun spaceCancel(d: PendingDialog.Space) = gate.spaceCancel(d)

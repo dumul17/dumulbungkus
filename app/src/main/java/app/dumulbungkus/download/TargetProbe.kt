@@ -197,6 +197,25 @@ internal class TargetProbe(private val ctx: Context) {
         emptyList()
     }
 
+    /**
+     * v0.36.807 (M3): file rencana yang belum ada di subfolder lane, tapi namanya dipakai file berukuran jelas beda di
+     * folder utama [tree]. Tanpa lane atau folder tak terbaca = kosong. Blokir: thread IO.
+     */
+    internal fun rootClashes(tree: Uri, info: ShareInfo, items: List<FailedFile>?): List<FailedFile> = try {
+        val sub = SubfolderLane.dari(info.files.map { it.source })
+        if (sub == null) {
+            emptyList()
+        } else {
+            val diLane = DirReader(ctx, tree, sub)
+            val diRoot = DirReader(ctx, tree)
+            (items ?: ZipDownloader().plan(info, Prefs.keepFolders(ctx), reserveReport = false))
+                .filter { !it.file.kind.sizeIsEstimate }
+                .filter { diLane.taken(it.name) == false && diRoot.clashes(it.name, it.file.size) == true }
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
+
     /** Zip bisa dibuka dan diawali tanda zip (PK). Blokir: panggil dari thread IO. */
     internal fun looksLikeZip(uri: Uri): Boolean = try {
         resolver.openInputStream(uri)?.use {
@@ -354,6 +373,12 @@ internal class DirReader(ctx: android.content.Context, private val tree: Uri, pr
             }
             else -> false
         }
+    }
+
+    /** v0.36.807 (M3): nama [name] sudah dipakai (file atau folder) di tempat tujuannya? Null kalau tak terbaca. */
+    fun taken(name: String): Boolean? {
+        val (kids, last) = siblings(name) ?: return null
+        return cari(kids, last) != null
     }
 
     private fun cari(kids: Map<String, Kid>, name: String): Kid? =

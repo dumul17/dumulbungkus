@@ -1,0 +1,1 @@
+A different-sized namesake in the main folder is now asked about before downloading into the subfolder.

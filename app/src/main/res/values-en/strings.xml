@@ -464,10 +464,13 @@ The app copies the zip\'s contents into a new zip. Files whose validator still p
     <string name="clash_help_auto">The old file is set aside as \"name (lama)\" and the new file uses its original name. Identical contents aren\'t duplicated.</string>
     <string name="clash_help_rename">The new file is named \"name (2)\". The old file is untouched.</string>
     <string name="clash_help_overwrite">The old file is replaced once the new file is complete. If the download fails, the old file remains.</string>
-    <string name="clash_help_skip">Files whose names already exist aren\'t downloaded again, whatever their size.</string>
+    <string name="clash_help_skip">Files whose names already exist aren\'t downloaded again, whatever their size. If a different-sized namesake is only in the main folder (not the target subfolder), you\'re asked first.</string>
     <!-- v0.36.126: Ask mode -->
     <string name="clash_ask">Ask</string>
     <string name="clash_help_ask">The folder is checked before the download enters the queue. If any file has the same name but a different size, you\'re asked what to do; if none, it starts right away. Your answer applies to that download only.</string>
+    <string name="clash_root_title">Already in the main folder</string>
+    <string name="clash_root_msg">%1$d files with the same names (different sizes) are in the main folder. This download goes to the %2$s subfolder and the files in the main folder are left untouched.</string>
+    <string name="clash_root_download">Download to subfolder</string>
     <string name="clash_ask_title">File name already exists</string>
     <string name="clash_ask_msg">%1$d files in this folder have the same names as the ones to download, but different sizes.</string>
     <string name="clash_ask_more">…and %1$d more</string>
