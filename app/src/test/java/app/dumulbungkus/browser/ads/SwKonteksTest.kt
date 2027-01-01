@@ -112,6 +112,13 @@ class SwKonteksTest {
         assertFalse(nilai("https://www.pornhub.com/_xa/ads", refHost = "pornhub.com", mainFrame = true).emptied)
     }
 
+    // v0.36.808 (#4): jalur SW tidak boleh memberi kelonggaran media yang sudah dicabut di jalur halaman
+    @Test fun swTidakMemberiKelonggaranMedia() {
+        val sw = java.io.File(app.dumulbungkus.AkarSumber.akar(), "browser/ads/AdServiceWorker.kt").readText()
+        assertTrue(sw.contains("u, refHost, request.isForMainFrame, false, method,"))
+        assertFalse(sw.contains("MediaSniffer"))
+    }
+
     @Test fun hostRefererTercatatDiBarisLog() {
         assertEquals(
             "SW POST ref=ads.example.net",

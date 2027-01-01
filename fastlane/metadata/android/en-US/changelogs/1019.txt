@@ -1,0 +1,1 @@
+Media ads through a service worker are now blocked just like those from the page.

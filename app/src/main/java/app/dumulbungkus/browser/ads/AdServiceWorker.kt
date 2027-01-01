@@ -8,7 +8,6 @@ import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
 import androidx.webkit.WebViewFeature
 import app.dumulbungkus.adblock.AdBlock
-import app.dumulbungkus.browser.sniff.MediaSniffer
 import app.dumulbungkus.browser.tools.NetLog
 
 /**
@@ -68,8 +67,10 @@ internal object AdServiceWorker {
         val ref = request.requestHeaders?.get("Referer").orEmpty()
         val refHost = if (ref.isNotEmpty()) AdBlock.hostOf(ref) else ""
         val method = request.method.orEmpty()
+        // v0.36.808 (#4): media = false, paritas dengan RequestTap (kelonggaran media dicabut di v0.36.766); dulu URL media
+        // lewat SW lolos daftar unduhan, sedangkan URL yang sama dari halaman diblokir
         val hasil = SwKonteks.nilai(
-            u, refHost, request.isForMainFrame, MediaSniffer.classify(u) != null, method,
+            u, refHost, request.isForMainFrame, false, method,
             shouldBlock = { url, pageHost, media, sub, m -> AdBlock.shouldBlock(url, pageHost, media, sub = sub, method = m) },
             answersEmpty = { url, pageHost -> AdBlock.answersEmpty(url, pageHost) },
         )
