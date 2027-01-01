@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import app.dumulbungkus.R
+import app.dumulbungkus.download.NamaPenyimpanan
 import app.dumulbungkus.download.PartNames
 import app.dumulbungkus.media.AudioExtract
 
@@ -67,7 +68,7 @@ internal class Lompatan(val jejak: List<Pair<String, String>>, val isi: List<Ent
  * v0.36.801 (M10): cari [nama] (atau sisa unduhannya) di tiap [jalur] yang foldernya ada. Tidak ketemu di mana pun =
  * berhenti di folder terdalam jalur pertama, tanpa sorot. null = folder akar pun tidak terbaca.
  */
-internal fun cariTujuan(akar: String, jalur: List<List<String>>, nama: List<String>, daftar: (String) -> List<Entry>?): Lompatan? {
+internal fun cariTujuan(akar: String, jalur: List<List<String>>, nama: List<String>, aturan: NamaPenyimpanan, daftar: (String) -> List<Entry>?): Lompatan? {
     val cache = HashMap<String, List<Entry>?>()
     fun baca(id: String) = cache.getOrPut(id) { daftar(id) }
     val kandidat = nama.filter { it.isNotEmpty() }.flatMap { listOf(it, "$it.part", "$it.ppart") }
@@ -76,16 +77,14 @@ internal fun cariTujuan(akar: String, jalur: List<List<String>>, nama: List<Stri
         var isi = baca(akar) ?: return null
         val jejak = ArrayList<Pair<String, String>>()
         for (seg in segmen) {
-            val dir = isi.firstOrNull { it.isDir && it.name == seg }
-                ?: isi.firstOrNull { it.isDir && it.name.equals(seg, ignoreCase = true) }
-                ?: break
+            val dir = aturan.cari(isi.filter { it.isDir }, seg) { it.name } ?: break // v0.36.803 (M2)
             isi = baca(dir.docId) ?: break
             jejak.add(dir.docId to dir.name)
         }
         if (cadangan == null) cadangan = Lompatan(jejak, isi, null)
         if (jejak.size < segmen.size) continue
         val kena = kandidat.firstNotNullOfOrNull { n -> isi.firstOrNull { it.name == n } }
-            ?: kandidat.firstNotNullOfOrNull { n -> isi.firstOrNull { it.name.equals(n, ignoreCase = true) } }
+            ?: kandidat.firstNotNullOfOrNull { n -> aturan.cari(isi, n) { it.name } }
         if (kena != null) return Lompatan(jejak, isi, kena.docId)
     }
     return cadangan

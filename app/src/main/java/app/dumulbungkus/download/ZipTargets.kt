@@ -27,8 +27,9 @@ object ZipTargets {
     /** v0.36.790: subfolder [lane] di folder zip [root] kalau sudah ada (tidak membuat); lane null = [root]. */
     fun laneDir(root: DocumentFile, lane: String?): DocumentFile? {
         if (lane == null) return root
+        // v0.36.803 (M2): aturan beda huruf milik NamaPenyimpanan, sama dengan penulis folder
         return root.findFile(lane)?.takeIf { it.isDirectory }
-            ?: root.listFiles().firstOrNull { it.isDirectory && it.name.equals(lane, ignoreCase = true) }
+            ?: NamaPenyimpanan(root.uri.authority).cariFolder(root.listFiles().associateBy { it.name.orEmpty() }, lane) { it.isDirectory }
     }
 
     /** Seperti [laneDir] tapi dibuat kalau belum ada. Null = tidak bisa dibuat (mis. ada berkas bernama sama). */

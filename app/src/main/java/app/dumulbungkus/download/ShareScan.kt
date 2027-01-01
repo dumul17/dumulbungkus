@@ -204,7 +204,8 @@ object ShareScan {
             }
             val kids = children(dirId) ?: return FileState.NONE
             val last = parts.last()
-            val f = kids[last]
+            // v0.36.803 (M2): file utuh dicari seperti FolderSink mencarinya
+            val f = kids[last] ?: NamaPenyimpanan(tree.authority).cari(kids.entries.toList(), last) { it.key }?.value
             if (f != null && !f.isDir && f.size == size) return FileState.DONE
             // v0.36.662: sisa bentuk warisan ambigu (a.p.part) tidak menyalakan
             // chip Sebagian; pemiliknya belum terbukti jalur normal.

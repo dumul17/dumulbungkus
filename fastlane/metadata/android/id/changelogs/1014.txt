@@ -1,0 +1,1 @@
+Folder dan file beda huruf kini hanya dianggap sama di penyimpanan bersama.

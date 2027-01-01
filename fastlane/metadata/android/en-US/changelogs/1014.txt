@@ -1,0 +1,1 @@
+Differently-cased folders and files are now only treated as the same in shared storage.

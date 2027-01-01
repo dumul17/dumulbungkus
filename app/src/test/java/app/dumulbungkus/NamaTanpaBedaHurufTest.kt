@@ -120,7 +120,7 @@ class NamaTanpaBedaHurufTest {
             "TargetProbe.kt" to 3,
             "ZipDownloader.kt" to 3,
             "ZipNames.kt" to 6,
-            "ZipTargets.kt" to 5,
+            "ZipTargets.kt" to 4,
         )
     }
 }

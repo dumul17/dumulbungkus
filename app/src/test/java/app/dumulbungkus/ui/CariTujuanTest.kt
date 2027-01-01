@@ -2,6 +2,7 @@ package app.dumulbungkus.ui
 
 import android.provider.DocumentsContract
 import app.dumulbungkus.AkarSumber
+import app.dumulbungkus.download.NamaPenyimpanan
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -10,8 +11,9 @@ import org.junit.Test
 class CariTujuanTest {
     private fun dir(id: String, n: String) = Entry(id, n, DocumentsContract.Document.MIME_TYPE_DIR, 0L, 0L, 0)
     private fun file(id: String, n: String) = Entry(id, n, "video/mp4", 1L, 0L, 0)
+    private var penyedia = "com.android.externalstorage.documents"
     private fun cari(isi: Map<String, List<Entry>>, vararg nama: String) =
-        cariTujuan("r", jalurTujuan("drive", listOf("drive", "Album")), nama.toList()) { isi[it] }!!
+        cariTujuan("r", jalurTujuan("drive", listOf("drive", "Album")), nama.toList(), NamaPenyimpanan(penyedia)) { isi[it] }!!
 
     @Test fun urutanJalur() {
         assertEquals(
@@ -46,6 +48,21 @@ class CariTujuanTest {
 
     @Test fun layarMemakaiPencariBerurutan() {
         val s = AkarSumber.berkas("ui/BerkasScreen.kt").readText()
-        assertEquals(1, s.lines().count { it.trim() == "cariTujuan(akar, jalurTujuan(tujuan.lane, tujuan.segmen), listOf(tujuan.sorot, tujuan.sorotLain)) {" })
+        assertEquals(1, s.lines().count { it.trim() == "cariTujuan(akar, jalurTujuan(tujuan.lane, tujuan.segmen), listOf(tujuan.sorot, tujuan.sorotLain), NamaPenyimpanan(tujuan.tree.authority)) {" })
+    }
+
+    // v0.36.803 (M2): beda huruf hanya dianggap sama di penyimpanan bersama
+    @Test fun bedaHurufIkutPenyedia() {
+        val isi = mapOf("r" to listOf(dir("d", "Drive")), "d" to listOf(file("f", "X.mp4")))
+        assertEquals("f", cari(isi, "x.mp4").sorot)
+        penyedia = "contoh.peka.huruf"
+        assertNull(cari(isi, "x.mp4").sorot)
+    }
+
+    @Test fun laneDanChipLewatSatuPintu() {
+        val zip = AkarSumber.berkas("download/ZipTargets.kt").readText()
+        assertEquals(1, zip.split("NamaPenyimpanan(root.uri.authority).cariFolder(").size - 1)
+        val chip = AkarSumber.berkas("download/ShareScan.kt").readText()
+        assertEquals(1, chip.split("NamaPenyimpanan(tree.authority).cari(kids.entries.toList(), last)").size - 1)
     }
 }

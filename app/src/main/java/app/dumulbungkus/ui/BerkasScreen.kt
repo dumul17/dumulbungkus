@@ -11,6 +11,7 @@ import android.provider.DocumentsContract
 import android.util.Log
 import android.util.LruCache
 import android.webkit.MimeTypeMap
+import app.dumulbungkus.download.NamaPenyimpanan
 import java.io.DataInputStream
 import java.io.FileInputStream
 import android.widget.Toast
@@ -275,7 +276,7 @@ internal fun BerkasScreen(
             if (akar == null) {
                 null
             } else {
-                cariTujuan(akar, jalurTujuan(tujuan.lane, tujuan.segmen), listOf(tujuan.sorot, tujuan.sorotLain)) {
+                cariTujuan(akar, jalurTujuan(tujuan.lane, tujuan.segmen), listOf(tujuan.sorot, tujuan.sorotLain), NamaPenyimpanan(tujuan.tree.authority)) {
                     listDir(ctx, tujuan.tree, it)
                 }
             }
