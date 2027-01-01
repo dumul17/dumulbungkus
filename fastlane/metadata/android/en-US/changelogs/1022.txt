@@ -1,0 +1,1 @@
+The WebView fallback no longer discards a page that is still working.

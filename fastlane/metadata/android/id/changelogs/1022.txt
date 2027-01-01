@@ -1,0 +1,1 @@
+Cadangan WebView tidak lagi membuang halaman yang masih bekerja.

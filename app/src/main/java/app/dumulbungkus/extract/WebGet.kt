@@ -28,6 +28,9 @@ import java.util.concurrent.atomic.AtomicInteger
  * 200, playlist 200, dan segmen 206. Jadi [get] menjalankan `fetch` di halaman WebView yang tidak dipasang di layar dan
  * mengirim isinya balik ke app (potongan base64 lewat [Bridge], bukan JS yang dijalankan dari balasan).
  *
+ * v0.36.811 (M11): yang digusur hanya halaman tanpa pekerjaan ([pilihGusur]). Kalau semua sibuk, jumlahnya boleh lewat
+ * [MAX_PAGES] sementara dan dipangkas lagi saat ada yang selesai.
+ *
  * Satu halaman per origin ([loadDataWithBaseURL] beralamat origin itu, jadi `fetch` ke host yang sama = satu origin), dipakai
  * ulang, dibuang setelah [IDLE_MS] tidak terpakai. Cookie WebView ikut sendiri. Dipanggil dari utas latar (memblokir).
  * Dipakai sebagai jalan cadangan saat permintaan biasa dibalas 403; belum dipakai untuk unduhan (patch berikutnya).
@@ -53,6 +56,8 @@ object WebGet {
         @Volatile var origin = "" // v0.36.103: supaya WebView yang mati hanya menggagalkan pekerjaannya sendiri
 
         @Volatile var headAt = 0L // v0.36.54: kapan kode balasan tiba (untuk log: macet sebelum atau sesudah balasan)
+
+        var page: Page? = null // halaman yang menghitung pekerjaan ini di `active`; hanya utas utama
     }
 
     private class Page(val web: WebView) {
@@ -180,7 +185,7 @@ function (id, url, range, max) {
         } finally {
             Log.d(TAG, "$name ${range ?: ""} $note total=${SystemClock.elapsedRealtime() - t0}ms")
             jobs.remove(id)
-            main.post { release(origin) }
+            main.post { release(job) }
         }
     }
 
@@ -190,10 +195,7 @@ function (id, url, range, max) {
         try {
             var p = pages[origin]
             if (p == null) {
-                if (pages.size >= MAX_PAGES) {
-                    val oldest = pages.keys.first()
-                    pages.remove(oldest)?.let { runCatching { it.web.destroy() } }
-                }
+                gusur(MAX_PAGES - 1) // sisakan satu tempat untuk halaman baru
                 val w = WebView(ctx)
                 w.settings.javaScriptEnabled = true
                 w.settings.domStorageEnabled = true
@@ -227,6 +229,7 @@ function (id, url, range, max) {
                 pages[origin] = p
             }
             p.active++
+            job.page = p
             p.lastUse = SystemClock.elapsedRealtime()
             val script = "($FETCH_JS)($id," + JSONObject.quote(url) + "," +
                 (if (range == null) "null" else JSONObject.quote(range)) + ",$max);"
@@ -237,11 +240,23 @@ function (id, url, range, max) {
         }
     }
 
-    private fun release(origin: String) {
-        pages[origin]?.let {
+    private fun gusur(sisakan: Int) {
+        for (k in pilihGusur(pages.map { Triple(it.key, it.value.active, it.value.lastUse) }, sisakan)) {
+            pages.remove(k)?.let { runCatching { it.web.destroy() } }
+        }
+    }
+
+    /**
+     * Lepas pekerjaan dari halaman yang benar-benar menghitungnya. Dulu dicari lewat origin, jadi pekerjaan yang batal
+     * sebelum [start] (atau halamannya sudah diganti) mengurangi `active` milik pekerjaan lain.
+     */
+    private fun release(job: Job) {
+        job.page?.let {
             if (it.active > 0) it.active--
             it.lastUse = SystemClock.elapsedRealtime()
         }
+        job.page = null
+        gusur(MAX_PAGES)
         main.postDelayed({ reap() }, IDLE_MS + 1_000L)
     }
 
@@ -257,3 +272,10 @@ function (id, url, range, max) {
         }
     }
 }
+
+/**
+ * v0.36.811 (M11): kunci halaman yang digusur supaya tinggal [sisakan], dari [halaman] (kunci, pekerjaan aktif, terakhir
+ * dipakai). Hanya yang menganggur, paling lama tidak dipakai dulu; yang sibuk tidak pernah ikut.
+ */
+internal fun <K> pilihGusur(halaman: List<Triple<K, Int, Long>>, sisakan: Int): List<K> =
+    halaman.filter { it.second == 0 }.sortedBy { it.third }.take((halaman.size - sisakan).coerceAtLeast(0)).map { it.first }
