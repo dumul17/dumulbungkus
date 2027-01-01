@@ -532,7 +532,6 @@ class FolderSink(
     override fun completeFile(): CompletedFile? {
         val f = part ?: return null
         val dir = partDir ?: return null
-        part = null
         val partActual = f.name ?: (finalName + suffix) // v0.36.666 (O1): tangkap sebelum rename
         val old = child(dir, finalName)
         val oldName = old?.name ?: finalName
@@ -543,11 +542,18 @@ class FolderSink(
         }
         if (old != null) {
             if (!old.isFile) throw failure() // folder bernama sama: jangan disentuh
+            // v0.36.798: cek dulu nama final benar-benar bebas sesudah file lama ini minggir.
+            // Kembaran beda huruf/daftar gagal dibaca = file lama jangan digeser/dihapus;
+            // hasil baru memakai nama bernomor, atau gagal jujur sebelum mutasi apa pun.
+            val bolehSentuhOld = SafFinal.finalBebasSesudahMinggirDi(ctx, dir.uri, finalName, oldName)
             if (!ledger) {
                 // v0.36.660: hasil penyamaran tidak menghapus/menyisihkan file lama bernama sama;
                 // file lama utuh di tempatnya, hasil baru memakai nama bebas berikutnya
                 target = freeNumbered(dir, finalName)
                 Log.i(TAG, "penyamaran, nama sudah dipakai, file baru: $curName -> $target")
+            } else if (!bolehSentuhOld) {
+                target = freeNumbered(dir, finalName)
+                Log.i(TAG, "nama final belum terbukti bebas sesudah file lama minggir, file baru: $curName -> $target")
             } else if (ukuran(old) == 0L || sameContent(old, f)) {
                 if (!old.delete()) throw failure()
                 SafFinal.removed(ctx, old.uri, dir.uri, oldName)
@@ -574,6 +580,7 @@ class FolderSink(
             }
             throw failure()
         }
+        part = null // v0.36.798: baru lepas sesudah rename sukses; gagal sebelumnya .part masih bisa dicoba lagi
         if (actual != target) Log.i(TAG, "nama aktual beda dari rencana: $curName -> $actual")
         // [old] datang dari [child], jadi kembaran beda huruf di penyedia peka-huruf tidak pernah sampai ke sini
         if (clash == NameClash.OVERWRITE && aside != null) {

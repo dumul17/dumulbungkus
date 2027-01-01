@@ -180,6 +180,21 @@ internal object SafFinal {
         finalBebas(namaAnak(ctx, dir), finalName, dir.authority)
 
     /**
+     * v0.36.798: [finalName] bebas sesudah satu berkas lama bernama [oldName] minggir/dihapus?
+     * Hanya satu kemunculan [oldName] yang dikeluarkan dari daftar: kembaran persis/beda huruf yang
+     * masih tinggal tetap menghalangi, dan daftar gagal dibaca tetap berarti belum terbukti bebas.
+     */
+    internal fun finalBebasSesudahMinggir(nama: List<String>?, finalName: String, oldName: String, authority: String?): Boolean {
+        if (nama == null) return false
+        val sisa = nama.toMutableList()
+        sisa.remove(oldName)
+        return !NamaPenyimpanan(authority).terpakai(sisa, finalName)
+    }
+
+    fun finalBebasSesudahMinggirDi(ctx: Context, dir: Uri, finalName: String, oldName: String): Boolean =
+        finalBebasSesudahMinggir(namaAnak(ctx, dir), finalName, oldName, dir.authority)
+
+    /**
      * v0.36.673 (batch refactor 10, O2): terbitkan `.part` yang sudah ditutup
      * dan lolos periksa pemanggil: rename ke [finalName], baca nama aktual
      * penyedia, umumkan dengan [partActual] sebagai nama lama. Null = rename

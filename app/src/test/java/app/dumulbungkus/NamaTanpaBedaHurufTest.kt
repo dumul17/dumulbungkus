@@ -29,6 +29,16 @@ class NamaTanpaBedaHurufTest {
         assertTrue(SafFinal.finalBebas(listOf("Film.mp4", "film.mp4"), "FILM.mp4", "com.termux.documents"))
     }
 
+    @Test fun finalBebasSesudahSatuFileLamaMinggir() {
+        val bersama = "com.android.externalstorage.documents"
+        assertTrue(SafFinal.finalBebasSesudahMinggir(listOf("Film.mp4"), "Film.mp4", "Film.mp4", bersama))
+        assertTrue(SafFinal.finalBebasSesudahMinggir(listOf("film.mp4"), "Film.mp4", "film.mp4", bersama))
+        assertFalse(SafFinal.finalBebasSesudahMinggir(listOf("Film.mp4", "film.mp4"), "Film.mp4", "Film.mp4", bersama))
+        assertFalse(SafFinal.finalBebasSesudahMinggir(listOf("Film.mp4", "Film.mp4"), "Film.mp4", "Film.mp4", bersama))
+        assertTrue(SafFinal.finalBebasSesudahMinggir(listOf("Film.mp4", "film.mp4"), "Film.mp4", "Film.mp4", "com.termux.documents"))
+        assertFalse(SafFinal.finalBebasSesudahMinggir(null, "Film.mp4", "Film.mp4", bersama))
+    }
+
     @Test fun namaFinalSimpanMenghormatiBedaHuruf() {
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("Video.mp4")))
         assertEquals("video (2).mp4", SafFinal.freeFinalName("video.mp4", setOf("VIDEO.MP4.PART")))
