@@ -121,7 +121,7 @@ internal class FolderRemux(
     }
 
     /**
-     * v0.36.584: rename `.part` yang sudah ditutup dan lolos periksa ke [finalName]; null = gagal. Ditulis langsung ke
+     * v0.36.584: rename `.part` yang sudah ditutup dan lolos periksa (atau `.dash` satu bagian) ke [finalName]; null = gagal. Ditulis langsung ke
      * nama final, ukuran di filesystem bisa tertahan 0 (terbukti di HP Android 13) sampai berkas diganti nama.
      */
     private fun publish(dir: DocumentFile, d: DocumentFile, finalName: String): String? = SafFinal.renamePart(ctx, dir, d, finalName)
@@ -155,9 +155,10 @@ internal class FolderRemux(
             val parts = DashFile.parts(ctx, src.uri, size)
             if (parts.size < 2) {
                 val mp4 = freeName(dir, base, "mp4")
-                if (mp4 != null && src.renameTo(mp4)) {
+                // v0.36.802 (M7): lewat pagar nama final yang sama dengan jalur lain; ditolak = .dash dibiarkan
+                val actual = mp4?.let { publish(dir, src, it) }
+                if (actual != null) {
                     onPct(100)
-                    val actual = src.name?.takeIf { it.isNotEmpty() } ?: mp4
                     retargetLedger(key, actual, size) // v0.36.159; nama aktual (M13)
                     onRenamed(name, actual)
                     SafFinal.publish(ctx, src.uri, dir.uri, actual, "video/mp4", name) // v0.36.582+583: nama .dash lama dibersihkan

@@ -24,4 +24,15 @@ class FolderAliasTest {
         org.junit.Assert.assertEquals(1, complete.lines().count { it.trim().startsWith("part = null // v0.36.798") })
         org.junit.Assert.assertTrue(complete.indexOf("val actual = SafFinal.renamePart(ctx, dir, f, target)") < complete.indexOf("part = null // v0.36.798"))
     }
+
+    // v0.36.802 (M7): .dash satu bagian tidak boleh renameTo langsung melewati cek nama final
+    @org.junit.Test fun dashSatuBagianLewatRenamePart() {
+        val s = AkarSumber.berkas("download/FolderRemux.kt").readText()
+        val mulai = s.indexOf("if (parts.size < 2) {")
+        val selesai = s.indexOf("val d = dir.createFile(", mulai)
+        org.junit.Assert.assertTrue(mulai >= 0 && selesai > mulai)
+        val satu = s.substring(mulai, selesai)
+        org.junit.Assert.assertTrue("val actual = mp4?.let { publish(dir, src, it) }" in satu)
+        org.junit.Assert.assertFalse("renameTo(" in satu)
+    }
 }

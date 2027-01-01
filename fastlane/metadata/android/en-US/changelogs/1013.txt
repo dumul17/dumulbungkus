@@ -1,0 +1,1 @@
+Renaming a single .dash file is now checked first so it cannot overwrite another file.
