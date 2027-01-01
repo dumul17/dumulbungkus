@@ -1,0 +1,1 @@
+File search no longer repeats the same folder from a cycling provider.

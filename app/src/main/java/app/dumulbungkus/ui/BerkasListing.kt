@@ -62,10 +62,20 @@ internal suspend fun searchTree(
     startId: String,
     q: String,
     onProgress: (List<Entry>) -> Unit,
+): Boolean = walkTree(startId, q, { listDir(ctx, tree, it) }, onProgress)
+
+/** Badan [searchTree] dengan pembaca folder [list] terpisah supaya bisa dites tanpa SAF. */
+internal suspend fun walkTree(
+    startId: String,
+    q: String,
+    list: (String) -> List<Entry>?,
+    onProgress: (List<Entry>) -> Unit,
 ): Boolean {
     val hits = ArrayList<Entry>()
     val queue = ArrayDeque<Pair<String, String>>() // (docId folder, jalur relatif)
     queue.addLast(startId to "")
+    // v0.36.809 (M13): folder yang sama (penyedia yang bersiklus atau menaruhnya di dua induk) cukup sekali
+    val visited = hashSetOf(startId)
     var dirs = 0
     var capped = false
     var lastPush = 0L
@@ -77,8 +87,9 @@ internal suspend fun searchTree(
             capped = true
             break
         }
-        val list = listDir(ctx, tree, id) ?: continue
-        for (e in list) {
+        val children = list(id) ?: continue
+        for (e in children) {
+            if (e.isDir && !visited.add(e.docId)) continue
             if (e.isDir) queue.addLast(e.docId to (if (path.isEmpty()) e.name else "$path / ${e.name}"))
             if ((q.isNotEmpty() || !e.isDir) && e.name.contains(q, ignoreCase = true)) {
                 e.parentPath = path
