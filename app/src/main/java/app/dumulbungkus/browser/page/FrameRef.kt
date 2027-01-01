@@ -42,8 +42,28 @@ object FrameRef {
     private val mapPenyamaran = petaBaru()
     private fun peta(incognito: Boolean) = if (incognito) mapPenyamaran else mapBiasa
 
+    // v0.36.810 (#5): alamat yang diketahui pengintai sebagai playlist (termasuk yang disamarkan .txt/.css/dst.), per mode
+    private val playlistBiasa = petaBaru()
+    private val playlistPenyamaran = petaBaru()
+    private fun playlist(incognito: Boolean) = if (incognito) playlistPenyamaran else playlistBiasa
+
+    /** [url] playlist (atau calonnya): [headersFor] ikut menitipkan Origin walau ekstensinya bukan playlist. */
+    fun markPlaylist(url: String, incognito: Boolean) {
+        if (url.length > MAX_URL) return
+        val m = playlist(incognito)
+        synchronized(m) { m[SniffHeaders.keyOf(url)] = "" }
+    }
+
+    private fun isPlaylist(url: String, incognito: Boolean): Boolean {
+        val m = playlist(incognito)
+        return synchronized(m) { m.containsKey(SniffHeaders.keyOf(url)) }
+    }
+
     /** Sesi penyamaran berakhir: laporan asal frame privat dibuang, peta biasa tidak disentuh. */
-    fun clearIncognito() = synchronized(mapPenyamaran) { mapPenyamaran.clear() }
+    fun clearIncognito() {
+        synchronized(mapPenyamaran) { mapPenyamaran.clear() }
+        synchronized(playlistPenyamaran) { playlistPenyamaran.clear() }
+    }
 
     // hanya playlist dan file media utuh; segmen (.ts/.m4s) tidak dilaporkan supaya pesan tidak membanjir
     private const val JS = """
@@ -255,7 +275,7 @@ object FrameRef {
         val downgrade = fo.startsWith("https://") && target.startsWith("http://")
         if (fo == po) {
             val path = url.substringBefore('?').substringBefore('#').lowercase()
-            val playlist = path.endsWith(".m3u8") || path.endsWith(".mpd")
+            val playlist = path.endsWith(".m3u8") || path.endsWith(".m3u") || path.endsWith(".mpd") || isPlaylist(url, incognito)
             return if (playlist && target != fo && !downgrade) mapOf("Origin" to fo) else emptyMap()
         }
         val out = LinkedHashMap<String, String>()

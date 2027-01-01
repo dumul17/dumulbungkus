@@ -538,6 +538,7 @@ class BrowserActivity : AppCompatActivity() {
         override val pageUrl: String get() = this@BrowserActivity.pageUrl
         override val sniffOn: Boolean get() = this@BrowserActivity.sniffOn
         override fun headersFor(url: String, referer: String, halaman: String) = this@BrowserActivity.headersFor(url, referer, halaman)
+        override fun tandaiPlaylist(url: String) = FrameRef.markPlaylist(url, curTab().incognito)
         override fun refresh() = this@BrowserActivity.refresh()
         override fun stopPickAd() = adPicker.stop()
         override fun iklan(url: String) = AdBlock.shouldBlock(url, this@BrowserActivity.pageHost, sub = true)

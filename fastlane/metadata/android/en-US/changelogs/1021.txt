@@ -1,0 +1,1 @@
+Disguised playlists are now checked with the page Origin like ordinary playlists.

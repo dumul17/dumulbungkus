@@ -35,6 +35,9 @@ internal class SniffCollector(
         val pageUrl: String
         val sniffOn: Boolean
         fun headersFor(url: String, referer: String, halaman: String = referer): Map<String, String>
+
+        /** v0.36.810 (#5): catat [url] sebagai playlist di mode tab aktif, sebelum [headersFor] dipanggil. */
+        fun tandaiPlaylist(url: String)
         fun refresh()
         fun stopPickAd()
 
@@ -147,7 +150,10 @@ internal class SniffCollector(
         val gen = disguiseGen
         // header (cookie) diambil di sini, utas utama
         val hd = HashMap<String, Map<String, String>>()
-        for (c in groups.first + groups.second) hd[c.url] = page.headersFor(c.url, c.referer)
+        for (c in groups.first + groups.second) {
+            page.tandaiPlaylist(c.url) // pemutar memintanya lewat fetch/XHR, jadi periksa dengan Origin
+            hd[c.url] = page.headersFor(c.url, c.referer)
+        }
         try {
             probePool.execute {
                 DisguisedHls.checkAll(
@@ -175,6 +181,7 @@ internal class SniffCollector(
 
     fun addHit(url: String, kind: SniffKind, referer: String) {
         if (!page.sniffOn) return
+        if (kind == SniffKind.HLS || kind == SniffKind.DASH) page.tandaiPlaylist(url)
         val key = MediaSniffer.keyOf(url)
         if (key in hits) return
         // v0.36.766: dinilai di sini, satu pintu untuk semua sumber temuan (jaringan, laporan frame, pindaian DOM, HLS samaran)
