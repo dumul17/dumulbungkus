@@ -1,0 +1,1 @@
+Cut no longer deletes an original whose size cannot be verified.

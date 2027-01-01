@@ -36,6 +36,15 @@ class OutwardCopyTest {
         )
     }
 
+    // v0.36.805 (#2): Potong tidak menghapus asal kalau ukurannya tidak bisa dibuktikan
+    @Test fun potongTanpaUkuranMenyimpanAsal() {
+        val move = kode("ui/BerkasClip.kt").substringAfter("private fun moveByCopy(")
+        val cek = posisi(move, "if (!semuaBerukuran(ctx, tree, item.docId, item.mime)) {")
+        val simpan = posisi(move, "return Pindah.SISA_ASAL")
+        val hapus = posisi(move, "removed = DocumentsContract.deleteDocument(ctx.contentResolver, src)")
+        assertTrue(cek < simpan && simpan < hapus)
+    }
+
     @Test fun eksporPemilihDiverifikasiLaluDiumumkan() {
         val picker = kode("ui/PickerExport.kt")
         val tulis = posisi(picker, "stream.use { it.write(bytes) }")

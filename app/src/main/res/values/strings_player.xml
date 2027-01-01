@@ -137,7 +137,7 @@
     <string name="berkas_paste_some_kept">%1$d berhasil, %2$d gagal; yang gagal tetap di papan klip, ketuk Tempel untuk coba lagi</string>
     <string name="berkas_copied_many">%1$d disalin</string>
     <string name="berkas_moved_many">%1$d dipindahkan</string>
-    <string name="berkas_paste_sisa_asal">Folder disalin, tapi asalnya gagal dihapus. Cek folder lama.</string>
+    <string name="berkas_paste_sisa_asal">Sudah disalin, tapi asalnya tidak terhapus. Cek folder lama.</string>
     <string name="berkas_back">Kembali</string>
     <string name="berkas_parents">Lompat ke folder induk</string>
     <string name="berkas_search_open">Cari</string>

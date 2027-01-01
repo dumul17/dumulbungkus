@@ -129,6 +129,22 @@ private fun documentSize(ctx: Context, uri: Uri): Long? = runCatching {
 }.getOrNull()
 
 /**
+ * v0.36.805 (#2): ukuran asal yang bisa dipakai membuktikan salinan utuh: kolom SIZE, kalau kosong ukuran deskriptor
+ * berkasnya. null = tidak ada bukti (mis. penyedia mengalirkan lewat pipa).
+ */
+private fun ukuranAsal(ctx: Context, uri: Uri): Long? = documentSize(ctx, uri)
+    ?: runCatching { ctx.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize.takeIf { n -> n >= 0L } } }.getOrNull()
+
+/** v0.36.805 (#2): tiap berkas di bawah asal punya ukuran; daftar folder gagal dibaca = belum terbukti. */
+private fun semuaBerukuran(ctx: Context, tree: Uri, docId: String, mime: String): Boolean {
+    if (mime != DocumentsContract.Document.MIME_TYPE_DIR) {
+        return ukuranAsal(ctx, DocumentsContract.buildDocumentUriUsingTree(tree, docId)) != null
+    }
+    val kids = listDir(ctx, tree, docId) ?: return false
+    return kids.all { semuaBerukuran(ctx, tree, it.docId, it.mime) }
+}
+
+/**
  * Salin isi satu dokumen ke [destParent] lewat baca-tulis biasa (folder ikut isinya). v0.36.585: file ditulis sebagai
  * ".part" octet-stream lalu di-rename ke nama final bebas sesudah stream ditutup (pelajaran 584: dokumen final tidak
  * lahir 0 byte yang diindeks MediaStore), pengumumannya ditunda ke [pending]. Hasil: Uri salinan, atau null kalau
@@ -174,7 +190,7 @@ private fun copyManual(
         return dir
     }
     val src = DocumentsContract.buildDocumentUriUsingTree(tree, srcId)
-    val srcSize = documentSize(ctx, src)
+    val srcSize = ukuranAsal(ctx, src)
     val finalName = freePasteName(name, usedNames(ctx, destParent) ?: return null)
     val dst = DocumentsContract.createDocument(r, destParent, "application/octet-stream", SafFinal.partName(finalName)) ?: return null
     if (!SafFinal.terbuktiKosongUri(ctx, dst)) return null // bukan terbukti kosong: jangan tulis, jangan hapus
@@ -205,13 +221,18 @@ private fun copyManual(
 /**
  * Potong tanpa pindah bawaan penyedia: salin lalu hapus asal. Asal gagal dihapus = salinan file ditarik lagi, jadi tidak ada
  * dobel waktu item dicoba lagi dari papan klip. Folder dibiarkan: isi asalnya bisa saja sudah sebagian terhapus, jadi salinannya
- * satu-satunya yang utuh. Jalankan di IO.
+ * satu-satunya yang utuh. v0.36.805 (#2): ada berkas asal tanpa ukuran = salinan tidak bisa dibuktikan utuh, jadi asal
+ * tidak dihapus (dua-duanya disimpan). Jalankan di IO.
  */
 private enum class Pindah { SELESAI, SISA_ASAL, GAGAL }
 
 private fun moveByCopy(ctx: Context, tree: Uri, item: ClipItem, src: Uri, dest: Uri): Pindah {
     val pending = ArrayList<SafFinal.Pending>()
     val copy = copyManual(ctx, tree, item.docId, item.name, item.mime, dest, pending) ?: return Pindah.GAGAL
+    if (!semuaBerukuran(ctx, tree, item.docId, item.mime)) {
+        pending.forEach { it.fire(ctx) }
+        return Pindah.SISA_ASAL
+    }
     val gone = ArrayList<SafFinal.Pending>()
     val srcParent = item.parentId.takeIf { it.isNotEmpty() }
         ?.let { DocumentsContract.buildDocumentUriUsingTree(tree, it) }
