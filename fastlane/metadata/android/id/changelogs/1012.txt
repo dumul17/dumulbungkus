@@ -1,0 +1,1 @@
+Lompat ke file dari Antrean kini juga mencari di folder utama kalau subfoldernya tidak ada.

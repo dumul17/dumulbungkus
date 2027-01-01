@@ -1016,7 +1016,7 @@ internal fun tujuanBerkas(
 ): BerkasNav.Tujuan? {
     if (folder) {
         val (segmen, sorot) = segmenTujuan(subfolder, path)
-        return BerkasNav.Tujuan(uri, segmen, sorot)
+        return BerkasNav.Tujuan(uri, segmen, sorot, lane = subfolder)
     }
     val docId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
     val kandidat = listOfNotNull(
@@ -1027,15 +1027,10 @@ internal fun tujuanBerkas(
     for (tree in kandidat) {
         if (tree.authority != uri.authority) continue
         val rootId = runCatching { DocumentsContract.getTreeDocumentId(tree) }.getOrNull() ?: continue
-        if (docId == rootId) continue
-        val rel = when {
-            docId.startsWith("$rootId/") -> docId.removePrefix("$rootId/")
-            rootId.endsWith(":") && docId.startsWith(rootId) -> docId.removePrefix(rootId)
-            else -> continue
-        }
+        val rel = relDiDalam(docId, rootId, uri.authority == "com.android.externalstorage.documents") ?: continue
         val segmen = rel.split('/').filter { it.isNotEmpty() }
         if (segmen.isEmpty()) continue
-        return BerkasNav.Tujuan(tree, segmen.dropLast(1), zipName.ifEmpty { segmen.last() })
+        return BerkasNav.Tujuan(tree, segmen.dropLast(1), segmen.last(), sorotLain = zipName)
     }
     return null
 }

@@ -1,0 +1,1 @@
+Jumping to a file from the queue now also looks in the main folder when the subfolder isn't there.

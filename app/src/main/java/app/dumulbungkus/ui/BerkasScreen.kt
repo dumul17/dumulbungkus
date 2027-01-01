@@ -275,33 +275,8 @@ internal fun BerkasScreen(
             if (akar == null) {
                 null
             } else {
-                var id = akar
-                var isi = listDir(ctx, tujuan.tree, id)
-                val jejak = ArrayList<Pair<String, String>>()
-                var namaSorot = tujuan.sorot
-                if (isi != null) {
-                    for (seg in tujuan.segmen) {
-                        val daftar = isi ?: break
-                        val dir = daftar.firstOrNull { it.isDir && it.name == seg }
-                            ?: daftar.firstOrNull { it.isDir && it.name.equals(seg, ignoreCase = true) }
-                        if (dir == null) {
-                            namaSorot = seg
-                            break
-                        }
-                        jejak.add(dir.docId to dir.name)
-                        id = dir.docId
-                        isi = listDir(ctx, tujuan.tree, id)
-                        if (isi == null) break
-                    }
-                }
-                val daftarAkhir = isi
-                if (daftarAkhir == null) {
-                    null
-                } else {
-                    val kandidat = listOf(namaSorot, "$namaSorot.part", "$namaSorot.ppart")
-                    val kena = kandidat.firstNotNullOfOrNull { n -> daftarAkhir.firstOrNull { it.name == n } }
-                        ?: kandidat.firstNotNullOfOrNull { n -> daftarAkhir.firstOrNull { it.name.equals(n, ignoreCase = true) } }
-                    Triple(jejak, daftarAkhir, kena?.docId)
+                cariTujuan(akar, jalurTujuan(tujuan.lane, tujuan.segmen), listOf(tujuan.sorot, tujuan.sorotLain)) {
+                    listDir(ctx, tujuan.tree, it)
                 }
             }
         }
@@ -315,10 +290,10 @@ internal fun BerkasScreen(
         selecting = false
         picked.clear()
         stack.clear()
-        stack.addAll(hasil.first)
+        stack.addAll(hasil.jejak)
         BerkasNav.stackTree = tujuan.tree.toString()
-        entries = hasil.second
-        sorot = hasil.third
+        entries = hasil.isi
+        sorot = hasil.sorot
         tree = tujuan.tree
         rev++
     }
