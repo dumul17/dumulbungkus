@@ -228,6 +228,8 @@ object ZipNames {
         val base = shareName(info)
             .replace(Regex("[\\\\/:*?\"<>|\\r\\n]+"), "_")
             .trim()
+            // share satu file "x.zip": nama zip luar tetap "x.zip", bukan "x.zip.zip"
+            .let { if (it.endsWith(".zip", ignoreCase = true)) it.dropLast(4).trim() else it }
             .ifEmpty { info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID }
         return "$base.zip"
     }

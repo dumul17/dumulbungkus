@@ -331,6 +331,7 @@
     <string name="resume_folder_all">Unduh terpilih</string>
     <string name="resume_folder_reselect">Pilih ulang</string>
     <string name="resume_reselect_hint">Ubah centangan di Beranda, lalu tekan Download: unduhan dilanjutkan ke folder %1$s</string>
+    <string name="resume_reselect_zip_hint">Ubah centangan di Beranda, lalu tekan Download: unduhan dilanjutkan ke zip %1$s. File yang sudah ada di zip lama tetap ikut walau centangnya dilepas</string>
     <string name="resume_folder_pick">Pilih folder</string>
     <string name="resume_folder_pick_other">Pilih folder lain</string>
     <string name="data_history_cleared">Riwayat link dihapus</string>

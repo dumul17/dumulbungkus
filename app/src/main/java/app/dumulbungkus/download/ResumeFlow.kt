@@ -134,6 +134,46 @@ internal class ResumeFlow(
         startAutoResume(d.old, d.session)
     }
 
+    /**
+     * Dialog zip dikenal: pilih ulang file (v0.36.816, paritas mode folder yang sudah
+     * punya Pilih ulang). File catatan dicentang di Beranda, user menambah/mengurangi,
+     * lalu Download melanjutkan ke zip lama ini ([continueResumeZip]).
+     */
+    fun resumeKnownReselect(d: PendingDialog.ResumeKnown) {
+        dialogs.current = null
+        val req = ResumeRequest(d.old, d.session)
+        val c = checkState.check.value
+        resumeState.reselectFolder = d.session.zipName.ifEmpty { "-" }
+        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, checkState.currentLink)) {
+            checkState.selectOnly(d.session.paths)
+            resumeState.reselect = req
+            goHome()
+            return
+        }
+        if (c.loading) {
+            say(R.string.resume_wait_check)
+            return
+        }
+        resumeState.pendingReselect = req
+        goHome()
+        checkState.clipOffer = null
+        checkState.linkText = d.session.link
+        DownloadHub.clearIdle()
+        checkState.check(d.session.link)
+    }
+
+    /** Download sesudah Pilih ulang zip: rencana dari centangan sekarang, struktur mengikuti zip lama. */
+    fun continueResumeZip(old: Uri, session: DlSession) {
+        // selagi memilih ulang, zip ini bisa sudah masuk antrean lewat pintu lain
+        if (queue.inQueue(old, session.link, false)) {
+            say(R.string.queue_duplicate)
+            return
+        }
+        val info = checkState.selectedInfo() ?: return
+        val frozen = ResumeCtx(checkState.currentLink, info, info.title, checkState.incognito, lanjutan = true)
+        folderResume.continueResume(old, session.keepFolders, frozen)
+    }
+
     /** [which]: 0 = daftar lama, 1 = centangan sekarang, 2 = gabungan. */
     fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) {
         dialogs.current = null

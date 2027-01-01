@@ -249,8 +249,14 @@ class ComposeHostActivity : ComponentActivity() {
         val re = vm.reselect
         vm.reselect = null
         if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) {
-            vm.resumeFolder = re.old
-            vm.tandaiLanjutan()
+            if (re.session.folder) {
+                vm.resumeFolder = re.old
+                vm.tandaiLanjutan()
+            } else {
+                // v0.36.816: Pilih ulang zip dikenal; gabungan masuk zip lama, bukan folder
+                flow.continueResumeZip(re.old, re.session)
+                return
+            }
         }
         vm.pendingName = ZipNames.fileName(info)
         if (flow.needsNotificationPermission()) {
@@ -767,7 +773,13 @@ private fun HostScreen(
         // v0.35.50: "Memeriksa folder..." sekarang tahap panel proses Lanjutkan (ResumePanelHost), bukan spanduk
         if (vm.reselect != null && tabs[pagerState.currentPage] == HostTab.Beranda) {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                Text(stringResource(R.string.resume_reselect_hint, vm.reselectFolder))
+                Text(
+                    stringResource(
+                        if (vm.reselect?.session?.folder == false) R.string.resume_reselect_zip_hint
+                        else R.string.resume_reselect_hint,
+                        vm.reselectFolder,
+                    )
+                )
                 TextButton(onClick = { vm.reselect = null }, modifier = Modifier.align(Alignment.End)) {
                     Text(stringResource(R.string.btn_cancel))
                 }

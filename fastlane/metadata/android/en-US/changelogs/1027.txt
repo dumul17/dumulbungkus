@@ -1,0 +1,1 @@
+The recognized old-zip resume dialog now offers Reselect files, like folder mode already did.

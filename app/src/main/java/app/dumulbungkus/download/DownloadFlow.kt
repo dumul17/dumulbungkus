@@ -177,6 +177,8 @@ class DownloadFlow(
     fun resumeFromSession(s: DlSession) = resume.resumeFromSession(s)
 
     fun resumeKnownGo(d: PendingDialog.ResumeKnown) = resume.resumeKnownGo(d)
+    fun resumeKnownReselect(d: PendingDialog.ResumeKnown) = resume.resumeKnownReselect(d)
+    fun continueResumeZip(old: Uri, session: DlSession) = resume.continueResumeZip(old, session)
 
     fun resumeChoose(d: PendingDialog.ResumeChoice, which: Int) = resume.resumeChoose(d, which)
 

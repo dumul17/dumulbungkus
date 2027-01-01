@@ -267,4 +267,9 @@ class ZipNamesEpisodeTest {
         org.junit.Assert.assertEquals("Liburan …sode 01.mp4", ZipNames.ringkasPath("Liburan Keluarga Episode 01.mp4"))
         org.junit.Assert.assertEquals("Liburan …sode 02.mp4", ZipNames.ringkasPath("Liburan Keluarga Episode 02.mp4"))
     }
+
+    @Test fun judulBerakhiranZipTidakDobel() {
+        assertEquals("data.zip", ZipNames.fileName(ShareInfo("data.zip", listOf(f("data.zip")))))
+        assertEquals("data.zip", ZipNames.fileName(ShareInfo("data.ZIP", listOf(f("data.ZIP")))))
+    }
 }

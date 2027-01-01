@@ -16,7 +16,7 @@ class ResumeFlowBoundaryTest {
         }
     }
 
-    private val gates = listOf("showResumeIntro", "resumeIntroPick", "onOldZipPicked", "resumeFromSession", "resumeKnownGo", "resumeChoose", "resumeCancel", "resumeRetry", "resumeViaHome", "onCheckChanged", "onResumeChecked")
+    private val gates = listOf("showResumeIntro", "resumeIntroPick", "onOldZipPicked", "resumeFromSession", "resumeKnownGo", "resumeKnownReselect", "continueResumeZip", "resumeChoose", "resumeCancel", "resumeRetry", "resumeViaHome", "onCheckChanged", "onResumeChecked")
     private val moved = listOf("decideResume", "startAutoResume")
 
     @Test fun pintuPublikCumaPenerus() {

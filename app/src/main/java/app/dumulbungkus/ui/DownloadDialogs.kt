@@ -175,7 +175,14 @@ fun PendingDialogHost(vm: MainViewModel, flow: DownloadFlow) {
                     ),
                 )
             },
-            confirmButton = { TextButton(onClick = { flow.resumeKnownGo(d) }) { Text(stringResource(R.string.resume_go)) } },
+            confirmButton = {
+                Column(horizontalAlignment = Alignment.End) {
+                    TextButton(onClick = { flow.resumeKnownGo(d) }) { Text(stringResource(R.string.resume_go)) }
+                    TextButton(onClick = { flow.resumeKnownReselect(d) }) {
+                        Text(stringResource(R.string.resume_folder_reselect))
+                    }
+                }
+            },
             dismissButton = { TextButton(onClick = { flow.dismissDialog() }) { Text(stringResource(R.string.btn_cancel)) } },
         )
         is PendingDialog.ResumeChoice -> AlertDialog(

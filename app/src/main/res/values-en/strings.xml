@@ -331,6 +331,7 @@
     <string name="resume_folder_all">Download selected</string>
     <string name="resume_folder_reselect">Reselect</string>
     <string name="resume_reselect_hint">Change the selection on Home, then tap Download: the download resumes to folder %1$s</string>
+    <string name="resume_reselect_zip_hint">Change the selection on Home, then tap Download: the download resumes into zip %1$s. Files already in the old zip are kept even if unticked</string>
     <string name="resume_folder_pick">Choose folder</string>
     <string name="resume_folder_pick_other">Choose another folder</string>
     <string name="data_history_cleared">Link history cleared</string>
