@@ -292,6 +292,7 @@
     <string name="zip_exists_complete">Zip sudah lengkap (%1$d file). Tidak ada yang diunduh.</string>
     <string name="zip_replaced">Zip lama diganti zip lengkap</string>
     <string name="zip_rename_fail">Zip lengkap jadi, tapi namanya tidak bisa dikembalikan</string>
+    <string name="zip_keep_both">Zip lengkap jadi dengan nama sementara; zip lama dibiarkan karena nama aslinya belum terbukti bebas</string>
     <string name="folder_saved_use">Menyimpan ke folder tersimpan: %1$s (ganti di Opsi)</string>
     <string name="folder_saved_gone">Folder tersimpan tidak bisa dipakai. Pilih lagi.</string>
     <string name="picker_state_lost">App sempat tertutup saat pemilih terbuka. Coba lagi.</string>

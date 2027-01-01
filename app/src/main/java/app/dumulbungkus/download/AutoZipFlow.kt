@@ -255,9 +255,11 @@ internal class AutoZipFlow(
             }
         } else {
             val tujuan = ZipTargets.ensureLaneDir(ctx, dir, lane)
-            if (tujuan == null) {
+            // v0.36.799 (M5): null = daftar gagal dibaca; jangan dianggap folder kosong
+            val isi = tujuan?.let { SafFinal.namaAnak(ctx, it.uri) }
+            if (tujuan == null || isi == null) {
                 AutoZip.Failed
-            } else if (ZipTargets.candidates(tujuan, name).isEmpty()) {
+            } else if (ZipTargets.urutKandidat(isi, name) { it }.isEmpty()) {
                 tujuan.createFile("application/zip", name)?.takeIf { SafFinal.terbuktiKosongUri(ctx, it.uri) }
                     ?.let { AutoZip.Ready(it.uri, structureDiffers = m.structureDiffers) } ?: AutoZip.Failed
             } else {

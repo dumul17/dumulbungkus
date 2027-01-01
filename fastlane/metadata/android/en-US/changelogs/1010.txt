@@ -1,0 +1,1 @@
+Merging zips no longer deletes the old one before its name is proven free; an unreadable folder listing isn't treated as empty.

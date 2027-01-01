@@ -68,10 +68,20 @@ internal class OldZipCleanup(
 
     /**
      * Zip gabungan [fresh] sudah lengkap dan masuk akal: hapus zip lama [old], lalu namai zip gabungan [finalName].
+     * v0.36.799 (M6): zip lama baru dihapus kalau foldernya ketemu dan [finalName] terbukti bebas sesudah ia hilang.
      * Kalau zip lama tidak bisa dihapus, keduanya dibiarkan (tidak ada yang hilang); kalau nama tidak bisa dikembalikan,
      * zip gabungan tetap ada dengan nama sementaranya.
      */
     private suspend fun replaceOldZip(old: Uri, fresh: Uri, finalName: String) {
+        val induk = withContext(Dispatchers.IO) {
+            indukZip(old)?.takeIf { (dir, nama) -> SafFinal.finalBebasSesudahMinggirDi(ctx, dir, finalName, nama) }
+        }
+        if (induk == null) {
+            onSessionsChanged()
+            say(R.string.zip_keep_both, long = true)
+            return
+        }
+        val (folder, oldName) = induk
         val deleted = withContext(Dispatchers.IO) {
             try {
                 DocumentsContract.deleteDocument(resolver, old)
@@ -84,13 +94,13 @@ internal class OldZipCleanup(
             return
         }
         Sessions.remove(ctx, old.toString())
-        SafFinal.removed(ctx, old) // v0.36.583: zip lama hilang diumumkan
+        SafFinal.removed(ctx, old, folder, oldName) // v0.36.583: zip lama hilang diumumkan
         val tempName = withContext(Dispatchers.IO) { probe.displayNameOf(fresh) }
-        // v0.36.582+583: nama final + sementara diumumkan; nama aktual tidak
-        // dibaca ulang di jalur ini, yang diumumkan nama yang diminta
+        // v0.36.582+583: nama final + sementara diumumkan. v0.36.799: induk dibawa supaya
+        // publishPart mengecek ulang nama, dan nama aktual dibaca dari penyedia
         val renamed = withContext(Dispatchers.IO) {
             try {
-                SafFinal.publishPart(ctx, fresh, null, finalName, "application/zip", tempName) { finalName }?.first
+                SafFinal.publishPart(ctx, fresh, folder, finalName, "application/zip", tempName)
             } catch (_: Exception) {
                 null
             }
@@ -100,11 +110,26 @@ internal class OldZipCleanup(
             val rec = Sessions.load(ctx).firstOrNull { !it.folder && it.zipUri == fresh.toString() }
             if (rec != null) {
                 Sessions.remove(ctx, fresh.toString())
-                Sessions.add(ctx, rec.copy(zipUri = renamed.toString(), zipName = finalName))
+                Sessions.add(ctx, rec.copy(zipUri = renamed.first.toString(), zipName = renamed.second))
             }
         }
         onSessionsChanged()
         say(if (renamed != null) R.string.zip_replaced else R.string.zip_rename_fail, long = true)
+    }
+
+    /** Folder (root folder zip atau subfolder-nya) yang memuat [old], plus nama berkasnya; null = tidak ketemu. Blokir: thread IO. */
+    private fun indukZip(old: Uri): Pair<Uri, String>? {
+        return runCatching {
+            val root = Prefs.zipFolder(ctx)?.let { probe.usableZipDir(Uri.parse(it)) }
+            if (root == null) {
+                null
+            } else {
+                (sequenceOf(root) + root.listFiles().asSequence().filter { it.isDirectory }).firstNotNullOfOrNull { dir ->
+                    val nama = dir.listFiles().firstOrNull { probe.sameDocument(it.uri, old) }?.name
+                    nama?.let { dir.uri to it }
+                }
+            }
+        }.getOrNull()
     }
 
     fun delete(d: PendingDialog.OldZip) {

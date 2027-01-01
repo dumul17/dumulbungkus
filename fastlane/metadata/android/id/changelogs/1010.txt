@@ -1,0 +1,1 @@
+Gabung zip tidak menghapus zip lama sebelum nama aslinya terbukti bebas; daftar folder yang gagal dibaca tidak lagi dianggap kosong.

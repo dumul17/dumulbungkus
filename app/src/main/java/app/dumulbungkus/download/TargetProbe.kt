@@ -11,6 +11,7 @@ import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.core.SubfolderLane
 import app.dumulbungkus.storage.Prefs
 import java.io.FileInputStream
+import java.io.IOException
 import java.util.UUID
 
 /**
@@ -41,6 +42,16 @@ internal class TargetProbe(private val ctx: Context) {
         } catch (_: Exception) {
             null
         }
+
+        internal fun zipBernomor(isi: List<String>, name: String): String {
+            val used = isi.mapTo(HashSet()) { it.lowercase() }
+            return FreeName.bebas(
+                FreeName.kandidatStem(name.removeSuffix(".zip"), "zip", mulai = 1, termasukAsli = false),
+            ) { it.lowercase() in used }!!
+        }
+
+        internal fun zipBebas(isi: List<String>, name: String): String =
+            if (isi.none { it.equals(name, ignoreCase = true) }) name else zipBernomor(isi, name)
     }
 
     /**
@@ -89,16 +100,14 @@ internal class TargetProbe(private val ctx: Context) {
     }
 
     /** "x.zip" jadi "x (1).zip", "x (2).zip", ... sampai belum dipakai di [dir]. */
-    internal fun uniqueZipName(dir: DocumentFile, name: String): String {
-        val used = dir.listFiles().mapNotNullTo(HashSet()) { it.name?.lowercase() }
-        return FreeName.bebas(
-            FreeName.kandidatStem(name.removeSuffix(".zip"), "zip", mulai = 1, termasukAsli = false),
-        ) { it.lowercase() in used }!!
-    }
+    internal fun uniqueZipName(dir: DocumentFile, name: String): String = zipBernomor(namaZip(dir), name)
 
-    /** [name] apa adanya kalau belum dipakai di [dir] (beda huruf dianggap dipakai), selain itu [uniqueZipName]. */
-    internal fun freeZipName(dir: DocumentFile, name: String): String =
-        if (dir.listFiles().none { it.name.equals(name, ignoreCase = true) }) name else uniqueZipName(dir, name)
+    /** [name] apa adanya kalau belum dipakai di [dir] (beda huruf dianggap dipakai), selain itu dinomori. */
+    internal fun freeZipName(dir: DocumentFile, name: String): String = zipBebas(namaZip(dir), name)
+
+    // v0.36.799 (M5): daftar gagal dibaca = persiapan gagal, bukan "semua nama bebas"
+    private fun namaZip(dir: DocumentFile): List<String> =
+        SafFinal.namaAnak(ctx, dir.uri) ?: throw IOException("daftar folder zip gagal dibaca")
 
     /** Nama folder [tree] kalau masih bisa dipakai (izin baca-tulis persisten, ada, bisa ditulis), selain itu null. Blokir: thread IO. */
     internal fun usableFolderName(tree: Uri): String? = usableDir(ctx, tree)?.let { it.name.orEmpty() }
