@@ -66,6 +66,44 @@ class MergeOfflineException(message: String) : java.io.IOException(message)
 /** Zip sumber penggabungan tidak bisa dibuka lagi (dipindah atau dihapus). Dipisah dari galat lain supaya pesannya jelas. */
 class SourceGoneException(message: String) : java.io.IOException(message)
 
+/**
+ * v0.36.800 (M8+M9): path file pertama yang benar-benar jadi (relatif folder tujuan, tanpa subfolder lane), dengan nama aktual
+ * sesudah bentrok dan ubah MP4. Dipakai untuk menyorot file itu di tab Berkas.
+ */
+class JadiPertama {
+    @Volatile
+    var path: String? = null
+        private set
+
+    // nama daun yang masih boleh diganti remux; null = file lain sudah menyusul
+    private var daunTerbuka: String? = null
+
+    @Synchronized
+    fun catat(rencana: String, daun: String) {
+        if (path != null) {
+            daunTerbuka = null
+            return
+        }
+        val induk = rencana.substringBeforeLast('/', "")
+        path = if (induk.isEmpty()) daun else "$induk/$daun"
+        daunTerbuka = daun
+    }
+
+    @Synchronized
+    fun ganti(lama: String, baru: String) {
+        val p = path ?: return
+        if (daunTerbuka != lama) return
+        path = p.dropLast(lama.length) + baru
+        daunTerbuka = baru
+    }
+
+    @Synchronized
+    fun reset() {
+        path = null
+        daunTerbuka = null
+    }
+}
+
 /** Pesanan unduhan dari layar ke service: daftar file + lokasi zip yang dipilih user. */
 class PendingDownload(
     val info: ShareInfo,
@@ -86,10 +124,18 @@ class PendingDownload(
     /** Sumber unduhan ini ([LinkSource.id]); satu share selalu satu sumber. */
     @Volatile var rencanaTampil: Pair<String, Int>? = null
     @Volatile var autoMp4Jalan: Boolean? = null // nilai saklar saat unduhan ini mulai; null = belum jalan
+    val jadi = JadiPertama() // v0.36.800 (M8+M9)
     val sourceId: String get() = info.files.firstOrNull()?.source ?: Sources.DEFAULT_ID
 
     fun planNames(): List<String> = items?.map { it.name } ?: ZipNames.planNames(info, keepFolders, reserveReport = false)
 
+
+    /**
+     * Path yang disorot di tab Berkas: file pertama yang jadi; belum ada = nama rencana. [selesai] false memakai nama mentah,
+     * karena sisa unduhannya masih `x.ts.part`, bukan `x.mp4`.
+     */
+    fun sorotTujuan(selesai: Boolean, autoMp4: Boolean): String = jadi.path
+        ?: planNames().firstOrNull()?.let { if (selesai) ZipNames.namaTampil(it, convertMp4, autoMp4Jalan ?: autoMp4) else it }.orEmpty()
 
     /** Nama tujuan folder; kunci bentrok di DownloadLauncher.submit. */
     fun targetNames(autoMp4: Boolean): Set<String> {

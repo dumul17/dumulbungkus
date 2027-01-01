@@ -394,6 +394,9 @@ class DownloadService : Service() {
                     val remux = FolderRemux(this@DownloadService, p.convertMp4 && Prefs.autoMp4(this@DownloadService), DownloadHub.planIncognito(p.ledger, p.merge?.incognito), sink::retargetLedger) {
                         IOException(getString(R.string.err_cannot_write))
                     }
+                    p.jadi.reset() // v0.36.800 (M8+M9)
+                    sink.onJadi = p.jadi::catat
+                    remux.onRenamed = p.jadi::ganti
                     downloader.downloadToFolder(items, sink, gate::allowed, remux::afterComplete, onProg)
                 } else {
                     val m = p.merge
@@ -647,12 +650,14 @@ class DownloadService : Service() {
     /** Pasang hasil akhir di state dan catat ke daftar hasil (tampil di Antrean, tidak hilang saat item berikutnya jalan). */
     private fun finish(lane: Lane, item: QueueItem, state: DownloadUi) {
         val p = item.pending
+        // v0.36.800 (M8+M9): satu path sorot untuk kartu hasil dan riwayat
+        val sorot = if (p.toFolder) p.sorotTujuan(state is DownloadUi.Finished && state.failed == 0, Prefs.autoMp4(this)) else ""
         val r = ResultItem(
             DownloadHub.nextId(), p.label, item.sourceId, state, p.info.files.map { it.path },
             destUri = p.uri,
             destFolder = p.toFolder,
             destSubfolder = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else "",
-            destPath = if (p.toFolder) p.planNames().firstOrNull().orEmpty() else "",
+            destPath = sorot,
         )
         val incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)
         if (state is DownloadUi.Finished) {
@@ -682,7 +687,7 @@ class DownloadService : Service() {
         if (status != null) {
             val failedN = (state as? DownloadUi.Finished)?.failed ?: 0
             val subLane = if (p.toFolder) SubfolderLane.dari(p.info.files.map { it.source }).orEmpty() else "" // v0.36.792
-            if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN, subLane)) DownloadHub.touchSessions()
+            if (!incognito && Sessions.setStatus(this, p.uri.toString(), p.toFolder, p.link, status, failedN, subLane, sorot)) DownloadHub.touchSessions()
         }
         lane.slot.set(state)
         DownloadHub.addResult(r)

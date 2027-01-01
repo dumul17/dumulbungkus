@@ -288,7 +288,7 @@ fun AntreanScreen(
                         gone = h in gone,
                         onResume = { onResumeSession(h) },
                         onRemove = { askRemove = h },
-                        onOpenIcon = { bukaTujuan(Uri.parse(h.zipUri), h.folder, h.subfolder, h.paths.firstOrNull().orEmpty(), h.zipName) },
+                        onOpenIcon = { bukaTujuan(Uri.parse(h.zipUri), h.folder, h.subfolder, h.sorot.ifEmpty { h.paths.firstOrNull().orEmpty() }, h.zipName) },
                     )
                 }
             }

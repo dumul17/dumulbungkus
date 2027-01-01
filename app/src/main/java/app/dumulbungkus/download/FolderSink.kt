@@ -521,6 +521,9 @@ class FolderSink(
         }
     }
 
+    /** v0.36.800: dilapori nama rencana dan daun aktual tiap file yang baru resmi. */
+    var onJadi: (rencana: String, daun: String) -> Unit = { _, _ -> }
+
     /**
      * File utuh: ganti nama dari .part ke nama aslinya.
      * v0.35.47: file lama bernama sama tidak ditimpa. Isinya persis sama (atau kosong) = dibuang supaya tidak dobel;
@@ -591,6 +594,7 @@ class FolderSink(
         identityRemove(curName) // utuh: identitas tidak diperlukan lagi
         // v0.36.582: rename final selesai; umumkan supaya app lain tidak membaca ukuran basi 0 B
         SafFinal.publish(ctx, f.uri, dir.uri, actual, null, partActual)
+        onJadi(curName, actual) // v0.36.800 (M8+M9)
         return CompletedFile(dir, actual, recordLedger(curName, dir, actual))
     }
 

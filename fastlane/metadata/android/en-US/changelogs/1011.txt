@@ -1,0 +1,1 @@
+Tapping a result or history icon now highlights the file name actually saved.

@@ -28,6 +28,9 @@ internal class FolderRemux(
     private val retargetLedger: (String?, String?, Long) -> Unit,
     private val failure: () -> IOException,
 ) {
+    /** v0.36.800: dilapori saat file utuh berganti nama karena diubah atau digabung. */
+    var onRenamed: (lama: String, baru: String) -> Unit = { _, _ -> }
+
     // v0.36.681: nama berkas penyamaran tidak masuk RemuxLog persisten/logcat; label generik saja
     private fun label(name: String): String = if (private) "(penyamaran)" else name
 
@@ -91,6 +94,7 @@ internal class FolderRemux(
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name) // v0.36.582: sumber hilang diumumkan juga
             else if (good) Log.w(TAG, ".ts tidak bisa dihapus sesudah jadi MP4: ${label(name)}")
             if (actualOut != null) retargetLedger(key, actualOut, sizeOf(d)) // v0.36.159
+            if (actualOut != null) onRenamed(name, actualOut)
             if (actualOut != null) SafFinal.publish(ctx, d.uri, dir.uri, actualOut, "video/mp4", partName) // v0.36.582
         } catch (e: TsRemux.Cancelled) {
             RemuxLog.add(ctx, "otomatis: ${label(name)} dibatalkan, .ts dibiarkan")
@@ -155,6 +159,7 @@ internal class FolderRemux(
                     onPct(100)
                     val actual = src.name?.takeIf { it.isNotEmpty() } ?: mp4
                     retargetLedger(key, actual, size) // v0.36.159; nama aktual (M13)
+                    onRenamed(name, actual)
                     SafFinal.publish(ctx, src.uri, dir.uri, actual, "video/mp4", name) // v0.36.582+583: nama .dash lama dibersihkan
                 } else {
                     RemuxLog.fail(ctx, label(name), "ganti nama .dash ke MP4 gagal") // v0.36.457: dulu diam-diam
@@ -180,6 +185,7 @@ internal class FolderRemux(
             if (good && src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, name)
             else if (good) Log.w(TAG, ".dash tidak bisa dihapus sesudah jadi MP4: ${label(name)}")
             if (actualMp4 != null) retargetLedger(key, actualMp4, sizeOf(d)) // v0.36.159
+            if (actualMp4 != null) onRenamed(name, actualMp4)
             if (actualMp4 != null) SafFinal.publish(ctx, d.uri, dir.uri, actualMp4, "video/mp4", partName) // v0.36.582
         } catch (e: TsRemux.Cancelled) {
             stop = true
@@ -227,6 +233,7 @@ internal class FolderRemux(
                 Triple(d, actual, partName)
             }
             for ((d, actual, partName) in published) SafFinal.publish(ctx, d.uri, dir.uri, actual, null, partName) // v0.36.582
+            src.name?.let { onRenamed(it, published.first().second) } // v0.36.800: sorot videonya
             if (src.delete()) SafFinal.removed(ctx, src.uri, dir.uri, src.name) else Log.w(TAG, ".dash tidak bisa dihapus sesudah dipecah: ${label(base)}")
             Log.i(TAG, "gabung gagal, dipecah jadi video dan suara: ${label(base)}")
             return true
