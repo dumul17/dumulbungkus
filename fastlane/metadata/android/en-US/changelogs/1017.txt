@@ -1,0 +1,1 @@
+The History menu no longer jumps to another entry when the list shifts.

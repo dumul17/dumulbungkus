@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.geometry.Offset
@@ -212,6 +211,10 @@ fun AntreanScreen(
     val groups = remember(actives, queue, results) { buildGroups(actives, queue, results) }
     // v0.36.759: riwayat per hari, terbaru di atas
     val historyByDay = remember(visibleHistory, historyFilter) { visibleHistory.filter { cocokRiwayat(historyFilter, it.status) }.sortedByDescending { it.time }.groupBy { dayStart(it.time) }.toList() }
+    val historyKeys = remember(historyByDay) {
+        val all = historyByDay.flatMap { it.second }
+        all.zip(Sessions.rowKeys(all)).toMap()
+    }
     // gulir tiap sub-tab diingat sendiri
     val queueScroll = rememberLazyListState()
     val historyScroll = rememberLazyListState()
@@ -281,7 +284,7 @@ fun AntreanScreen(
             }
             historyByDay.forEach { (day, sessions) ->
                 item(key = "hd:$day") { DayHeader(day) }
-                itemsIndexed(sessions, key = { i, _ -> "hs:$day:$i" }) { _, h ->
+                items(sessions, key = { historyKeys.getValue(it) }) { h ->
                     RiwayatRow(
                         s = h,
                         canResume = !chk.loading && (h.folder || !toFolder),

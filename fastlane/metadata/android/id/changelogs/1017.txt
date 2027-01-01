@@ -1,0 +1,1 @@
+Menu Riwayat tidak lagi berpindah catatan saat daftar bergeser.

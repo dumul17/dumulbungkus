@@ -141,6 +141,21 @@ object Sessions {
     private fun same(a: DlSession, b: DlSession): Boolean =
         a.zipUri == b.zipUri && a.folder == b.folder && (!a.folder || sameLink(a.link, b.link))
 
+    /**
+     * v0.36.806: kunci baris Riwayat menurut identitas catatan (sama dengan [same]), bukan nomor urut, supaya menu
+     * yang terbuka tidak pindah ke catatan lain saat daftar bergeser. Urutan hasil mengikuti [items].
+     * Identitas kembar (data lama) diberi nomor karena LazyColumn crash pada kunci dobel.
+     */
+    fun rowKeys(items: List<DlSession>): List<String> {
+        val seen = HashMap<String, Int>()
+        return items.map { s ->
+            val base = "hs:" + s.folder + ":" + s.zipUri + ":" + if (s.folder) keyOf(s.link) else ""
+            val n = seen.getOrDefault(base, 0)
+            seen[base] = n + 1
+            if (n == 0) base else "$base#$n"
+        }
+    }
+
     /** Catatan untuk zip [uri]; kalau alamatnya tidak ada, dicocokkan lewat nama zip ([name]) yang terbaru. Catatan folder tidak ikut. */
     fun find(ctx: Context, uri: String, name: String?): DlSession? {
         val all = load(ctx).filter { !it.folder }
