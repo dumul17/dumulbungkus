@@ -1,0 +1,1 @@
+Overall progress bar is back on the card; the icon ring now shows per-file progress.

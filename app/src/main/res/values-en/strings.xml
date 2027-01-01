@@ -58,7 +58,6 @@
     <string name="prepare_stage_zip">Preparing destination zip…</string>
     <string name="progress_paused_title">Paused %1$d/%2$d</string>
     <string name="progress_title">Downloading %1$d/%2$d</string>
-    <string name="progress_file_detail">file %1$d%%</string>
     <string name="progress_remux_title">Converting to MP4 · file %1$d of %2$d</string>
     <string name="progress_remux_detail">Converting to MP4: %1$d%%</string>
     <string name="notif_remux">Converting to MP4 · %1$d/%2$d files · %3$d%%</string>

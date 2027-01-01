@@ -172,9 +172,11 @@ class KartuAntreanRampingTest {
         org.junit.Assert.assertEquals(1, hitung("ui/UiExtras.kt", "internal val CardMin = 96.dp"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "state.paused && p.total > 1 -> add(stringResource(R.string.progress_paused_title, p.index, p.total))"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "text = rincian.joinToString(\" · \"),"))
-        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "ringJalan = true,"))
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "ringJalan = pr.total > 1 || pr.remuxPercent >= 0,"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "painterResource(if (state.paused) R.drawable.ic_play_circle else R.drawable.ic_pause_circle),"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "// v0.36.794: bilah lebar diganti ring progres di ikon (MediaIcon), kartu kehilangan satu baris"))
+        // v0.36.797: ring ikon = progres per file, bukan keseluruhan
+        org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "pr.index > 0 && pr.fileTotal > 0 -> pr.filePercent / 100f"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "progress = if (!preparing && p.shownTotal > 0) p.shownPercent / 100f else null,"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(\".zip\") != a.pending.label) dest else \"\") },"))
     }
 }

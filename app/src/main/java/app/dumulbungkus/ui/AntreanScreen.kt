@@ -383,12 +383,15 @@ fun AntreanScreen(
                                 val pr = cur.progress
                                 MediaIcon(
                                     a.pending.info.files.map { it.path },
+                                    // v0.36.797: ring = progres per file di dalam unduhan banyak file
+                                    // (remux ikut file ini); progres keseluruhan urusan bilah di kartu.
+                                    // Satu file biasa tidak pakai ring: angkanya sama dengan bilah.
                                     ring = when {
                                         pr.remuxPercent >= 0 -> pr.remuxPercent / 100f
-                                        pr.index > 0 && pr.shownTotal > 0 -> pr.shownPercent / 100f
+                                        pr.index > 0 && pr.fileTotal > 0 -> pr.filePercent / 100f
                                         else -> null
                                     },
-                                    ringJalan = true,
+                                    ringJalan = pr.total > 1 || pr.remuxPercent >= 0,
                                     ringJeda = cur.paused,
                                     ringRemux = pr.remuxPercent >= 0,
                                     onClick = { bukaPending(a.pending) },

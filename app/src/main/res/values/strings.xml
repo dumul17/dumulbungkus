@@ -58,7 +58,6 @@
     <string name="prepare_stage_zip">Menyiapkan zip tujuan…</string>
     <string name="progress_paused_title">Dijeda %1$d/%2$d</string>
     <string name="progress_title">Mengunduh %1$d/%2$d</string>
-    <string name="progress_file_detail">file %1$d%%</string>
     <string name="progress_remux_title">Mengubah ke MP4 · file %1$d dari %2$d</string>
     <string name="progress_remux_detail">Mengubah ke MP4: %1$d%%</string>
     <string name="notif_remux">Mengubah ke MP4 · %1$d/%2$d file · %3$d%%</string>

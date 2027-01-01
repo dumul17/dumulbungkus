@@ -165,8 +165,12 @@ private fun ProgressCard(
                 header()
                 Box(modifier = Modifier.weight(1f, fill = false)) { jalur() }
             }
-            // v0.36.794: bilah lebar diganti ring progres di ikon (MediaIcon), kartu kehilangan satu baris
-            // v0.36.794: status, total, file berjalan, dan nama file satu baris rincian;
+            // v0.36.797: bilah = progres keseluruhan unduhan; ring di ikon = progres file yang sedang jalan
+            // (pengganti teks "file ini", lihat MediaIcon di AntreanScreen)
+            GradientProgress(
+                progress = if (!preparing && p.shownTotal > 0) p.shownPercent / 100f else null,
+            )
+            // v0.36.794: status, total, dan nama file satu baris rincian;
             // kecepatan tetap di kanan supaya angkanya tidak ikut terpotong nama file panjang
             val rincian = buildList {
                 when {
@@ -179,9 +183,7 @@ private fun ProgressCard(
                 if (!remuxing && p.shownTotal > 0) {
                     add(stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)))
                 }
-                if (determinate && !remuxing && p.total > 1 && p.fileTotal > 0) {
-                    add(stringResource(R.string.progress_file_detail, p.filePercent))
-                } else if (determinate && !remuxing && p.shownTotal <= 0L) {
+                if (determinate && !remuxing && p.shownTotal <= 0L) {
                     add(if (p.fileTotal > 0) "${formatSize(p.fileBytes)} / ${formatSize(p.fileTotal)}" else formatSize(p.fileBytes))
                 }
                 // nama file berjalan hanya untuk unduhan banyak file; saat dijeda p.name berisi label "Dijeda", bukan nama
