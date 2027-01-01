@@ -68,7 +68,7 @@ class RetryOriginTest {
     fun cobaUlangPenyamaranTidakDicatatPermanen() {
         val service = src("DownloadService.kt")
         // rencana hasil gagal/offline/sumber hilang + finish() membawa tanda penyamaran
-        assertEquals(4, Regex("incognito = DownloadHub\\.planIncognito").findAll(service).count())
+        assertEquals(5, Regex("incognito = DownloadHub\\.planIncognito").findAll(service).count())
         // penanda aktif persisten hanya untuk profil biasa; header dari memori penyamaran
         assertTrue("if (!DownloadHub.planIncognito(p.ledger, p.merge?.incognito)) {" in service)
         assertTrue("lane.privateItem.set(DownloadHub.planIncognito(p.ledger, p.merge?.incognito))" in service)
@@ -185,4 +185,18 @@ class RetryOriginTest {
         assertTrue("val link = if (full) frozenLink" in submit)
         assertTrue("link = frozenLink," in submit)
     }
+
+    @Test
+    fun buktiZipHasilGagalTidakMembuangZip() {
+        val probe = src("TargetProbe.kt")
+        val verify = probe.substringAfter("internal fun verifyFreshZip").substringBefore("internal fun sameDocument")
+        // metadata SIZE penyedia yang basi tidak boleh menggagalkan zip yang byte-nya utuh
+        assertFalse("exactSizeOf" in verify)
+        assertTrue("ZipFreshProof.reason" in verify)
+        val service = src("DownloadService.kt")
+        assertTrue("throw ZipHasilException(" in service)
+        assertTrue("if (e is ZipHasilException && !e.redo.incognito)" in service)
+        assertTrue("DownloadUi.Failed(f.message, f.detail, e.redo)" in service)
+    }
+
 }

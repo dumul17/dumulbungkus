@@ -436,15 +436,29 @@ class DownloadService : Service() {
             }
             if (lane.userCancelled) throw CancellationException("dibatalkan user") // pembatalan sempat tertelan di dalam unduhan
             // v0.36.581: zip hasil wajib terbukti bisa dibuka dan berisi sebelum dinyatakan selesai;
-            // zip 0 byte/rusak menggagalkan unduhan ini (discard membuang zip barunya), zip lama tidak disentuh
+            // zip lama tidak disentuh sebelum bukti itu ada. v0.36.814: umumkan dulu (metadata
+            // penyedia bisa basi 0 B), verifikasi di IO dari byte zip sendiri, dan kalau bukti
+            // tetap gagal zip hasil disimpan untuk Coba ulang — bukan dibuang sesudah kuota habis.
             if (!p.toFolder) {
                 val plan = p.merge?.failed ?: downloader.plan(p.info, p.keepFolders, reserveReport = true)
                 val okPlan = if (failed.isEmpty()) plan else plan.filter { ff -> failed.none { it.name == ff.name } }
-                if (!TargetProbe(this@DownloadService).verifyFreshZip(p.uri, okPlan)) {
-                    throw IOException("zip hasil tidak terbukti utuh atau kosong")
+                val reason = withContext(Dispatchers.IO) {
+                    SafFinal.publish(this@DownloadService, p.uri, null, null, "application/zip", null)
+                    TargetProbe(this@DownloadService).verifyFreshZip(p.uri, okPlan)
                 }
-                // v0.36.582: zip terbukti utuh; umumkan supaya app lain tidak membaca ukuran basi 0 B
-                SafFinal.publish(this@DownloadService, p.uri, null, null, "application/zip", null)
+                if (lane.userCancelled) throw CancellationException("dibatalkan user")
+                if (reason != null) {
+                    val incognito = DownloadHub.planIncognito(p.ledger, p.merge?.incognito)
+                    val redo = RetryPlan(
+                        p.uri, plan, full = p.merge?.full ?: true,
+                        link = p.link, title = p.label, incognito = incognito,
+                    )
+                    throw ZipHasilException(
+                        "zip hasil tidak terbukti utuh atau kosong: $reason" +
+                            if (incognito) "" else "; zip disimpan untuk Coba ulang",
+                        redo,
+                    )
+                }
             }
             // v0.36.562 (H4): entry luar rencana yang korup ikut hitungan gagal (gabungan tidak lengkap, zip lama tidak
             // terhapus otomatis), tapi bukan bahan coba ulang: tidak ada sumber unduhnya
@@ -491,6 +505,14 @@ class DownloadService : Service() {
             if (lane.userCancelled) {
                 // koneksi diputus oleh Batal sendiri: bukan galat jaringan
                 settleCancelled(lane, item, p)
+                return
+            }
+            // v0.36.814: bukti zip hasil gagal bukan bukti byte-nya tidak ada; simpan zipnya
+            // untuk digabung ulang (penyamaran tetap dibuang, tidak meninggalkan jejak berkas)
+            if (e is ZipHasilException && !e.redo.incognito) {
+                val f = ErrorMessages.from(this, e)
+                finish(lane, item, DownloadUi.Failed(f.message, f.detail, e.redo))
+                Notifications.done(this, getString(R.string.notif_failed_title), withLabel(p, f.message), doneId(item))
                 return
             }
             discard(p)

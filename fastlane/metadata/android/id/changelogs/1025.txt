@@ -1,0 +1,1 @@
+Zip hasil kini dibuktikan dari isinya sendiri, bukan metadata ukuran penyedia yang bisa basi. Kalau bukti gagal, zip disimpan untuk Coba ulang supaya file yang sudah terunduh tidak dibayar kuotanya dua kali.

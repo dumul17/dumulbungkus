@@ -4,6 +4,7 @@ import app.dumulbungkus.core.RemoteFile
 import app.dumulbungkus.core.ShareInfo
 import app.dumulbungkus.download.ZipDirectory
 import app.dumulbungkus.download.ZipDownloader
+import app.dumulbungkus.download.ZipFreshProof
 import app.dumulbungkus.download.ZipRead
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -696,6 +697,49 @@ class ZipParserTest {
         // v0.36.581: -2 = wajib ada isinya (HLS/DASH); entry kosong dan ukuran tak diketahui tidak cocok
         assertEquals(1, ZipDirectory.matched(d, listOf("a.mp4" to -2L, "b.mp4" to -2L, "c.mp4" to -2L)))
         assertEquals(0, ZipDirectory.matched(d, emptyList()))
+    }
+
+    // ---------- ZipFreshProof (v0.36.814) ----------
+
+    @Test fun buktiZipHasilDariByteBukanMetadataUkuran() {
+        val d = daftar(
+            rakit(
+                listOf(
+                    Entri("Glitch.mp3", ByteArray(5)),
+                    Entri("Larung.lrc", ByteArray(3)),
+                    Entri("Limerence.lrc", ByteArray(2)),
+                )
+            )
+        )
+        val harapan = listOf("Glitch.mp3" to 5L, "Larung.lrc" to 3L, "Limerence.lrc" to 2L)
+        assertNull(ZipFreshProof.reason(d, harapan) { true })
+        // CRC rusak tetap gagal walau daftar isi cocok
+        assertEquals("CRC/struktur zip tidak terbukti", ZipFreshProof.reason(d, harapan) { false })
+        // mismatch menyebut entry pertama yang tidak cocok; CRC tidak dibaca percuma
+        var crcDibaca = false
+        val alasan = ZipFreshProof.reason(d, listOf("Glitch.mp3" to 6L)) { crcDibaca = true; true }
+        assertEquals("entry rencana tidak cocok 0/1: Glitch.mp3 harap 6 ada 5", alasan)
+        assertEquals(false, crcDibaca)
+        assertEquals("zip hasil kosong", ZipFreshProof.reason(ZipRead.Listing(emptyMap()), emptyList()) { true })
+        assertTrue(ZipFreshProof.reason(ZipRead.Unfinished, harapan) { true }!!.contains("Unfinished"))
+    }
+
+    @Test fun retryBuktiZipHasilSuksesTetapNull() {
+        // null = terbukti; pembungkus retry tidak boleh mengubahnya jadi alasan gagal
+        var panggilan = 0
+        var tidur = 0
+        assertNull(ZipFreshProof.retry(sleep = { tidur++ }) { panggilan++; null })
+        assertEquals(1, panggilan)
+        assertEquals(0, tidur)
+        // gagal sekali lalu terbukti: alasan pertama tidak menempel
+        val hasil = ArrayDeque(listOf<String?>("belum terbaca", null))
+        assertNull(ZipFreshProof.retry(sleep = { tidur++ }) { hasil.removeFirst() })
+        assertEquals(1, tidur)
+        // semua gagal: alasan terakhir yang kembali, tidur hanya di antara percobaan
+        tidur = 0
+        var gagal = 0
+        assertEquals("alasan 3", ZipFreshProof.retry(sleep = { tidur++ }) { "alasan ${++gagal}" })
+        assertEquals(2, tidur)
     }
 
     // ---------- ZipDownloader.peekEntryNames ----------

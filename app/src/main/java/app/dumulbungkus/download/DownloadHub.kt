@@ -67,6 +67,13 @@ class MergeOfflineException(message: String) : java.io.IOException(message)
 class SourceGoneException(message: String) : java.io.IOException(message)
 
 /**
+ * v0.36.814: zip hasil selesai ditulis tetapi tidak terbukti utuh. Zipnya tidak dibuang
+ * (kecuali penyamaran): [redo] menggabungkan dari zip itu lagi, jadi entry yang sudah
+ * terunduh dipakai ulang dan kuota tidak dibayar dua kali hanya karena bukti gagal dibaca.
+ */
+class ZipHasilException(message: String, val redo: RetryPlan) : java.io.IOException(message)
+
+/**
  * v0.36.800 (M8+M9): path file pertama yang benar-benar jadi (relatif folder tujuan, tanpa subfolder lane), dengan nama aktual
  * sesudah bentrok dan ubah MP4. Dipakai untuk menyorot file itu di tab Berkas.
  */

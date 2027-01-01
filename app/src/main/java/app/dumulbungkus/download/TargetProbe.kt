@@ -75,19 +75,38 @@ internal class TargetProbe(private val ctx: Context) {
 
     /**
      * v0.36.581: zip hasil unduhan/gabungan terbukti bisa dibuka dan berisi sebelum dinyatakan sukses dan
-     * sebelum zip lama diganti/dihapus. Ukuran 0, bukan zip, entry rencana hilang, atau entry HLS/DASH
-     * 0 byte = tidak terbukti. [plan] boleh sebagian (coba ulang): entry lain di zip lama tidak dituntut.
+     * sebelum zip lama diganti/dihapus. Bukan zip, entry rencana hilang, atau entry HLS/DASH 0 byte =
+     * tidak terbukti. [plan] boleh sebagian (coba ulang): entry lain di zip lama tidak dituntut.
+     * v0.36.814: metadata SIZE penyedia tidak lagi jadi gerbang pertama — dokumen SAF yang baru
+     * dibuat ulang di path sama bisa melaporkan 0/null sesudah byte tertulis, lalu zip yang sebenarnya
+     * utuh dibuang dan user membayar kuota lagi. Bukti diambil dari byte zip sendiri
+     * ([ZipFreshProof]); descriptor dibuka ulang sebentar karena penyedia bisa terlambat
+     * memperlihatkan penutup zip sesudah stream tulis ditutup. Null = terbukti, selain itu alasan.
+     * Blokir: thread IO.
      */
-    internal fun verifyFreshZip(uri: Uri, plan: List<FailedFile>): Boolean = try {
-        if ((exactSizeOf(uri) ?: 0L) <= 0L) false else resolver.openFileDescriptor(uri, "r")?.use { pfd ->
-            val ch = FileInputStream(pfd.fileDescriptor).channel
-            val r = ZipDirectory.read(ch)
-            r is ZipRead.Listing && r.entries.isNotEmpty() &&
-                ZipDirectory.matched(r, plan.map { it.name to when { it.file.kind.sizeIsEstimate -> -2L; it.file.sizeUnknown || it.file.size <= 0L -> -1L; else -> it.file.size } }) == plan.size &&
-                Integrity.zipOk(ch)
-        } ?: false
-    } catch (_: Exception) {
-        false
+    internal fun verifyFreshZip(uri: Uri, plan: List<FailedFile>): String? {
+        val expected = plan.map {
+            it.name to when {
+                it.file.kind.sizeIsEstimate -> -2L
+                it.file.sizeUnknown || it.file.size <= 0L -> -1L
+                else -> it.file.size
+            }
+        }
+        return ZipFreshProof.retry(sleep = { Thread.sleep(200L) }) {
+            try {
+                val pfd = resolver.openFileDescriptor(uri, "r")
+                if (pfd == null) {
+                    "descriptor zip hasil kosong"
+                } else {
+                    pfd.use {
+                        val ch = FileInputStream(it.fileDescriptor).channel
+                        ZipFreshProof.reason(ZipDirectory.read(ch), expected) { Integrity.zipOk(ch) }
+                    }
+                }
+            } catch (e: Exception) {
+                "zip hasil tidak terbaca (${e.javaClass.simpleName})"
+            }
+        }
     }
 
     /** Dua Uri menunjuk dokumen yang sama walau representasinya beda (tree vs document Uri dari pemilih). */

@@ -45,7 +45,7 @@ internal class OldZipCleanup(
             // v0.36.581: ukuran masuk akal saja tidak cukup; zip baru wajib terbukti bisa dibuka dan berisi,
             // dan tidak boleh dokumen yang sama dengan zip lama, sebelum yang lama diganti/dihapus/ditawarkan hapus
             val proven = fresh != null && !probe.sameDocument(old, fresh) &&
-                withContext(Dispatchers.IO) { probe.verifyFreshZip(fresh, emptyList()) }
+                withContext(Dispatchers.IO) { probe.verifyFreshZip(fresh, emptyList()) == null }
             val safe = fresh != null && safeSize(freshSize, oldSize) && proven
             if (finalName != null && fresh != null && safe && allOk) {
                 // zip lama di folder zip tersimpan: diganti zip lengkap yang namanya dikembalikan ke nama asli

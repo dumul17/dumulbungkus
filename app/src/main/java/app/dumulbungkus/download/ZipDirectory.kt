@@ -218,3 +218,44 @@ object ZipDirectory {
         return b
     }
 }
+
+/**
+ * v0.36.814: vonis murni zip hasil dari daftar isi + CRC, tanpa metadata ukuran penyedia.
+ * Metadata SIZE dokumen SAF yang baru dibuat/diganti bisa basi 0/null sesudah byte tertulis;
+ * yang membuktikan zip bukan kosong adalah central directory berisi entry rencana dan CRC utuh.
+ * Null = terbukti; selain itu alasan teknis singkat untuk detail kartu gagal.
+ */
+object ZipFreshProof {
+    fun reason(read: ZipRead, expected: List<Pair<String, Long>>, zipOk: () -> Boolean): String? {
+        val listing = read as? ZipRead.Listing
+            ?: return "daftar isi zip tidak terbaca (${read.javaClass.simpleName})"
+        if (listing.entries.isEmpty()) return "zip hasil kosong"
+        val matched = ZipDirectory.matched(listing, expected)
+        if (matched != expected.size) {
+            val miss = expected.firstOrNull { (name, size) ->
+                val have = listing.entries[name]
+                have == null || have < 0L || !(size == -1L || (size == -2L && have > 0L) || have == size)
+            }
+            return if (miss == null) {
+                "entry rencana tidak cocok $matched/${expected.size}"
+            } else {
+                "entry rencana tidak cocok $matched/${expected.size}: ${miss.first} harap ${miss.second} ada ${listing.entries[miss.first]}"
+            }
+        }
+        return if (zipOk()) null else "CRC/struktur zip tidak terbukti"
+    }
+
+    /**
+     * Loop buka-ulang descriptor, dipisah murni supaya nilai suksesnya teruji: [check]
+     * mengembalikan null = terbukti dan harus keluar sebagai null, bukan ditangkap elvis
+     * pembungkus jadi alasan gagal. Alasan terakhir dikembalikan kalau semua percobaan gagal.
+     */
+    fun retry(attempts: Int = 3, sleep: () -> Unit = {}, check: () -> String?): String? {
+        var reason = "zip hasil tidak terbaca"
+        repeat(attempts.coerceAtLeast(1)) { attempt ->
+            reason = check() ?: return null
+            if (attempt < attempts - 1) sleep()
+        }
+        return reason
+    }
+}

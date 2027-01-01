@@ -1,0 +1,1 @@
+Finished zips are now proven from their own contents instead of provider size metadata that can be stale. If proof fails, the zip is kept for retry so downloaded files do not cost quota twice.
