@@ -246,6 +246,8 @@ class ComposeHostActivity : ComponentActivity() {
             GlassToast.makeText(this, R.string.queue_duplicate_zip, Toast.LENGTH_SHORT).show()
             return
         }
+        // v0.36.830: langsung ke Antrean saat Download ditekan, persiapan lokasi jalan di belakangnya
+        vm.tabRequest = TabRequest(HostTab.Antrean.ordinal)
         // "Pilih ulang": link masih sama = lanjut ke folder catatan, apa pun toggle "Simpan ke folder" (v0.35.42)
         // v0.36.819: Grab penyamaran sesudah Pilih ulang = unduhan baru, tidak masuk zip/folder catatan
         val re = vm.reselect?.takeUnless { vm.checkIncognito }
