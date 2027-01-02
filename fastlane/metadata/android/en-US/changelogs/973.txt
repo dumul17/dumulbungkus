@@ -1,0 +1,1 @@
+Folder remux silently skips non-video files, without a failure dialog.
