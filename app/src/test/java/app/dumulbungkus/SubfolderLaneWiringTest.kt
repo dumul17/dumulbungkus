@@ -176,7 +176,7 @@ class KartuAntreanRampingTest {
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "painterResource(if (state.paused) R.drawable.ic_play_circle else R.drawable.ic_pause_circle),"))
         // v0.36.797: ring ikon = progres per file, bukan keseluruhan
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "pr.index > 0 && pr.fileTotal > 0 -> pr.filePercent / 100f"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "progress = if (!preparing && p.shownTotal > 0) p.shownPercent / 100f else null,"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "progress = if (!preparing && p.overallTotal > 0) p.overallPercent / 100f else null, // v0.36.831: total sebagian tetap bilah pasti, bukan animasi menyiapkan"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "jalur = { PathLabel(a.pending, if (dest.isNotBlank() && dest.removeSuffix(\".zip\") != a.pending.label) dest else \"\") },"))
     }
 }
