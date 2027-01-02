@@ -1,0 +1,1 @@
+Tab yang ditahan di latar tidak lagi bisa memuat alamat non-web seperti intent: atau market:.

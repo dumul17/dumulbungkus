@@ -128,7 +128,11 @@ internal class HeldWebs(private val appContext: () -> Context) {
 
         override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
             val u = request?.url?.toString().orEmpty()
-            if (mode != HeldMode.DITAHAN || onNav == null || request?.isForMainFrame != true || !(u.startsWith("http://") || u.startsWith("https://"))) return false
+            // v0.36.824: tab latar tidak boleh membuka skema luar (intent:, market:, dll.)
+            if (!(u.startsWith("http://") || u.startsWith("https://"))) {
+                return !(u.startsWith("about:") || u.startsWith("data:") || u.startsWith("blob:"))
+            }
+            if (mode != HeldMode.DITAHAN || onNav == null || request?.isForMainFrame != true) return false
             return onNav(view, u, request.hasGesture(), request.isRedirect)
         }
 

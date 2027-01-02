@@ -1,0 +1,1 @@
+Held background tabs can no longer load non-web addresses such as intent: or market:.
