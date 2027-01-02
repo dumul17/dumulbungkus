@@ -103,7 +103,6 @@ internal object AdNetScripts {
     // ditambah skor >= ambang (AdScore, pihak ketiga saja). Set host dibangun malas pada panggilan pertama.
     var mkBad = function (ph, cfg) {
       var R = cfg.r, hp = cfg.hp, tails = cfg.t, rp = cfg.rp || [], hs = null, lab = null, SC = null, rs = null;
-      var MEDIA = {mp4:1,m3u8:1,mpd:1,webm:1,m4s:1,ts:1,mp3:1,m4a:1,aac:1,mov:1,mkv:1};
       var IPV4 = /^\d{1,3}(\.\d{1,3}){3}${'$'}/;
       var set = function (a) { var o = Object.create(null); for (var i = 0; i < a.length; i++) o[a[i]] = 1; return o; };
       // eTLD+1 aproksimasi: dua label terakhir; tiga label kalau label kedua dari belakang akhiran dua tingkat umum + TLD 2 huruf, atau
@@ -216,7 +215,6 @@ internal object AdNetScripts {
             for (a = 0; a < R.own[1].length; a++) if (pl.indexOf(R.own[1][a]) >= 0) return true;
           }
           if (h === ph || site(h) === site(ph)) return false;
-          if (MEDIA[pl.split('.').pop()]) return false;
           var pr = (x.pathname + x.search).toLowerCase();
           for (a = 0; a < hp.length; a++) {
             e = hp[a];
@@ -256,7 +254,8 @@ internal object AdNetScripts {
               if (rh.indexOf('.') < 0) break;
             }
           }
-          return !strong && !never(h) && score(x.href, m) >= R.sc.block;
+          // v0.36.817: media hanya dikecualikan dari skor, sesudah daftar host/path (paritas BlockPolicy media=false)
+          return !strong && !never(h) && R.sc.m.indexOf(pl.split('.').pop()) < 0 && score(x.href, m) >= R.sc.block;
         } catch (e) { return false; }
       };
     };

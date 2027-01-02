@@ -1,0 +1,1 @@
+Fetch/XHR ke host iklan terdaftar tidak lagi lolos hanya karena alamatnya berakhiran media (mp4, m3u8, ts, dll).

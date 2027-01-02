@@ -1,0 +1,1 @@
+Fetch/XHR to listed ad hosts no longer slips through just because the address ends in a media extension (mp4, m3u8, ts, etc).

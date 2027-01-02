@@ -68,10 +68,10 @@ js-lolos-saja	1	GET	-	-	https://ads.example.net/x.js	pageHost kosong: daftar Kot
 js-lolos-saja	1	GET	news.example.com	extraBesar	https://bigads.net/x.js	daftar unduhan >6000 dibuang dari JS
 sama	1	GET	news.example.com	-	https://user:pass@ads.example.net:8443/x.js	userinfo dan port dibuang kedua sisi
 js-lolos-saja	1	GET	news.example.com	-	https://ruleads.example.net./x.js	trailing dot: hostOf Kotlin membuang titik, hostname JS mempertahankannya
-js-lolos-saja	1	GET	news.example.com	media	https://ads.example.net/v.mp4	media ekstensi: JS lolos duluan, bundled Kotlin tetap blokir
+sama	1	GET	news.example.com	media	https://ads.example.net/v.mp4	media ekstensi host daftar: JS dan Kotlin blokir
 js-blokir-saja	0	GET	news.example.com	media	https://bigads.net/v?mime=video/mp4	media tanpa ekstensi host unduhan: Kotlin lewati extra, JS blokir
-sama	0	GET	news.example.com	media	https://bigads.net/v.mp4	media ekstensi host unduhan sama lolos
-js-lolos-saja	1	GET	news.example.com	media	https://ads.example.net/v.mov	mov hanya di daftar media JS
+js-blokir-saja	0	GET	news.example.com	media	https://bigads.net/v.mp4	media host unduhan: JS ikut media=false (SW), Kotlin media=true lewati extra
+sama	1	GET	news.example.com	media	https://ads.example.net/v.mov	media ekstensi host daftar: JS dan Kotlin blokir
 js-lolos-saja	1	GET	news.example.com	strict	https://imasdk.googleapis.com/js/sdkloader/ima3.js	strictVideo IMA hanya Kotlin
 sama	0	GET	news.example.com	-	https://imasdk.googleapis.com/js/sdkloader/ima3.js	IMA tanpa strict lolos
 sama	1	GET	news.example.com	rum	https://o1.ingest.sentry.io/api/1/envelope/	RUM nyala sentry subdomain
