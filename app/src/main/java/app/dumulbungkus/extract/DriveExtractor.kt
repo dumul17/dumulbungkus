@@ -418,6 +418,6 @@ class DriveExtractor(
         private const val MSG_EMPTY = "Folder ini kosong, atau bukan publik (aksesnya harus \"Siapa saja yang memiliki link\")."
 
         /** v0.35.90 (Paralel Drive, P1): batas atas koneksi per file. Pilihan user (P4) tidak boleh melewatinya. */
-        const val MAX_CONNECTIONS = 6
+        const val MAX_CONNECTIONS = 32
     }
 }

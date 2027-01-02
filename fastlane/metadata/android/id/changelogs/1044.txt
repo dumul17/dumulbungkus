@@ -1,0 +1,1 @@
+Koneksi paralel per file kini bisa dipilih sampai 32 untuk Direct dan Drive, dengan ukuran potongan mengecil otomatis supaya batas memori tetap sama.

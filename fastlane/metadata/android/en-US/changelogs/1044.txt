@@ -1,0 +1,1 @@
+Parallel connections per file can now be chosen up to 32 for Direct and Drive, with chunk size shrinking automatically so the memory limit stays the same.

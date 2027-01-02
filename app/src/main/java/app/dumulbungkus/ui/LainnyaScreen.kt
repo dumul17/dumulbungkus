@@ -810,7 +810,7 @@ private fun ModeUnduhSection() {
     // ringkasan hidup: angka efektif dari semua setelan di bawah (dan jumlah file sekaligus dari browser mini)
     val lanes = DirectLanes.chosen(ctx)
     val perFile = if (on) count else 1
-    val teraConn = if (on && teraOn) count else 1
+    val teraConn = if (on && teraOn) minOf(count, 6) else 1
     val ringkas = stringResource(R.string.parallel_ringkas, lanes, perFile) +
         (if (teraConn > 1) stringResource(R.string.parallel_ringkas_tera) else "") +
         (if (tes.running) stringResource(R.string.parallel_ringkas_tes) else "")
@@ -847,7 +847,7 @@ private fun ModeUnduhSection() {
                 )
             }
             Text(text = stringResource(R.string.parallel_conn_label), style = MaterialTheme.typography.labelLarge)
-            ChipRow(options = (2..maxConn).toList(), selected = count, label = { it.toString() }) {
+            ChipRow(options = (listOf(2, 3, 4, 6, 8, 12, 16, 24, 32) + count).distinct().filter { it <= maxConn }.sorted(), selected = count, label = { it.toString() }) {
                 count = it
                 Prefs.setParallelCount(ctx, it)
             }

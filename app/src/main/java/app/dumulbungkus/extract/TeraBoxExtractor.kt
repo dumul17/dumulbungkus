@@ -482,7 +482,7 @@ class TeraBoxExtractor(
     // ---------- util (port dari StringUtils / UrlValidator) ----------
 
     companion object {
-        /** Koneksi paling banyak per file kalau opt-in menyala; sama dengan batas atas pilihan [Prefs.parallelCount]. */
+        /** Koneksi paling banyak per file kalau opt-in menyala; plafon sendiri, di bawah batas atas pilihan [Prefs.parallelCount]. */
         private const val PARALLEL_MAX = 6
 
         private const val UA_PAGE =

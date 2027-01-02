@@ -1331,8 +1331,9 @@ class ZipDownloader(
         const val MAX_UNCHECKED_STREAK = 3 // v0.36.625 r2: sesudah ini probe sisa file sekali saja, tanpa retry/jeda/refresh
         const val REFRESH = "BungkusRefresh" // logcat -s BungkusRefresh: alamat unduh diperbarui setelah 403/410 (v0.36.125)
 
-        // koneksi paralel paling banyak supaya ([koneksi] + 1) potongan terkecil tetap muat di BUFFER_CAP_BYTES (64 MB = 15, 16 MB = 3)
-        val MAX_CONNS_BY_MEMORY: Int = (BUFFER_CAP_BYTES / CHUNK_BYTES - 1).toInt().coerceAtLeast(1)
+        // v0.36.833: koneksi paralel paling banyak supaya ([koneksi] + 1) potongan lantai 1 MB tetap muat di
+        // BUFFER_CAP_BYTES (64 MB = 63, 16 MB = 15), dan tidak pernah melewati plafon pilihan 32
+        val MAX_CONNS_BY_MEMORY: Int = maxConnsByMemory(BUFFER_CAP_BYTES)
         const val CHUNK_MIN_BYTES = 32L * 1024 * 1024 // sisa file di bawah ini tidak dibelah
         const val OFFLINE_GRACE_MS = 10_000L
         const val FAIL_REPORT = ZipDirectory.REPORT_NAME

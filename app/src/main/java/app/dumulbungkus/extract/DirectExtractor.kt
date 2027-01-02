@@ -566,7 +566,7 @@ class DirectExtractor(
         private val UA = ProbeReading.UA_WINDOWS
 
         /** Batas atas koneksi per file; pilihan user di Lainnya tidak boleh melewatinya. Sama dengan Drive. */
-        const val MAX_CONNECTIONS = 6
+        const val MAX_CONNECTIONS = 32
 
         /** v0.36.7: playlist yang lebih besar dari ini dianggap salah; kualitas yang dimuat paling banyak sekian (terbaik dulu). */
         private const val MAX_PLAYLIST_BYTES = 4L * 1024 * 1024

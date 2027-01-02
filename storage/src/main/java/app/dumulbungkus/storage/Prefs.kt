@@ -175,13 +175,13 @@ object Prefs {
             .edit().putBoolean(KEY_PARALLEL_ON, value).apply()
     }
 
-    /** Jumlah koneksi pilihan user (2 sampai 6, bawaan 3); dipakai kalau mode paralel menyala. */
+    /** Jumlah koneksi pilihan user (2 sampai 32, bawaan 3); dipakai kalau mode paralel menyala. */
     fun parallelCount(ctx: Context): Int =
-        AppPrefs.sp(ctx).getInt(KEY_PARALLEL, 3).coerceIn(2, 6)
+        AppPrefs.sp(ctx).getInt(KEY_PARALLEL, 3).coerceIn(2, 32)
 
     fun setParallelCount(ctx: Context, value: Int) {
         AppPrefs.sp(ctx)
-            .edit().putInt(KEY_PARALLEL, value.coerceIn(2, 6)).apply()
+            .edit().putInt(KEY_PARALLEL, value.coerceIn(2, 32)).apply()
     }
 
     /**

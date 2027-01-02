@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicReference
 // Tiga konstanta yang juga dipakai jalur HLS (PARALEL, WRITE_STEP, UA) dan dua yang dipakai batas memori (CHUNK_BYTES,
 // BUFFER_CAP_BYTES) naik jadi top-level internal, nilai dan komentar sama; sisanya (LIMIT_READ_STEP, CHUNK_TRIES) private di sini.
 internal const val PARALEL = "BungkusParalel" // logcat -s BungkusParalel: mulai/akhir tiap file yang diunduh paralel
-internal const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan terkecil/bawaan; pilihan user (4/8/16 MB) lewat chunkMb
+internal const val CHUNK_BYTES = 4L * 1024 * 1024 // ukuran potongan bawaan; pilihan user (4/8/16 MB) lewat chunkMb
+internal const val CHUNK_FLOOR_BYTES = 1L * 1024 * 1024 // v0.36.833: lantai potongan saat koneksi banyak, buffer total tetap dibatasi BUFFER_CAP_BYTES
 // v0.35.93: batas atas potongan yang menumpuk di memori. Mengikuti batas heap app (seperempatnya), antara 16 dan 64 MB:
 // HP RAM kecil punya heap sempit, jadi tidak dibiarkan menimbun 64 MB potongan (OutOfMemory)
 internal val BUFFER_CAP_BYTES: Long = (Runtime.getRuntime().maxMemory() / 4).coerceIn(16L * 1024 * 1024, 64L * 1024 * 1024)
@@ -54,9 +55,7 @@ internal class ChunkedTransport(
         } catch (_: Exception) {
             4
         }
-        var bytes = mb.coerceIn(4, 16) * 1024L * 1024
-        while (bytes > CHUNK_BYTES && (conns + 1) * bytes > BUFFER_CAP_BYTES) bytes /= 2
-        return maxOf(bytes, CHUNK_BYTES)
+        return chunkBytesFor(conns, mb, BUFFER_CAP_BYTES)
     }
 
     /** v0.35.93 (P4): pembatas laju total semua koneksi satu file, atau null kalau user tidak memasang batas. */
@@ -344,3 +343,14 @@ internal class ChunkedTransport(
         throw last ?: IOException("potongan gagal")
     }
 }
+
+/** v0.36.833: potongan mengecil setengah-setengah sampai lantai 1 MB supaya 32 koneksi tetap muat di batas buffer. */
+internal fun chunkBytesFor(conns: Int, mb: Int, capBytes: Long): Long {
+    var bytes = mb.coerceIn(4, 16) * 1024L * 1024
+    while (bytes > CHUNK_FLOOR_BYTES && (conns + 1) * bytes > capBytes) bytes /= 2
+    return maxOf(bytes, CHUNK_FLOOR_BYTES)
+}
+
+/** v0.36.833 r2: plafon koneksi dari batas buffer, potongan lantai 1 MB, tidak melewati pilihan 32. */
+internal fun maxConnsByMemory(capBytes: Long): Int =
+    (capBytes / CHUNK_FLOOR_BYTES - 1).toInt().coerceIn(1, 32)
