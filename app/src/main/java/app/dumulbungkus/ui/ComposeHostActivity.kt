@@ -163,6 +163,7 @@ class ComposeHostActivity : ComponentActivity() {
             checkState = vm.checkState,
             workScope = vm.viewModelScope,
             onSessionsChanged = { vm.sessionsRev++ },
+            onQueued = { vm.tabRequest = TabRequest(HostTab.Antrean.ordinal) },
         )
     }
 

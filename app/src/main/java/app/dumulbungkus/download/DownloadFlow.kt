@@ -47,6 +47,7 @@ class DownloadFlow(
     private val checkState: CheckState,
     private val workScope: CoroutineScope,
     private val onSessionsChanged: () -> Unit,
+    private val onQueued: () -> Unit = {},
 ) {
 
     /** Pesan singkat lewat [onNotice]; teks dari resource dibaca dengan `getText` (sama seperti `Toast.makeText(ctx, resId, ...)` dulu). */
@@ -71,7 +72,7 @@ class DownloadFlow(
         onNotice, onSessionsChanged, ::redoZipName, ::retryZipName,
     )
 
-    private val submit = SubmitFlow(ctx, probe, queue, retryState, onNotice, onSessionsChanged)
+    private val submit = SubmitFlow(ctx, probe, queue, retryState, onNotice, onSessionsChanged, onQueued)
 
     private val gate = BeginGate(
         ctx, probe, dialogs, prepare, retryState, uiScope,

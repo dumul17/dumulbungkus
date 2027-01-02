@@ -24,6 +24,7 @@ internal class SubmitFlow(
     private val retryState: RetryState,
     private val onNotice: (text: CharSequence, long: Boolean) -> Unit,
     private val onSessionsChanged: () -> Unit,
+    private val onQueued: () -> Unit = {}, // v0.36.829: unduhan diterima antrean, host pindah ke tab Antrean
 ) {
     private fun say(res: Int, long: Boolean = false) = onNotice(ctx.getText(res), long)
 
@@ -124,6 +125,7 @@ internal class SubmitFlow(
                 probe.discardEmptyZip(uri)
             }
         }
+        if (out !is DownloadLauncher.Outcome.Duplicate) onQueued()
         if (res.serviceDenied) {
             say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)
         }
