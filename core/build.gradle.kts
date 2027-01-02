@@ -39,7 +39,7 @@ kotlin {
 dependencies {
     // `api`, bukan `implementation`: tipe OkHttp/coroutines muncul di tanda tangan publik core (ExtractScope.withCall(Call), bind(Job?)),
     // jadi konsumen core wajib melihatnya di compile classpath.
-    api("com.squareup.okhttp3:okhttp:4.12.0")
+    api("com.squareup.okhttp3:okhttp:5.5.1")
     api("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
     api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 
