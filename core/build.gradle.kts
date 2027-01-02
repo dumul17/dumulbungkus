@@ -41,7 +41,7 @@ dependencies {
     // jadi konsumen core wajib melihatnya di compile classpath.
     api("com.squareup.okhttp3:okhttp:4.12.0")
     api("com.squareup.okhttp3:okhttp-dnsoverhttps:4.12.0")
-    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+    api("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 
     // v0.36.387: test core pindah ke modul ini (junit saja).
     testImplementation("junit:junit:4.13.2")
