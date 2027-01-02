@@ -1,0 +1,1 @@
+Downloading status moves beside the card title.

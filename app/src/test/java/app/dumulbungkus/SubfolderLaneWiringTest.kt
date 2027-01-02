@@ -170,7 +170,7 @@ class KartuAntreanRampingTest {
     @org.junit.Test fun ukuranDanBarisGabungan() {
         org.junit.Assert.assertEquals(1, hitung("ui/UiExtras.kt", "internal val CardPad = 8.dp"))
         org.junit.Assert.assertEquals(1, hitung("ui/UiExtras.kt", "internal val CardMin = 96.dp"))
-        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "state.paused && p.total > 1 -> add(stringResource(R.string.progress_paused_title, p.index, p.total))"))
+        org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "state.paused && p.total > 1 -> stringResource(R.string.progress_paused_title, p.index, p.total)"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "text = rincian.joinToString(\" · \"),"))
         org.junit.Assert.assertEquals(1, hitung("ui/AntreanScreen.kt", "ringJalan = pr.total > 1 || pr.remuxPercent >= 0,"))
         org.junit.Assert.assertEquals(1, hitung("ui/DownloadJobCard.kt", "painterResource(if (state.paused) R.drawable.ic_play_circle else R.drawable.ic_pause_circle),"))

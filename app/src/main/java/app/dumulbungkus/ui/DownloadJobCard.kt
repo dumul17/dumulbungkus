@@ -151,14 +151,29 @@ private fun ProgressCard(
         leading()
         Column(modifier = Modifier.weight(1f).padding(start = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             val title = label.ifBlank { p.name }
-            if (title.isNotEmpty()) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // v0.36.832: status file (Mengunduh 2/14) di sebelah judul, baris rincian buat persen+ukuran
+            val status = when {
+                preparing -> stringResource(R.string.progress_prepare)
+                remuxing -> stringResource(R.string.progress_remux_detail, p.remuxPercent)
+                state.paused && p.total > 1 -> stringResource(R.string.progress_paused_title, p.index, p.total)
+                state.paused -> stringResource(R.string.btn_pause)
+                p.total > 1 -> stringResource(R.string.progress_title, p.index, p.total)
+                else -> ""
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (title.isNotEmpty()) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                }
+                if (status.isNotEmpty()) {
+                    Text(text = status, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.primary, maxLines = 1)
+                }
             }
             // v0.36.794: sumber + jalur tujuan satu baris meta, bukan dua baris bertumpuk
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -173,13 +188,6 @@ private fun ProgressCard(
             // v0.36.794: status, total, dan nama file satu baris rincian;
             // kecepatan tetap di kanan supaya angkanya tidak ikut terpotong nama file panjang
             val rincian = buildList {
-                when {
-                    preparing -> add(stringResource(R.string.progress_prepare))
-                    remuxing -> add(stringResource(R.string.progress_remux_detail, p.remuxPercent))
-                    state.paused && p.total > 1 -> add(stringResource(R.string.progress_paused_title, p.index, p.total))
-                    state.paused -> add(stringResource(R.string.btn_pause))
-                    p.total > 1 -> add(stringResource(R.string.progress_title, p.index, p.total))
-                }
                 if (!remuxing && p.shownTotal > 0) {
                     add(stringResource(R.string.progress_overall, p.shownPercent, formatSize(p.shownBytes), formatSize(p.shownTotal)))
                 } else if (!remuxing && !preparing && p.overallTotal > 0) {
