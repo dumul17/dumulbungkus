@@ -118,6 +118,26 @@ internal object QueueDedup {
     }
 
     /**
+     * v0.36.818: pesanan zip lain (jalur mana pun) sudah menulis zip ini atau memakainya sebagai zip lama.
+     * Dua penulis ke satu zip (`openOutputStream "wt"`) saling merusak. [uri]/[mergeSource] = kunci dari [docKey].
+     */
+    fun <T> zipClash(inFlight: List<T>, view: (T) -> Flight, uri: Any, mergeSource: Any?): Boolean {
+        val mine = setOfNotNull(uri, mergeSource)
+        return inFlight.any { item ->
+            val p = view(item)
+            !p.toFolder && (p.uri in mine || p.mergeSource?.let { it in mine } == true)
+        }
+    }
+
+    /** v0.36.818: kunci berkas fisik; URI dokumen tunggal dan URI di bawah tree untuk berkas sama jadi satu kunci. */
+    fun docKey(authority: String?, segments: List<String>, fallback: String): String {
+        val i = segments.lastIndexOf("document")
+        val doc = if (i >= 0) segments.getOrNull(i + 1) else null
+        if (doc.isNullOrEmpty()) return fallback
+        return treeKey(authority, listOf("tree", doc), fallback)
+    }
+
+    /**
      * Item zip yang aktif atau menunggu dan sudah mencakup unduhan ini (v0.35.35): link sama, struktur folder sama
      * (kalau [keep] diberikan) dan semua [paths] ada di item itu. Kuncinya link + himpunan file, BUKAN alamat zip:
      * dua catatan untuk unduhan yang sama punya zip beda alamat tapi tetap satu unduhan. File beda dengan link sama

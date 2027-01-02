@@ -95,14 +95,15 @@ internal class QueueControl(
      * ditulis, atau dipakai sebagai zip lama yang digabung, oleh item aktif atau yang menunggu.
      */
     internal fun inQueue(uri: Uri, link: String, folder: Boolean, paths: Set<String>? = null, keep: Boolean? = null): Boolean =
-        QueueDedup.inQueue(inFlight(), ::flightOf, Sessions::sameLink, uri, link, folder, paths, keep) // v0.36.213 (P3): keputusan murni di [QueueDedup]
+        QueueDedup.inQueue(inFlight(), ::flightOf, Sessions::sameLink, if (folder) uri else DownloadLauncher.zipKey(uri), link, folder, paths, keep) // v0.36.213 (P3): keputusan murni di [QueueDedup]
 
     /** Pesanan yang sedang berjalan (kalau ada) lalu yang menunggu, urutan antrean (v0.35.25: satu tempat untuk semua penjaga). */
     private fun inFlight(): List<PendingDownload> = DownloadHub.inFlight()
 
     /** Tampilan ringkas [p] untuk keputusan dedup murni ([QueueDedup]); himpunan file baru dihitung kalau diminta (v0.36.213, P3). */
     private fun flightOf(p: PendingDownload) =
-        QueueDedup.Flight(p.toFolder, p.uri, p.merge?.source, p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames(Prefs.autoMp4(ctx)) }
+        QueueDedup.Flight(
+            p.toFolder, if (p.toFolder) p.uri else DownloadLauncher.zipKey(p.uri), p.merge?.source?.let(DownloadLauncher::zipKey), p.link, p.keepFolders, { p.info.files.mapTo(HashSet()) { it.path } }) { p.targetNames(Prefs.autoMp4(ctx)) }
 
     /**
      * Download zip yang sama sudah berjalan atau menunggu (v0.35.16)? Dipanggil sebelum pemilih lokasi supaya tidak ada

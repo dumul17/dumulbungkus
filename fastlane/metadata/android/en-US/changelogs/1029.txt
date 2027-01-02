@@ -1,0 +1,1 @@
+Two downloads can no longer write the same zip or merge the same old zip at the same time.

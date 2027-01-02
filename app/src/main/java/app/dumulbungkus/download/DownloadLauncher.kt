@@ -103,6 +103,12 @@ object DownloadLauncher {
             }, folderKey(pending.uri), pending.targetNames(autoMp4))) {
             return Result(Outcome.Duplicate, false, pending.label)
         }
+        // v0.36.818: mode zip juga dikunci per berkas, lintas jalur, termasuk zip lama yang digabung
+        if (!pending.toFolder && QueueDedup.zipClash(DownloadHub.inFlight(), { p ->
+                QueueDedup.Flight(p.toFolder, zipKey(p.uri), p.merge?.source?.let(::zipKey), p.link, p.keepFolders, { emptySet() })
+            }, zipKey(pending.uri), pending.merge?.source?.let(::zipKey))) {
+            return Result(Outcome.Duplicate, false, pending.label)
+        }
         if (pending.ledger && pending.merge?.incognito != true && session != null) runCatching { Sessions.add(ctx, session) } // v0.36.634: penyamaran tidak dicatat
         DownloadHub.touchSessions()
         // v0.35.74 (5c-5b): "antre" hanya kalau jalur sumbernya sendiri sedang dipakai; sumber lain yang bebas langsung jalan
@@ -119,6 +125,9 @@ object DownloadLauncher {
         }
         return Result(outcome, !startService(ctx), pending.label)
     }
+
+    internal fun zipKey(uri: Uri): String =
+        QueueDedup.docKey(uri.authority, uri.pathSegments, uri.toString())
 
     /** v0.36.575 (M13): kunci folder fisik; representasi tree URI berbeda untuk folder sama jadi satu kunci. */
     private fun folderKey(uri: Uri): String =

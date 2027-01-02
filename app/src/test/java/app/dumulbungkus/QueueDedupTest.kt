@@ -216,4 +216,22 @@ class QueueDedupTest {
         assertEquals("uri-asli", QueueDedup.treeKey("auth", listOf("document", "primary:x"), "uri-asli"))
         assertEquals("uri-asli", QueueDedup.treeKey(null, emptyList(), "uri-asli"))
     }
+
+    @Test fun zipSamaAtauZipLamaSamaBentrok() {
+        val q = listOf(QueueDedup.Flight(false, "baruA", "lama", "l", true, { emptySet() }))
+        assertTrue(QueueDedup.zipClash(q, { it }, "baruB", "lama"))
+        assertTrue(QueueDedup.zipClash(q, { it }, "baruA", null))
+        assertTrue(QueueDedup.zipClash(q, { it }, "lama", null))
+        assertFalse(QueueDedup.zipClash(q, { it }, "baruB", "lain"))
+        assertFalse(QueueDedup.zipClash(q, { it }, "baruB", null))
+    }
+
+    @Test fun kunciDokumenSamaUntukUriTreeDanTunggal() {
+        val a = "com.android.externalstorage.documents"
+        assertTrue(
+            QueueDedup.docKey(a, listOf("document", "primary:Download/x.zip"), "f1") ==
+                QueueDedup.docKey(a, listOf("tree", "primary:Download", "document", "primary:Download/x.zip"), "f2"),
+        )
+        assertTrue(QueueDedup.docKey(a, listOf("lain"), "f3") == "f3")
+    }
 }

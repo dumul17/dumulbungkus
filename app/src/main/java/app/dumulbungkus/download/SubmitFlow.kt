@@ -119,6 +119,10 @@ internal class SubmitFlow(
         if (out is DownloadLauncher.Outcome.Duplicate) {
             // v0.36.563 (H6): nama tujuan yang sama di folder yang sama sedang ditulis unduhan lain
             say(R.string.queue_duplicate)
+            // v0.36.818: zip kosong baru dari pemilih dibuang, kecuali itu justru zip yang sedang dipakai antrean
+            if (!toFolder && DownloadHub.busyZips().none { DownloadLauncher.zipKey(Uri.parse(it)) == DownloadLauncher.zipKey(uri) }) {
+                probe.discardEmptyZip(uri)
+            }
         }
         if (res.serviceDenied) {
             say("Buka DumulBungkus untuk memulai unduhan di antrean", long = true)

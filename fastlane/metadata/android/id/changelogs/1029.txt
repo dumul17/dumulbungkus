@@ -1,0 +1,1 @@
+Dua unduhan tidak bisa lagi menulis zip yang sama atau menggabung zip lama yang sama secara bersamaan.
