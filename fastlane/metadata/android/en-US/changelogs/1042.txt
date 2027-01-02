@@ -1,0 +1,1 @@
+Bar and partial total stay visible when a file has no known size.

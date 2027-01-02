@@ -1,0 +1,1 @@
+Bilah dan total sebagian tetap tampil saat ada file tanpa ukuran.
