@@ -34,4 +34,9 @@ class ResumeFlowBoundaryTest {
         val bad = listOf("MainViewModel", "viewModelScope", "lifecycleScope", "ComponentActivity", "Toast", "vm.", "sessionsRev", "PendingDownload")
         assertEquals(emptyList<String>(), code("ResumeFlow.kt").filter { l -> bad.any { it in l } })
     }
+
+    @Test fun pilihUlangMenolakCekPenyamaran() {
+        assertEquals(3, code("ResumeFlow.kt").count { "!checkState.incognito && Sessions.sameLink(" in it })
+        assertEquals(1, code("ResumeFolder.kt").count { "!checkState.incognito && Sessions.sameLink(" in it })
+    }
 }

@@ -141,7 +141,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private var query: String = "" // kata kunci cari; kosong = tampil pohon biasa
 
     private var lastUrl: String = "" // link dari Cek terakhir, untuk riwayat
-    private var checkIncognito: Boolean = false // v0.36.653: Cek terakhir dari Grab tab penyamaran
+    var checkIncognito: Boolean = false // v0.36.653: Cek terakhir dari Grab tab penyamaran
+        private set
 
     /** Rencana coba ulang yang menunggu lokasi zip baru dipilih (di sini supaya selamat dari recreate Activity). */
     var retryInfo: RetryPlan? = null

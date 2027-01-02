@@ -144,7 +144,8 @@ internal class ResumeFlow(
         val req = ResumeRequest(d.old, d.session)
         val c = checkState.check.value
         resumeState.reselectFolder = d.session.zipName.ifEmpty { "-" }
-        if (c.info != null && !c.loading && Sessions.sameLink(d.session.link, checkState.currentLink)) {
+        // v0.36.819: hasil Cek penyamaran tidak dipakai untuk catatan biasa; Cek ulang sebagai profil biasa
+        if (c.info != null && !c.loading && !checkState.incognito && Sessions.sameLink(d.session.link, checkState.currentLink)) {
             checkState.selectOnly(d.session.paths)
             resumeState.reselect = req
             goHome()
@@ -257,7 +258,7 @@ internal class ResumeFlow(
         when {
             c.info != null && !c.loading -> {
                 resumeState.pendingReselect = null
-                if (Sessions.sameLink(re.session.link, checkState.currentLink)) {
+                if (!checkState.incognito && Sessions.sameLink(re.session.link, checkState.currentLink)) {
                     checkState.selectOnly(re.session.paths)
                     resumeState.reselect = re
                 }

@@ -1,0 +1,1 @@
+Reselect in Resume no longer reuses a private-tab check for a zip or folder from normal history.

@@ -246,7 +246,8 @@ class ComposeHostActivity : ComponentActivity() {
             return
         }
         // "Pilih ulang": link masih sama = lanjut ke folder catatan, apa pun toggle "Simpan ke folder" (v0.35.42)
-        val re = vm.reselect
+        // v0.36.819: Grab penyamaran sesudah Pilih ulang = unduhan baru, tidak masuk zip/folder catatan
+        val re = vm.reselect?.takeUnless { vm.checkIncognito }
         vm.reselect = null
         if (re != null && Sessions.sameLink(re.session.link, vm.currentLink)) {
             if (re.session.folder) {
