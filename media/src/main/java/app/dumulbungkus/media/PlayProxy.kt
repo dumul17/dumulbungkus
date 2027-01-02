@@ -27,6 +27,7 @@ import java.net.Socket
 import java.net.URLEncoder
 import java.security.SecureRandom
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -43,6 +44,9 @@ object PlayProxy {
     private const val IDLE_MS = 15 * 60_000L
     private const val HLS_REFRESH_MS = 8 * 60_000L
     private const val BUF = 64 * 1024
+    private const val MAX_KONEKSI = 32 // v0.36.827
+    private const val HEAD_MS = 10_000L
+    private const val HLS_ULANG_MS = 30_000L
 
     private val client: OkHttpClient by lazy {
         // v0.36.643: pemegang token tidak boleh menjangkau jaringan lokal lewat proxy, termasuk lewat redirect
@@ -139,7 +143,9 @@ object PlayProxy {
 
     internal fun readHead(input: InputStream): String? {
         val sb = StringBuilder()
-        while (sb.length < 16 * 1024) {
+        // v0.36.827: batas waktu total, supaya header yang menetes tidak menahan utas
+        val tenggat = System.currentTimeMillis() + HEAD_MS
+        while (sb.length < 16 * 1024 && System.currentTimeMillis() < tenggat) {
             val b = input.read()
             if (b < 0) return null
             sb.append(b.toChar())
@@ -179,6 +185,7 @@ object PlayProxy {
         private val allowed = LinkedHashSet<String>()
         private val active = AtomicInteger(0)
         private val reqCount = AtomicInteger(0)
+        private val slot = Semaphore(MAX_KONEKSI)
         private val pool = Executors.newCachedThreadPool { r -> Thread(r, "PlayProxy").apply { isDaemon = true } }
 
         fun begin() {
@@ -196,9 +203,16 @@ object PlayProxy {
         private fun acceptLoop() {
             while (!stopped) {
                 val sock = try { server.accept() } catch (_: IOException) { break }
+                if (!slot.tryAcquire()) {
+                    try { sock.close() } catch (_: IOException) {}
+                    continue
+                }
                 try {
-                    pool.execute { handle(sock) }
+                    pool.execute {
+                        try { handle(sock) } finally { slot.release() }
+                    }
                 } catch (_: Exception) {
+                    slot.release()
                     try { sock.close() } catch (_: IOException) {}
                 }
             }
@@ -304,6 +318,7 @@ object PlayProxy {
 
         // ---------- HLS (v0.35.99) ----------
 
+        @Synchronized // v0.36.827: satu refresh pada satu waktu
         private fun currentHls(): HlsPlaylist? {
             val cur = hlsCur ?: return null
             val ref = hlsRefresh
@@ -313,6 +328,7 @@ object PlayProxy {
                     hlsAt = System.currentTimeMillis()
                 } catch (_: Exception) {
                     // pakai yang lama; kalau memang kedaluwarsa, permintaan berikutnya gagal dan pemutar berhenti
+                    hlsAt = System.currentTimeMillis() - HLS_REFRESH_MS + HLS_ULANG_MS // coba lagi nanti, bukan tiap permintaan
                 }
             }
             return hlsCur ?: cur

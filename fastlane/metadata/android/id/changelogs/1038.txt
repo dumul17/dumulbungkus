@@ -1,0 +1,1 @@
+Proxy putar kini membatasi jumlah koneksi dan waktu baca header, serta tidak membanjiri server saat penyegaran playlist gagal.
