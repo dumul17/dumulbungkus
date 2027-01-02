@@ -196,8 +196,9 @@ object HlsParser {
             if (l.startsWith("#EXT-X-STREAM-INF:")) {
                 val a = attrs(l.substringAfter(':'))
                 var j = i + 1
-                while (j < all.size && all[j].startsWith("#")) j++
-                if (j < all.size) {
+                // v0.36.823: STREAM-INF tanpa URI tidak boleh mengambil URI milik STREAM-INF berikutnya
+                while (j < all.size && all[j].startsWith("#") && !all[j].startsWith("#EXT-X-STREAM-INF:")) j++
+                if (j < all.size && !all[j].startsWith("#")) {
                     val res = a["RESOLUTION"].orEmpty().split('x', 'X')
                     out.add(
                         HlsVariant(

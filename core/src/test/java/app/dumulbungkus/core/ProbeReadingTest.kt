@@ -59,4 +59,8 @@ class ProbeReadingTest {
             ProbeReading.UA_WINDOWS,
         )
     }
+
+    @Test fun total206NegatifDianggapTakTerbaca() {
+        assertEquals(0L, ProbeReading.total206("bytes 0-0/-5"))
+    }
 }

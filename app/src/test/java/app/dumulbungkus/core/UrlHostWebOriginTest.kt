@@ -53,4 +53,8 @@ class UrlHostWebOriginTest {
         assertNull(o("example.com"))
         assertNull(o(""))
     }
+
+    @Test fun originIpv6Berkurung() {
+        org.junit.Assert.assertEquals("http://[::1]:8080", o("http://[::1]:8080/x"))
+    }
 }

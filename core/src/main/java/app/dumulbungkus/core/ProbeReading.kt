@@ -17,7 +17,7 @@ object ProbeReading {
      * Ini bacaan probe ukuran saja, bukan bukti resume — bukti sambungan tetap ResumeCheck di download.
      */
     fun total206(contentRange: String?, unknown: Long = 0L): Long =
-        contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull() ?: unknown
+        contentRange?.substringAfterLast('/')?.trim()?.toLongOrNull()?.takeIf { it >= 0L } ?: unknown
 
     /** Ukuran hasil probe: 206 dari total Content-Range, selain itu panjang badan (null/negatif jadi 0). */
     fun probeSize(code: Int, contentRange: String?, bodyLength: Long?): Long =

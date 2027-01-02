@@ -55,7 +55,7 @@ object FbDash {
     }
 
     private fun efgTag(u: HttpUrl): String? {
-        val raw = u.queryParameter("efg") ?: return null
+        val raw = u.queryParameter("efg")?.takeIf { it.length <= 8192 } ?: return null // v0.36.823: dari halaman, dibatasi
         val bytes = try {
             Base64.decode(raw, Base64.URL_SAFE)
         } catch (_: IllegalArgumentException) {

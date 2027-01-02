@@ -1,0 +1,1 @@
+Playlist HLS cacat, ukuran negatif dari server, alamat IPv6, dan parameter Facebook yang kelewat panjang kini ditangani benar.

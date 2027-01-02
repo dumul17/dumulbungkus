@@ -1,0 +1,1 @@
+Broken HLS playlists, negative server sizes, IPv6 addresses and oversized Facebook parameters are now handled correctly.

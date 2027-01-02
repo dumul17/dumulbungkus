@@ -13,6 +13,8 @@ object UrlHost {
     /** v0.36.359: "skema://host[:port]" dari [url], atau null kalau bukan alamat http(s). Dulu `FrameRef.webOrigin`. */
     fun webOrigin(url: String): String? {
         val u = url.toHttpUrlOrNull() ?: return null
-        return u.scheme + "://" + u.host + if (u.port != HttpUrl.defaultPort(u.scheme)) ":" + u.port else ""
+        // v0.36.823: host IPv6 wajib berkurung di origin, sama dengan yang dilaporkan browser
+        val host = if (':' in u.host) "[${u.host}]" else u.host
+        return u.scheme + "://" + host + if (u.port != HttpUrl.defaultPort(u.scheme)) ":" + u.port else ""
     }
 }
