@@ -110,4 +110,12 @@ class SafFinalTest {
         assertTrue(SafFinal.writtenSizeOk(10L, null))
         assertFalse(SafFinal.writtenSizeOk(10L, 9L))
     }
+
+    @Test
+    fun anakTanpaNamaBerartiDaftarTidakTerbaca() {
+        assertNull(SafFinal.namaUtuh(listOf(null)))
+        assertNull(SafFinal.namaUtuh(listOf("a", null)))
+        assertTrue(SafFinal.namaUtuh(emptyList())!!.isEmpty())
+        assertTrue(SafFinal.namaUtuh(listOf("a")) == listOf("a"))
+    }
 }

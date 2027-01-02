@@ -1,0 +1,1 @@
+A folder holding a file whose name the storage provider omits is no longer treated as empty, so it is not deleted.

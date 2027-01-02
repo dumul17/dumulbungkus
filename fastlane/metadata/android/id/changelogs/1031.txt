@@ -1,0 +1,1 @@
+Folder berisi berkas yang namanya tidak diberikan penyimpanan tidak lagi dikira kosong, jadi tidak terhapus.

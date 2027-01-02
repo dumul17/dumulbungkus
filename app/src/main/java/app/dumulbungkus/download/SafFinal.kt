@@ -166,11 +166,15 @@ internal object SafFinal {
     fun namaAnak(ctx: Context, dir: Uri): List<String>? = runCatching {
         val kids = DocumentsContract.buildChildDocumentsUriUsingTree(dir, DocumentsContract.getDocumentId(dir))
         ctx.contentResolver.query(kids, arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME), null, null, null)?.use { c ->
-            val nama = ArrayList<String>()
-            while (c.moveToNext()) c.getString(0)?.let { nama.add(it) }
-            nama
+            val nama = ArrayList<String?>()
+            while (c.moveToNext()) nama.add(c.getString(0))
+            namaUtuh(nama)
         }
     }.getOrNull()
+
+    /** v0.36.820: satu anak tanpa nama = daftar tidak terbaca (null), supaya folder berisi tidak dikira kosong. */
+    internal fun namaUtuh(nama: List<String?>): List<String>? =
+        nama.filterNotNull().takeIf { it.size == nama.size }
 
     /** Rename ke [finalName] hanya sah kalau daftar terbaca dan namanya belum dipakai ([NamaPenyimpanan]). */
     internal fun finalBebas(nama: List<String>?, finalName: String, authority: String?): Boolean =
