@@ -34,4 +34,9 @@ class PrivateNetTest {
         assertFalse(PrivateNet.isPrivateHost("100.64.0.1")) // Tailscale/CGNAT
         assertFalse(PrivateNet.isPrivateHost("198.18.0.5")) // DNS palsu sebagian VPN
     }
+
+    @Test fun ipv4LokalDalamIpv6TransisiDiblokir() {
+        for (h in listOf("64:ff9b::c0a8:101", "2002:c0a8:101::1", "2002:7f00:1::1")) assertTrue(h, PrivateNet.isPrivateHost(h))
+        assertFalse(PrivateNet.isPrivateHost("64:ff9b::808:808"))
+    }
 }

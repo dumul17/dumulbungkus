@@ -1,0 +1,1 @@
+Media probing and the play proxy now reject redirects to the local network before connecting, including IPv6 transition forms.

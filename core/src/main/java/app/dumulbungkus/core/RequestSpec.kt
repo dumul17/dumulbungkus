@@ -102,8 +102,9 @@ object HttpClients {
         if (preset.privateNet) b = PrivateNet.install(b)
         return b.connectTimeout(preset.connectSec, TimeUnit.SECONDS)
             .readTimeout(preset.readSec, TimeUnit.SECONDS)
-            .followRedirects(true)
-            .followSslRedirects(true)
+            // v0.36.826: preset privateNet mengikuti redirect di interceptor PrivateNet
+            .followRedirects(!preset.privateNet)
+            .followSslRedirects(!preset.privateNet)
             .build()
     }
 }

@@ -1,0 +1,1 @@
+Pengukur temuan dan proxy putar kini menolak redirect ke jaringan lokal sebelum menyambung, termasuk bentuk IPv6 transisi.

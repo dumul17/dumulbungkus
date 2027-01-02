@@ -3,6 +3,8 @@ package app.dumulbungkus.core
 import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
 import java.net.InetAddress
 import java.net.UnknownHostException
@@ -31,6 +33,17 @@ object PrivateNet {
         val b = a.address
         if (b.size == 4 && b[0].toInt() == 0) return true // 0.0.0.0/8
         if (b.size == 16 && (b[0].toInt() and 0xfe) == 0xfc) return true // ULA fc00::/7
+        // v0.36.826: IPv4 lokal yang dibungkus NAT64 (64:ff9b::/96) atau 6to4 (2002::/16)
+        if (b.size == 16) {
+            val nat64 = b[0].toInt() == 0 && b[1].toInt() == 0x64 && b[2].toInt() == 0xff && b[3].toInt() == 0x9b &&
+                (4..11).all { b[it].toInt() == 0 }
+            val v4 = when {
+                nat64 -> b.copyOfRange(12, 16)
+                b[0].toInt() == 0x20 && b[1].toInt() == 0x02 -> b.copyOfRange(2, 6)
+                else -> null
+            }
+            if (v4 != null) return isPrivateAddress(InetAddress.getByAddress(v4))
+        }
         return false
     }
 
@@ -66,5 +79,37 @@ object PrivateNet {
         chain.proceed(chain.request())
     }
 
-    fun install(b: OkHttpClient.Builder): OkHttpClient.Builder = b.dns(dns).addInterceptor(guard).addNetworkInterceptor(guard)
+    private const val MAX_LOMPAT = 20
+    private val KODE_LOMPAT = setOf(300, 301, 302, 303, 307, 308)
+
+    /**
+     * v0.36.826: redirect diikuti di sini, bukan oleh OkHttp, supaya tujuan dicek SEBELUM menyambung
+     * (network interceptor baru jalan sesudah TCP tersambung). Klien pemakai wajib followRedirects(false).
+     */
+    private val lompat = Interceptor { chain -> ikuti(chain) }
+
+    private fun ikuti(chain: Interceptor.Chain): Response {
+        var req = chain.request()
+        var hop = 0
+        while (true) {
+            if (isPrivateHost(req.url.host)) throw IOException("host jaringan lokal ditolak: ${req.url.host}")
+            val res = chain.proceed(req)
+            val next = lompatan(req, res.code, res.header("Location")) ?: return res
+            res.close()
+            if (++hop > MAX_LOMPAT) throw IOException("terlalu banyak redirect")
+            req = next
+        }
+    }
+
+    private fun lompatan(req: Request, code: Int, location: String?): Request? {
+        if (code !in KODE_LOMPAT || location == null) return null
+        val url = req.url.resolve(location) ?: return null
+        val b = req.newBuilder().url(url) // tag (asal RedirectGuard) ikut terbawa
+        val baca = req.method == "GET" || req.method == "HEAD"
+        if (!baca && code != 307 && code != 308) b.method("GET", null)
+        if (url.host != req.url.host || url.port != req.url.port || url.scheme != req.url.scheme) b.removeHeader("Authorization")
+        return b.build()
+    }
+
+    fun install(b: OkHttpClient.Builder): OkHttpClient.Builder = b.dns(dns).addInterceptor(lompat).addNetworkInterceptor(guard)
 }
