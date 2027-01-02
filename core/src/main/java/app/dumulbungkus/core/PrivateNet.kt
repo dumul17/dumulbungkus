@@ -35,7 +35,7 @@ object PrivateNet {
         if (b.size == 16 && (b[0].toInt() and 0xfe) == 0xfc) return true // ULA fc00::/7
         // v0.36.826: IPv4 lokal yang dibungkus NAT64 (64:ff9b::/96) atau 6to4 (2002::/16)
         if (b.size == 16) {
-            val nat64 = b[0].toInt() == 0 && b[1].toInt() == 0x64 && b[2].toInt() == 0xff && b[3].toInt() == 0x9b &&
+            val nat64 = b[0].toInt() == 0 && b[1].toInt() == 0x64 && (b[2].toInt() and 0xff) == 0xff && (b[3].toInt() and 0xff) == 0x9b &&
                 (4..11).all { b[it].toInt() == 0 }
             val v4 = when {
                 nat64 -> b.copyOfRange(12, 16)
