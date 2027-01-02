@@ -99,7 +99,7 @@ object HttpClients {
     fun of(preset: Preset): OkHttpClient {
         var b = OkHttpClient.Builder()
         if (preset.redirectGuard) b = RedirectGuard.install(b)
-        if (preset.privateNet) b = PrivateNet.install(b)
+        if (preset.privateNet) b = PrivateNet.install(b) else b = b.dns(DownloadDns.dns)
         return b.connectTimeout(preset.connectSec, TimeUnit.SECONDS)
             .readTimeout(preset.readSec, TimeUnit.SECONDS)
             // v0.36.826: preset privateNet mengikuti redirect di interceptor PrivateNet

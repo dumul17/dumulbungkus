@@ -3,6 +3,7 @@ package app.dumulbungkus.extract
 import app.dumulbungkus.R
 
 import app.dumulbungkus.core.DownloadSource
+import app.dumulbungkus.core.DownloadDns
 import app.dumulbungkus.core.FailureKind
 import app.dumulbungkus.core.FreeName
 import app.dumulbungkus.core.RemoteFile
@@ -33,7 +34,7 @@ class PixeldrainExtractor : Extractor {
     override fun canHandle(url: String): Boolean = PixeldrainSource.canHandle(url)
     override fun keyOf(url: String): String = PixeldrainSource.keyOf(url)
 
-    private val client: OkHttpClient = OkHttpClient.Builder()
+    private val client: OkHttpClient = OkHttpClient.Builder().dns(DownloadDns.dns)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
         .followRedirects(true)

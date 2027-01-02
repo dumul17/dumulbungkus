@@ -1,6 +1,7 @@
 package app.dumulbungkus.storage
 
 import android.content.Context
+import app.dumulbungkus.core.DownloadDns
 
 /** Pengaturan kecil app, disimpan di SharedPreferences privat milik app. */
 object Prefs {
@@ -49,6 +50,8 @@ object Prefs {
     private const val KEY_SCHED_ON = "sched_on"
     private const val KEY_SCHED_START = "sched_start"
     private const val KEY_SCHED_END = "sched_end"
+    private const val KEY_DL_DNS = "download_dns"
+    private const val KEY_DL_DNS_CUSTOM = "download_dns_custom"
 
     /** v0.36.647: buang refresh token Google lama; login Drive sekarang lewat cookie browser mini. */
     fun clearLegacyGoogleToken(ctx: Context) {
@@ -463,5 +466,19 @@ object Prefs {
 
     fun clearDlTrust(ctx: Context) {
         AppPrefs.sp(ctx).edit().remove(KEY_DL_TRUST).apply()
+    }
+
+    // v0.36.834: DNS unduhan (DoH); membaca sekaligus menerapkan ke DownloadDns hidup.
+    fun downloadDns(ctx: Context): String {
+        val p = AppPrefs.sp(ctx)
+        val id = p.getString(KEY_DL_DNS, "system") ?: "system"
+        DownloadDns.choice = DownloadDns.Choice.of(id)
+        DownloadDns.customUrl = p.getString(KEY_DL_DNS_CUSTOM, "") ?: ""
+        return id
+    }
+    fun setDownloadDns(ctx: Context, id: String, custom: String = "") {
+        AppPrefs.sp(ctx).edit().putString(KEY_DL_DNS, id).putString(KEY_DL_DNS_CUSTOM, custom.trim()).apply()
+        DownloadDns.choice = DownloadDns.Choice.of(id)
+        DownloadDns.customUrl = custom.trim()
     }
 }

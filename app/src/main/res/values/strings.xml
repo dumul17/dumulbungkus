@@ -644,4 +644,9 @@ App menyalin isi zip ke zip baru. File yang validatornya terbukti masih sama den
     <string name="lainnya_status_mati">mati</string>
     <!-- v0.36.483: judul kecil di atas tab Lainnya -->
     <string name="lainnya_header">LAINNYA</string>
+    <string name="dns_dl_title">DNS unduhan</string>
+    <string name="dns_dl_desc">DNS terenkripsi (DoH) hanya untuk unduhan dan Cek link, supaya host yang diblokir DNS provider tetap bisa di-resolve. Browser tidak ikut. Kalau DNS pilihan mati, unduhan gagal, tidak diam-diam balik ke sistem.</string>
+    <string name="dns_dl_custom">Alamat DoH (https://…)</string>
+    <string name="dns_dl_custom_invalid">Alamat DoH harus https:// yang valid</string>
+    <string name="dns_dl_apply">Terapkan</string>
 </resources>

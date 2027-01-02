@@ -1,0 +1,1 @@
+Encrypted download DNS (DoH) can now be chosen in Settings: System, Cloudflare, Google, Quad9, AdGuard, NextDNS, or your own address. Downloads only, the browser is not included.

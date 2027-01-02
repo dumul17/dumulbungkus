@@ -153,6 +153,7 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        Prefs.downloadDns(this) // v0.36.834
         HlsIndex.init(this) // v0.36.7: catatan ukuran potongan HLS untuk Lanjutkan
         Notifications.cancelLanes(this) // notifikasi tambahan sisa proses yang mati tidak boleh tinggal
     }

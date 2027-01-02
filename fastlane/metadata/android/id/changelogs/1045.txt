@@ -1,0 +1,1 @@
+DNS unduhan terenkripsi (DoH) kini bisa dipilih di Pengaturan: Sistem, Cloudflare, Google, Quad9, AdGuard, NextDNS, atau alamat sendiri. Hanya untuk unduhan, browser tidak ikut.

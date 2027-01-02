@@ -644,4 +644,9 @@ The app copies the zip\'s contents into a new zip. Files whose validator still p
     <string name="lainnya_status_mati">off</string>
     <!-- v0.36.483: small heading above the More tab -->
     <string name="lainnya_header">MORE</string>
+    <string name="dns_dl_title">Download DNS</string>
+    <string name="dns_dl_desc">Encrypted DNS (DoH) only for downloads and link checks, so hosts blocked by your provider DNS can still resolve. The browser is not included. If the chosen DNS is down, downloads fail instead of silently falling back to system DNS.</string>
+    <string name="dns_dl_custom">DoH address (https://…)</string>
+    <string name="dns_dl_custom_invalid">DoH address must be a valid https:// URL</string>
+    <string name="dns_dl_apply">Apply</string>
 </resources>

@@ -64,6 +64,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import app.dumulbungkus.ui.BubbleService
 import app.dumulbungkus.extract.CookieStore
 import app.dumulbungkus.core.ActivityTargets
+import app.dumulbungkus.core.DownloadDns
 import app.dumulbungkus.core.CatatanDebug
 import app.dumulbungkus.extract.Extractors
 import app.dumulbungkus.storage.History
@@ -231,6 +232,8 @@ fun LainnyaScreen(
         }
         LainnyaKategori(R.string.lainnya_kat_unduhan) {
             ModeUnduhSection() // tanpa sumber paralel: tidak tampil, termasuk garisnya
+            DnsUnduhanSection()
+            LainnyaGaris()
             HlsSection()
             LainnyaGaris()
             ScheduleSection()
@@ -1123,5 +1126,31 @@ private fun DefaultBrowserSection() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** v0.36.834: DNS unduhan (DoH), hanya klien unduhan; browser WebView tidak ikut. */
+@Composable
+private fun DnsUnduhanSection() {
+    val ctx = LocalContext.current
+    var pilihan by remember { mutableStateOf(Prefs.downloadDns(ctx)) }
+    var custom by remember { mutableStateOf(DownloadDns.customUrl) }
+    var terbuka by rememberSaveable { mutableStateOf(false) }
+    val nama = mapOf("system" to "Sistem", "cloudflare" to "Cloudflare", "google" to "Google", "quad9" to "Quad9", "adguard" to "AdGuard (blokir iklan)", "nextdns" to "NextDNS (publik)", "custom" to "Lainnya")
+    LainnyaBaris(R.drawable.ic_download, stringResource(R.string.dns_dl_title), nama[pilihan] ?: pilihan, { terbuka = !terbuka }, Modifier.padding(horizontal = 16.dp)) { LainnyaPanah(terbuka) }
+    LainnyaRincian(terbuka) {
+        Text(text = stringResource(R.string.dns_dl_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val ids = nama.keys.toList()
+        ChipRow(options = ids.indices.toList(), selected = ids.indexOf(pilihan).coerceAtLeast(0), label = { nama[ids[it]] ?: ids[it] }) {
+            pilihan = ids[it]
+            if (pilihan != "custom") Prefs.setDownloadDns(ctx, pilihan)
+        }
+        if (pilihan == "custom") {
+            OutlinedTextField(value = custom, onValueChange = { custom = it }, label = { Text(stringResource(R.string.dns_dl_custom)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+            TextButton(onClick = {
+                if (DownloadDns.validCustom(custom)) Prefs.setDownloadDns(ctx, "custom", custom)
+                else Toast.makeText(ctx, R.string.dns_dl_custom_invalid, Toast.LENGTH_SHORT).show()
+            }) { Text(stringResource(R.string.dns_dl_apply)) }
+        }
     }
 }

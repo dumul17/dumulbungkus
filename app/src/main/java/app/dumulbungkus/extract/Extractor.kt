@@ -88,6 +88,7 @@ interface Extractor : LinkSource {
  */
 /** v0.36.633: [privateHeaders] = unduhan tab penyamaran, header titipan diambil dari memori saja. v0.36.654: cookie login TeraBox profil biasa juga tidak dipinjam. */
 class Extractors(ctx: Context, onProgress: (String) -> Unit = {}, privateHeaders: Boolean = false) {
+    init { Prefs.downloadDns(ctx) } // v0.36.834: terapkan DNS unduhan tersimpan
     // Varian/rendition jadi alias ke pemilik header master dalam satu kunci (rememberAlias). Ini jalur spekulatif
     // Cek Beranda (semua varian dialiaskan sebelum user memilih), jadi anti-destruktif: titipan varian yang sudah
     // antre/jeda tidak ditimpa, dan master tanpa header tidak memutus alias yang sudah ada.
