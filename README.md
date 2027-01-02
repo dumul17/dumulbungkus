@@ -44,7 +44,7 @@ Rincian lengkap setiap fitur ada di [docs/FITUR.md](docs/FITUR.md).
 
 ## Pasang
 
-1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-v0.36.689.apk` dari bagian **Assets** pada rilis penuh terbaru v0.36.689. Rilis bertanda **Pre-release** adalah versi beta
+1. Buka halaman [Rilis](https://github.com/dumul17/dumulbungkus/releases) dan unduh berkas `Bungkus-v0.36.821.apk` dari bagian **Assets** pada rilis penuh terbaru v0.36.821. Rilis bertanda **Pre-release** adalah versi beta
 2. Buka berkas APK-nya. Kalau Android meminta, izinkan memasang dari sumber ini
 3. Butuh Android 7.0 (API 24) atau lebih baru
 
