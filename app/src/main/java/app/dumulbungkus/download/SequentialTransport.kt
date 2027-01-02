@@ -132,7 +132,7 @@ internal class SequentialTransport(
         ) {
             val page = resp.use {
                 try {
-                    it.body?.textCapped().orEmpty()
+                    it.body?.textCapped(256 * 1024).orEmpty() // v0.36.825: form bisa di luar 20 KB pertama
                 } catch (_: IOException) {
                     ""
                 }

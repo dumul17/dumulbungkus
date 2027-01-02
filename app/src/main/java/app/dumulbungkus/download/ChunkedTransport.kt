@@ -211,12 +211,14 @@ internal class ChunkedTransport(
     private fun fetchChunk(c: Ctx, e: Entry, src: DownloadSource, start: Long, size: Long, a: Long, b: Long, stop: AtomicBoolean, limiter: RateLimiter?, chunkEtag: AtomicReference<String?>, chunkDate: AtomicReference<String?>, chunkWeak: AtomicReference<String?>, tiedEtag: AtomicReference<String?>, tiedDate: AtomicReference<String?>, onBytes: (Int) -> Unit = {}): ByteArray {
         val len = (b - a + 1).toInt()
         var last: IOException? = null
+        var url = src.url
+        var dikonfirmasi = false // v0.36.825: halaman peringatan Drive diikuti sekali per potongan
         for (attempt in 0 until CHUNK_TRIES) {
             if (stop.get() || isPaused()) throw IOException("dihentikan")
             if (attempt > 0) Thread.sleep(800L * attempt)
             // validator hanya dikirim ke sumber pemiliknya
             val req = RequestSpec(
-                src.url, UA, src.headers, range = "bytes=$a-$b",
+                url, UA, src.headers, range = "bytes=$a-$b",
                 ifRange = if (ResumeCheck.sameValidatorSource(e.validatorSource, src.tag)) chunkEtag.get() ?: chunkDate.get() else null,
                 browserDownload = src.browserDownload,
             ).build()
@@ -228,6 +230,13 @@ internal class ChunkedTransport(
                     val body = r.body
                     val html = BodyVerdict.classify(r.code, r.header("Content-Type"), konteks = BodyVerdict.Konteks.PLAIN, explainAda = src.explainHtml != null) == BodyVerdict.Halaman
                     val explain = src.explainHtml
+                    val follow = src.followHtml
+                    if (follow != null && !dikonfirmasi && html && r.isSuccessful && body != null) {
+                        val page = body.textCapped(256 * 1024)
+                        url = follow(page, url) ?: throw ChunkFatal(explain?.invoke(page) ?: "halaman web HTTP ${r.code}")
+                        dikonfirmasi = true
+                        throw IOException("halaman konfirmasi, diulang")
+                    }
                     if (r.code != 206 || body == null) {
                         var why = "HTTP ${r.code}"
                         if (html && explain != null && body != null) {

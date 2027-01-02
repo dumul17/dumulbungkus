@@ -355,7 +355,7 @@ class DriveExtractor(
                     }
                     val type = r.header("Content-Type").orEmpty()
                     if (BodyVerdict.classify(r.code, type, konteks = BodyVerdict.Konteks.CEK_AWALAN) == BodyVerdict.Halaman) {
-                        val page = try { r.body?.textCapped().orEmpty() } catch (_: IOException) { "" }
+                        val page = try { r.body?.textCapped(256 * 1024).orEmpty() } catch (_: IOException) { "" }
                         // v0.36.813: peringatan pindai virus: ulangi sekali ke alamat "Download anyway"
                         val next = if (follow) DriveConfirm.confirmUrl(page, url) else null
                         if (next != null) return probe(next, blocked, scope, useCookie, follow = false)

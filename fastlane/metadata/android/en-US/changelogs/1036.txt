@@ -1,0 +1,1 @@
+Parallel Drive downloads now get past the virus-scan warning page, and long confirmation pages are read in full.
