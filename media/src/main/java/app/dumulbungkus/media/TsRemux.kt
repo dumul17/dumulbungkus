@@ -85,6 +85,10 @@ object TsRemux {
             val pesan = if (private) "(penyamaran)" else f.message
             RemuxLog.add(ctx, "remux GAGAL: $pesan")
             throw f
+        } catch (o: OutOfMemoryError) {
+            // v0.36.828: HP RAM kecil, jadi galat biasa, bukan crash
+            RemuxLog.add(ctx, "remux GAGAL: memori tidak cukup")
+            throw Fail("memori HP tidak cukup untuk konversi; tutup app lain lalu coba lagi")
         } catch (e: Exception) {
             val pesan = if (private) "(penyamaran)" else e.message.orEmpty()
             RemuxLog.add(ctx, "remux GAGAL (${e.javaClass.simpleName}): $pesan")
@@ -631,6 +635,8 @@ object TsRemux {
                 }
                 var lastPct = -1
                 var lastAt = 0L
+                // v0.36.828: satu titik nol untuk semua trek, sinkron suara dan video tetap
+                val base = exs.filter { it.sampleTrackIndex >= 0 }.minOfOrNull { it.sampleTime } ?: 0L
                 while (true) {
                     if (cancelled()) throw Cancelled()
                     // sampel berikutnya = yang waktunya paling awal di antara semua extractor yang belum habis
@@ -657,7 +663,7 @@ object TsRemux {
                     if (n < 0) throw Fail("ada sampel yang terlalu besar untuk dibaca")
                     val dstTrack = toDst[pick][tr]
                     if (dstTrack != null) {
-                        info.set(0, n, pickT.coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                        info.set(0, n, (pickT - base).coerceAtLeast(0L), if (ex.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
                         muxer.writeSampleData(dstTrack, buf, info)
                         written++
                         if ((pick to tr) in videoTracks) videoWritten++
@@ -685,6 +691,8 @@ object TsRemux {
                 throw e
             } catch (e: Cancelled) {
                 throw e
+            } catch (o: OutOfMemoryError) {
+                throw Fail("memori HP tidak cukup untuk konversi; tutup app lain lalu coba lagi")
             } catch (e: Exception) {
                 throw Fail("${e.javaClass.simpleName}: ${e.message.orEmpty()}".trim())
             } finally {

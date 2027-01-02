@@ -1,0 +1,1 @@
+On low-memory phones video conversion now fails with a message instead of crashing; merged video and audio timestamps start at zero.

@@ -1,0 +1,1 @@
+Konversi video di HP bermemori kecil kini gagal dengan pesan, bukan crash; waktu gabungan video dan suara dimulai dari nol.
